@@ -1,35 +1,36 @@
 /**
- * Clientes e contratos: ofertas recebidas (com escolha do servidor) e
- * contratos ativos (disponibilidade do mês, migração e cancelamento).
+ * Clientes e contratos: propostas recebidas (escolhendo o servidor pelo
+ * encaixe dos recursos) e contratos ativos com o orçamento de
+ * indisponibilidade do SLA no mês, prazo, migração e cancelamento.
  */
 import { useState } from 'react';
 import DCT from '../game';
 import { useGame } from '../ui/useGame';
 import { useUI, useAct } from '../ui/UIContext';
 import { U, CFG } from '../ui/helpers';
-import { Panel, Badge, Empty } from '../components/common';
+import { Badge, Empty } from '../components/common';
+import { Sparkline, SERIES } from '../components/charts';
+import { Server, Clock, ShieldCheck, AlertTriangle, TrendingUp, Inbox, ArrowRightLeft, X, Check, Globe, Cpu, MemoryStick, HardDrive } from 'lucide-react';
 
 const TYPES = DCT.data.clientTypes;
 const DIFF_TONE = { Baixa: 'green', Média: 'blue', Alta: 'amber', 'Muito alta': 'red' };
+/** Cor do avatar por tipo de cliente (decorativa; o tipo também aparece escrito). */
+const AVATAR = { small_biz: '#64748b', ecommerce: '#0ea5e9', startup: '#8b5cf6', corporate: '#2563eb', hospital: '#e11d48', bank: '#059669', government: '#ca8a04' };
+const MONTH_H = CFG.HOURS_PER_DAY * CFG.DAYS_PER_MONTH;
 
-function serverLabel(state, snap, s) {
-  const info = snap.servers[s.id];
-  const f = info.free;
-  return s.name + ' — livre ' + f.vcpu + ' vCPU · ' + U.fmtRam(f.ramGB) + ' · ' + U.fmtStorage(f.storageGB) + (info.online ? '' : ' (offline)');
+function Avatar({ name, type, size = 38 }) {
+  const ini = name.split(/\s+/).filter((w) => w.length > 2 || /^[A-Z]/.test(w)).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  return <span className="ct-avatar" style={{ width: size, height: size, background: AVATAR[type] || '#64748b', fontSize: size * 0.38 }}>{ini}</span>;
 }
 
-/** Seletor de servidor elegível; mantém a escolha enquanto continuar válida. */
-function useServerChoice(eligible) {
-  const [choice, setChoice] = useState('');
-  const value = eligible.some((s) => s.id === choice) ? choice : (eligible[0] ? eligible[0].id : '');
-  return [value, setChoice];
-}
-
-function Req({ req }) {
+/** Barra "quanto o pedido ocupa do que está livre no servidor". */
+function Fit({ icon: Ic, need, free, fmt }) {
+  const pct = free > 0 ? Math.min(100, (need / free) * 100) : 100;
   return (
-    <div className="req">
-      <span>{req.vcpu} vCPU</span><span>{U.fmtRam(req.ramGB)} RAM</span>
-      <span>{U.fmtStorage(req.storageGB)}</span><span>{req.mbps} Mbps</span><span>{req.ips || 1} IPv4 público{(req.ips || 1) > 1 ? 's' : ''}</span>
+    <div className="ct-fit" title={'Pedido ' + fmt(need) + ' de ' + fmt(free) + ' livres'}>
+      <Ic size={11} />
+      <div><i className={pct > 85 ? 'hot' : ''} style={{ width: pct + '%' }} /></div>
+      <span>{fmt(need)}<small> / {fmt(free)}</small></span>
     </div>
   );
 }
@@ -38,102 +39,193 @@ function OfferCard({ state, snap, offer }) {
   const act = useAct();
   const t = TYPES[offer.type];
   const eligible = DCT.sim.customers.eligibleServers(state, offer.req);
-  const [serverId, setServerId] = useServerChoice(eligible);
+  // melhor encaixe primeiro: o que sobra menos (aproveita melhor o servidor)
+  const ranked = eligible.slice().sort((a, b) => snap.servers[a.id].free.vcpu - snap.servers[b.id].free.vcpu);
+  const [pick, setPick] = useState('');
+  const serverId = ranked.some((s) => s.id === pick) ? pick : (ranked[0] ? ranked[0].id : '');
+  const free = serverId ? snap.servers[serverId].free : null;
   const linkFree = snap.net.linkMbps - DCT.util.sum(state.contracts, (c) => c.req.mbps);
-
+  const left = offer.expiresAt - state.time.hour;
+  const ipsFree = DCT.sim.dcim.publicFree(state);
   return (
-    <div className="offer">
-      <div className="offer-head">
-        <div><b>{offer.client}</b><div className="muted small">{t.label} · {t.service}</div></div>
+    <div className="ct-offer">
+      <header>
+        <Avatar name={offer.client} type={offer.type} />
+        <div className="ct-who"><b>{offer.client}</b><small>{t.label} · {t.service}</small></div>
         <Badge tone={DIFF_TONE[t.difficulty]}>{t.difficulty}</Badge>
+      </header>
+      <div className="ct-deal">
+        <div><b className="ct-money">{U.fmtMoney(offer.monthly)}</b><small>/mês</small></div>
+        <div className="ct-deal-meta">
+          <span><ShieldCheck size={12} /> SLA {U.fmtPct(offer.sla)}</span>
+          <span><Clock size={12} /> {offer.months} meses · {U.fmtMoney(offer.monthly * offer.months)} no total</span>
+        </div>
       </div>
-      <Req req={offer.req} />
-      <div className="offer-terms">
-        <div><span className="muted">Mensalidade</span><b className="c-green">{U.fmtMoney(offer.monthly)}</b></div>
-        <div><span className="muted">SLA</span><b>{U.fmtPct(offer.sla)}</b></div>
-        <div><span className="muted">Duração</span><b>{offer.months} meses</b></div>
-        <div><span className="muted">Expira em</span><b>{U.fmtDuration(offer.expiresAt - state.time.hour)}</b></div>
+      <div className="ct-expire" title={'A proposta expira em ' + U.fmtDuration(left)}>
+        <i style={{ width: Math.min(100, (left / (6 * 24)) * 100) + '%' }} className={left < 24 ? 'urgent' : ''} />
+        <span>expira em {U.fmtDuration(left)}</span>
       </div>
+      <div className="ct-reqs">
+        <span><Globe size={11} /> {offer.req.mbps} Mbps</span>
+        <span>{offer.req.ips || 1} IPv4</span>
+      </div>
+      {free ? (
+        <div className="ct-fits">
+          <Fit icon={Cpu} need={offer.req.vcpu} free={free.vcpu} fmt={(v) => v + ' vCPU'} />
+          <Fit icon={MemoryStick} need={offer.req.ramGB} free={free.ramGB} fmt={U.fmtRam} />
+          <Fit icon={HardDrive} need={offer.req.storageGB} free={free.storageGB} fmt={U.fmtStorage} />
+        </div>
+      ) : (
+        <div className="ct-nofit"><AlertTriangle size={13} /> Nenhum servidor com {offer.req.vcpu} vCPU · {U.fmtRam(offer.req.ramGB)} · {U.fmtStorage(offer.req.storageGB)} livres.</div>
+      )}
+      {ranked.length > 0 && (
+        <div className="ct-servers">
+          {ranked.slice(0, 4).map((s) => (
+            <button key={s.id} className={'ct-srv' + (serverId === s.id ? ' on' : '') + (snap.servers[s.id].online ? '' : ' off')} onClick={() => setPick(s.id)} title={snap.servers[s.id].online ? '' : 'Servidor offline'}>
+              <Server size={11} /> {s.name}
+            </button>
+          ))}
+          {ranked.length > 4 && (
+            <select value={ranked.slice(0, 4).some((s) => s.id === serverId) ? '' : serverId} onChange={(e) => setPick(e.target.value)}>
+              <option value="">+{ranked.length - 4}…</option>
+              {ranked.slice(4).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          )}
+        </div>
+      )}
       {offer.req.mbps > linkFree && <div className="warn-line">Banda livre no link: {U.fmtNum(Math.max(0, linkFree))} Mbps — aceitar causará congestionamento.</div>}
-      {(offer.req.ips || 1) > DCT.sim.dcim.publicFree(state) && <div className="warn-line">IPv4 público livre: {DCT.sim.dcim.publicFree(state)} — contrate um bloco adicional em DCIM › IPAM.</div>}
-      <div className="offer-actions">
-        {eligible.length ? (
-          <select value={serverId} onChange={(e) => setServerId(e.target.value)}>
-            {eligible.map((s) => <option key={s.id} value={s.id}>{serverLabel(state, snap, s)}</option>)}
-          </select>
-        ) : <span className="muted small">Nenhum servidor com recursos livres suficientes.</span>}
-        <button className="btn small primary" disabled={!serverId} onClick={() => act(DCT.sim.customers.accept(state, offer.id, serverId))}>Aceitar</button>
-        <button className="btn small" onClick={() => act(DCT.sim.customers.decline(state, offer.id))}>Recusar</button>
-      </div>
+      {(offer.req.ips || 1) > ipsFree && <div className="warn-line">IPv4 público livre: {ipsFree} — contrate um bloco em DCIM › IPAM.</div>}
+      <footer>
+        <button className="btn small" onClick={() => act(DCT.sim.customers.decline(state, offer.id))}><X size={13} /> Recusar</button>
+        <button className="btn small primary" disabled={!serverId} onClick={() => act(DCT.sim.customers.accept(state, offer.id, serverId), { sound: 'success' })}><Check size={13} /> Aceitar{serverId ? ' em ' + DCT.sim.infra.deviceById(state, serverId).name : ''}</button>
+      </footer>
     </div>
   );
 }
 
-function ContractRow({ state, snap, c }) {
+function ContractCard({ state, snap, c }) {
   const ui = useUI();
   const act = useAct();
+  const [migrating, setMigrating] = useState(false);
   const info = snap.contracts[c.id];
   const srv = DCT.sim.infra.deviceById(state, c.serverId);
-  const targets = DCT.sim.customers.eligibleServers(state, c.req, c.id).filter((s) => s.id !== c.serverId && snap.servers[s.id].online);
   const mig = DCT.sim.virt.migrationOf(state, c.id);
-  const [target, setTarget] = useServerChoice(targets);
-  const availTone = info.monthAvail < c.sla ? 'red' : info.monthAvail < 100 ? 'amber' : 'green';
-
+  const targets = migrating ? DCT.sim.customers.eligibleServers(state, c.req, c.id).filter((s) => s.id !== c.serverId && snap.servers[s.id].online) : [];
+  const [target, setTarget] = useState('');
+  const tgt = targets.some((s) => s.id === target) ? target : (targets[0] ? targets[0].id : '');
+  const tone = info.level === 'ok' ? 'green' : info.level === 'warn' ? 'amber' : 'red';
+  // Orçamento de indisponibilidade do mês: (100 − SLA)% das horas do mês.
+  const budget = ((100 - c.sla) / 100) * MONTH_H;
+  const down = Math.max(0, c.hoursTotal - c.hoursUp);
+  const usedPct = budget > 0 ? (down / budget) * 100 : 0;
+  const bTone = usedPct >= 100 ? 'red' : usedPct >= 60 ? 'amber' : 'green';
+  const done = c.months - c.monthsLeft;
   return (
-    <tr>
-      <td><b>{c.client}</b><div className="muted small">{TYPES[c.type].label}</div></td>
-      <td><button className="link" onClick={() => { ui.select(c.serverId); ui.setView('floor'); }}>{srv ? srv.name : '?'}</button></td>
-      <td className="small">{c.req.vcpu} vCPU · {U.fmtRam(c.req.ramGB)} · {U.fmtStorage(c.req.storageGB)} · {c.req.mbps} Mbps · VLAN {c.vlan ?? '—'}</td>
-      <td>{U.fmtPct(c.sla)}</td>
-      <td className={'c-' + availTone}>{U.fmtPct(info.monthAvail, 3)}</td>
-      <td><Badge tone={info.level === 'ok' ? 'green' : info.level === 'warn' ? 'amber' : 'red'}>{info.label}</Badge></td>
-      <td>{c.monthsLeft}</td>
-      <td>{U.fmtMoney(c.monthly)}</td>
-      <td className="row-actions">
-        {mig ? <span className="muted small">migrando → {DCT.sim.infra.deviceById(state, mig.to).name} ({Math.round(DCT.sim.virt.progress(state, mig) * 100)}%)</span> : targets.length > 0 && (
-          <>
-            <select value={target} onChange={(e) => setTarget(e.target.value)}>
-              {targets.map((s) => <option key={s.id} value={s.id}>{s.name}{DCT.sim.virt.sameCluster(state, c.serverId, s.id) ? ' (live)' : ' (a frio, com parada)'}</option>)}
-            </select>
-            <button className="btn small" onClick={() => act(DCT.sim.customers.migrate(state, c.id, target))}>Migrar</button>
-          </>
-        )}
-        <button className="btn small danger" onClick={() => ui.confirm({
-          title: 'Cancelar contrato',
-          text: 'Cancelar o contrato com ' + c.client + ' gera multa de ' + U.fmtMoney(c.monthly * CFG.CANCEL_PENALTY_MONTHS) + ' e reduz a reputação. Continuar?',
-          confirmLabel: 'Cancelar contrato', danger: true,
-          onConfirm: () => act(DCT.sim.customers.cancel(state, c.id)),
-        })}>Cancelar</button>
-      </td>
-    </tr>
+    <div className={'ct-card t-' + tone + (ui.selection === c.serverId ? ' sel' : '')}>
+      <header>
+        <Avatar name={c.client} type={c.type} size={32} />
+        <div className="ct-who"><b>{c.client}</b><small>{TYPES[c.type].label}</small></div>
+        <Badge tone={tone}>{info.label}</Badge>
+      </header>
+      <div className="ct-row">
+        <b className="ct-money sm">{U.fmtMoney(c.monthly)}<small>/mês</small></b>
+        <button className="ct-srv" onClick={() => ui.select(c.serverId)}><Server size={11} /> {srv ? srv.name : '?'}</button>
+        <span className="ip-vlan">VLAN {c.vlan ?? '—'}</span>
+      </div>
+      <div className="ct-budget" title={'Indisponibilidade no mês: ' + U.fmtNum(down, 2) + ' h de ' + U.fmtNum(budget, 2) + ' h permitidas pelo SLA de ' + U.fmtPct(c.sla)}>
+        <div className="ct-budget-l"><span>Disponibilidade no mês · SLA {U.fmtPct(c.sla)}</span><b className={'c-' + bTone}>{U.fmtPct(info.monthAvail, 3)}</b></div>
+        <div className="ct-budget-bar"><i className={bTone} style={{ width: Math.min(100, usedPct) + '%' }} /></div>
+        <small className="muted">{down > 0 ? U.fmtNum(down, 1) + ' h fora de ' + U.fmtNum(budget, 1) + ' h permitidas' : 'Sem indisponibilidade no mês · ' + U.fmtNum(budget, 1) + ' h de margem'}</small>
+      </div>
+      <div className="ct-term">
+        <div className="ct-term-bar">{Array.from({ length: c.months }, (_, i) => <i key={i} className={i < done ? 'on' : ''} />)}</div>
+        <small className="muted">{c.monthsLeft} de {c.months} meses restantes{c.breaches ? ' · ' + c.breaches + ' violação(ões) de SLA' : ''}</small>
+      </div>
+      <div className="ct-reqs">
+        <span>{c.req.vcpu} vCPU</span><span>{U.fmtRam(c.req.ramGB)}</span><span>{U.fmtStorage(c.req.storageGB)}</span><span>{c.req.mbps} Mbps</span>
+      </div>
+      {mig ? (
+        <div className="ct-mig"><ArrowRightLeft size={12} /> migrando → {DCT.sim.infra.deviceById(state, mig.to).name}<div><i style={{ width: Math.round(DCT.sim.virt.progress(state, mig) * 100) + '%' }} /></div></div>
+      ) : migrating ? (
+        <div className="ct-migform">
+          {targets.length ? (
+            <>
+              <select value={tgt} onChange={(e) => setTarget(e.target.value)}>
+                {targets.map((s) => <option key={s.id} value={s.id}>{s.name}{DCT.sim.virt.sameCluster(state, c.serverId, s.id) ? ' (live)' : ' (a frio, com parada)'}</option>)}
+              </select>
+              <button className="btn small primary" onClick={() => { if (act(DCT.sim.customers.migrate(state, c.id, tgt)).ok) setMigrating(false); }}>Migrar</button>
+            </>
+          ) : <span className="muted small">Nenhum servidor online com recursos livres.</span>}
+          <button className="icon-btn" onClick={() => setMigrating(false)}><X size={13} /></button>
+        </div>
+      ) : (
+        <footer>
+          <button className="btn small" onClick={() => setMigrating(true)}><ArrowRightLeft size={12} /> Migrar</button>
+          <button className="btn small danger ghost" onClick={() => ui.confirm({
+            title: 'Cancelar contrato',
+            text: 'Cancelar o contrato com ' + c.client + ' gera multa de ' + U.fmtMoney(c.monthly * CFG.CANCEL_PENALTY_MONTHS) + ' e reduz a reputação. Continuar?',
+            confirmLabel: 'Cancelar contrato', danger: true,
+            onConfirm: () => act(DCT.sim.customers.cancel(state, c.id)),
+          })}>Cancelar</button>
+        </footer>
+      )}
+    </div>
   );
 }
+
+const SORTS = {
+  risk: ['Em risco primeiro', (a, b, s) => (s[a.id].level === 'ok') - (s[b.id].level === 'ok') || s[a.id].monthAvail - s[b.id].monthAvail],
+  value: ['Maior mensalidade', (a, b) => b.monthly - a.monthly],
+  end: ['Vencendo antes', (a, b) => a.monthsLeft - b.monthsLeft],
+  name: ['Nome', (a, b) => a.client.localeCompare(b.client)],
+};
 
 export default function Contracts() {
   const { state, snap } = useGame();
+  const [filter, setFilter] = useState('all');
+  const [sort, setSort] = useState('risk');
+  const mrr = DCT.sim.customers.mrr(state);
+  const daily = state.samples.daily;
+  const risk = state.contracts.filter((c) => snap.contracts[c.id].level !== 'ok');
+  const pipeline = U.sum(state.offers, (o) => o.monthly);
+  const types = [...new Set(state.contracts.map((c) => c.type))];
+  let list = state.contracts.filter((c) => filter === 'all' || (filter === 'risk' ? snap.contracts[c.id].level !== 'ok' : c.type === filter));
+  list = list.slice().sort((a, b) => SORTS[sort][1](a, b, snap.contracts));
+  const minAvail = state.contracts.length ? Math.min(...state.contracts.map((c) => snap.contracts[c.id].monthAvail)) : 100;
   return (
-    <div className="view-scroll">
+    <div className="view-scroll ct">
       <h1 className="view-title">Clientes e contratos</h1>
-      <p className="muted">Novas ofertas chegam com o tempo; reputação maior atrai clientes maiores — e alguns só fecham com instalações maiores: hospitais a partir do Enterprise Data Center, bancos e governo a partir da Colocation (veja Empresa). A disponibilidade é apurada no fechamento de cada mês: abaixo do SLA há multa e perda de reputação.</p>
-      <Panel title={'Ofertas (' + state.offers.length + ')'}>
+      <div className="ct-kpis">
+        <div className="ct-kpi"><span><TrendingUp size={13} /> Receita recorrente</span><b>{U.fmtMoney(mrr)}<small>/mês</small></b>
+          <Sparkline values={daily.map((d) => d.mrr || 0)} color={SERIES[0]} height={28} /></div>
+        <div className="ct-kpi"><span><Server size={13} /> Clientes ativos</span><b>{state.contracts.length}</b><small className="muted">{state.stats.contractsCompleted} concluídos</small></div>
+        <div className={'ct-kpi' + (risk.length ? ' warn' : '')}><span><AlertTriangle size={13} /> Em risco agora</span><b>{risk.length}</b><small className="muted">pior do mês: {U.fmtPct(minAvail, 2)}</small></div>
+        <div className="ct-kpi"><span><Inbox size={13} /> Propostas abertas</span><b>{state.offers.length}</b><small className="muted">{U.fmtMoney(pipeline)}/mês em potencial</small></div>
+        <div className={'ct-kpi' + (state.stats.slaBreaches ? ' warn' : '')}><span><ShieldCheck size={13} /> Violações de SLA</span><b>{state.stats.slaBreaches}</b><small className="muted">multa + perda de reputação</small></div>
+      </div>
+
+      <section className="ct-section">
+        <h3>Propostas <span className="muted">({state.offers.length})</span></h3>
+        <p className="muted small">Reputação maior atrai clientes maiores — e alguns só fecham com instalações maiores (hospitais a partir do Enterprise Data Center; bancos e governo a partir da Colocation). Escolha o servidor: as barras mostram quanto do que está livre o cliente vai ocupar.</p>
         {state.offers.length ? (
-          <div className="offer-grid">
-            {state.offers.map((o) => <OfferCard key={o.id} state={state} snap={snap} offer={o} />)}
-          </div>
-        ) : <Empty>Nenhuma oferta no momento. Novas propostas chegam ao longo dos dias.</Empty>}
-      </Panel>
-      <Panel title={'Contratos ativos (' + state.contracts.length + ')'} right={<span className="muted small">Receita recorrente: <b>{U.fmtMoney(DCT.sim.customers.mrr(state))}/mês</b></span>}>
-        {state.contracts.length ? (
-          <div className="table-wrap">
-            <table className="table">
-              <thead><tr><th>Cliente</th><th>Servidor</th><th>Recursos</th><th>SLA</th><th>Disp. no mês</th><th>Status</th><th>Meses</th><th>Mensal</th><th /></tr></thead>
-              <tbody>{state.contracts.map((c) => <ContractRow key={c.id} state={state} snap={snap} c={c} />)}</tbody>
-            </table>
-          </div>
-        ) : <Empty>Nenhum contrato ativo.</Empty>}
-      </Panel>
-      <div className="muted small">Contratos concluídos: {state.stats.contractsCompleted} · violações de SLA: {state.stats.slaBreaches}</div>
+          <div className="ct-offers">{state.offers.map((o) => <OfferCard key={o.id} state={state} snap={snap} offer={o} />)}</div>
+        ) : <Empty>Nenhuma proposta no momento. Novas chegam ao longo dos dias.</Empty>}
+      </section>
+
+      <section className="ct-section">
+        <div className="ct-bar">
+          <h3>Contratos ativos <span className="muted">({state.contracts.length})</span></h3>
+          <div className="spacer" />
+          <button className={'chip' + (filter === 'all' ? ' on' : '')} onClick={() => setFilter('all')}>Todos</button>
+          <button className={'chip' + (filter === 'risk' ? ' on' : '')} onClick={() => setFilter('risk')}>Em risco ({risk.length})</button>
+          {types.map((t) => <button key={t} className={'chip' + (filter === t ? ' on' : '')} onClick={() => setFilter(t)}>{TYPES[t].label}</button>)}
+          <select value={sort} onChange={(e) => setSort(e.target.value)}>{Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</select>
+        </div>
+        {list.length ? (
+          <div className="ct-grid">{list.map((c) => <ContractCard key={c.id} state={state} snap={snap} c={c} />)}</div>
+        ) : <Empty>{state.contracts.length ? 'Nenhum contrato com esse filtro.' : 'Nenhum contrato ativo. Aceite uma proposta acima.'}</Empty>}
+        <p className="muted small">A disponibilidade é apurada no fechamento do mês: abaixo do SLA há multa e perda de reputação. O orçamento de indisponibilidade mostra quantas horas fora do ar o SLA ainda tolera neste mês.</p>
+      </section>
     </div>
   );
 }
-

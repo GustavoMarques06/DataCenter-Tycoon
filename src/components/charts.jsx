@@ -16,7 +16,7 @@ export const moneyShort = (v, step = Math.abs(v)) => {
 };
 export const STATUS = { good: '#22c55e', warning: '#f59e0b', critical: '#ef4444' };
 
-function useWidth() {
+export function useWidth() {
   const ref = useRef(null);
   const [w, setW] = useState(0);
   useEffect(() => {
@@ -176,6 +176,128 @@ export function Gauge({ value, max, warn = 0.75, crit = 0.9, size = 150, center,
         <div className="gauge-num">{center}</div>
         {sub && <div className="gauge-sub">{sub}</div>}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Barras agrupadas (eixo único, mesma unidade). groups: [{ label, values: [] }],
+ * series: [{ label, color }]. Valores negativos descem a partir do zero.
+ */
+export function BarChart({ groups, series, height = 180, format = (v) => U.fmtNum(v), axisFormat, empty = 'Sem dados ainda.' }) {
+  const [ref, W] = useWidth();
+  const [hi, setHi] = useState(null);
+  if (!groups.length) return <div ref={ref} className="tc-empty">{empty}</div>;
+  const all = groups.flatMap((g) => g.values).concat(0);
+  const ticks = niceTicks(Math.min(...all), Math.max(...all));
+  const min = ticks[0], max = ticks[ticks.length - 1];
+  const step = ticks.length > 1 ? ticks[1] - ticks[0] : 1;
+  const yl = (t) => (axisFormat || format)(t, step);
+  const padL = Math.max(...ticks.map((t) => String(yl(t)).length)) * 6.6 + 14, padR = 8, padT = 10, padB = 22;
+  const iw = Math.max(10, W - padL - padR), ih = height - padT - padB;
+  const y = (v) => padT + (1 - (v - min) / (max - min)) * ih;
+  const gw = iw / groups.length;
+  const bw = Math.max(3, Math.min(34, (gw - 10) / series.length - 2));
+  const multi = series.length > 1;
+  const bar = (x, v, color) => {
+    const y0 = y(0), y1 = y(v);
+    const top = Math.min(y0, y1), h = Math.max(1, Math.abs(y1 - y0));
+    const r = Math.min(4, bw / 2, h);
+    // canto arredondado só na ponta do dado; a base fica reta no zero
+    const d = v >= 0
+      ? `M${x},${y0} V${top + r} Q${x},${top} ${x + r},${top} H${x + bw - r} Q${x + bw},${top} ${x + bw},${top + r} V${y0} Z`
+      : `M${x},${y0} V${top + h - r} Q${x},${top + h} ${x + r},${top + h} H${x + bw - r} Q${x + bw},${top + h} ${x + bw},${top + h - r} V${y0} Z`;
+    return <path d={d} fill={color} />;
+  };
+  const every = Math.ceil(groups.length / Math.max(1, Math.floor(iw / 46)));
+  return (
+    <div className="tc" ref={ref}>
+      {multi && <div className="tc-legend">{series.map((s) => <span key={s.label}><i style={{ background: s.color }} />{s.label}</span>)}</div>}
+      {W > 0 && (
+        <svg width={W} height={height} onMouseLeave={() => setHi(null)}>
+          {ticks.map((t) => (
+            <g key={t}>
+              <line x1={padL} x2={padL + iw} y1={y(t)} y2={y(t)} className={t === 0 ? 'tc-zero' : 'tc-grid'} />
+              <text x={padL - 8} y={y(t)} className="tc-ylab" dominantBaseline="middle" textAnchor="end">{yl(t)}</text>
+            </g>
+          ))}
+          {groups.map((g, gi) => {
+            const x0 = padL + gi * gw + (gw - (bw + 2) * series.length + 2) / 2;
+            return (
+              <g key={gi} onMouseEnter={() => setHi(gi)} opacity={hi == null || hi === gi ? 1 : 0.55}>
+                <rect x={padL + gi * gw} y={padT} width={gw} height={ih} fill={hi === gi ? 'rgba(148,163,184,.07)' : 'transparent'} />
+                {g.values.map((v, si) => <g key={si}>{bar(x0 + si * (bw + 2), v, typeof series[si].color === 'function' ? series[si].color(v) : series[si].color)}</g>)}
+                {gi % every === 0 && <text x={padL + gi * gw + gw / 2} y={height - 5} className="tc-xlab" textAnchor="middle">{g.label}</text>}
+              </g>
+            );
+          })}
+        </svg>
+      )}
+      {hi != null && W > 0 && (
+        <div className="tc-tip" style={{ left: Math.min(padL + hi * gw + gw / 2 + 12, W - 180), top: 18 }}>
+          <div className="tc-tip-x">{groups[hi].full || groups[hi].label}</div>
+          {series.map((s, si) => (
+            <div key={s.label} className="tc-tip-row"><i style={{ background: typeof s.color === 'function' ? s.color(groups[hi].values[si]) : s.color }} /><span>{s.label}</span><b>{format(groups[hi].values[si])}</b></div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Cascata: começa num total, aplica entradas/saídas e termina no resultado.
+ * steps: [{ label, value, total? }] — total=true desenha a barra a partir do zero.
+ */
+export function Waterfall({ steps, height = 220, format = (v) => U.fmtNum(v), axisFormat, colors = { up: SERIES[0], down: SERIES[1], pos: STATUS.good, neg: STATUS.critical } }) {
+  const [ref, W] = useWidth();
+  const [hi, setHi] = useState(null);
+  let run = 0;
+  const bars = steps.map((s) => {
+    if (s.total) { const b = { ...s, from: 0, to: s.value }; run = s.value; return b; }
+    const b = { ...s, from: run, to: run + s.value }; run += s.value; return b;
+  });
+  const all = bars.flatMap((b) => [b.from, b.to]).concat(0);
+  const ticks = niceTicks(Math.min(...all), Math.max(...all));
+  const min = ticks[0], max = ticks[ticks.length - 1];
+  const step = ticks.length > 1 ? ticks[1] - ticks[0] : 1;
+  const yl = (t) => (axisFormat || format)(t, step);
+  const padL = Math.max(...ticks.map((t) => String(yl(t)).length)) * 6.6 + 14, padR = 8, padT = 22, padB = 34;
+  const iw = Math.max(10, W - padL - padR), ih = height - padT - padB;
+  const y = (v) => padT + (1 - (v - min) / (max - min)) * ih;
+  const gw = iw / bars.length, bw = Math.min(56, gw * 0.62);
+  return (
+    <div className="tc" ref={ref}>
+      {W > 0 && (
+        <svg width={W} height={height} onMouseLeave={() => setHi(null)}>
+          {ticks.map((t) => (
+            <g key={t}>
+              <line x1={padL} x2={padL + iw} y1={y(t)} y2={y(t)} className={t === 0 ? 'tc-zero' : 'tc-grid'} />
+              <text x={padL - 8} y={y(t)} className="tc-ylab" dominantBaseline="middle" textAnchor="end">{yl(t)}</text>
+            </g>
+          ))}
+          {bars.map((b, i) => {
+            const x = padL + i * gw + (gw - bw) / 2;
+            const top = Math.min(y(b.from), y(b.to)), h = Math.max(1.5, Math.abs(y(b.to) - y(b.from)));
+            const color = b.total ? (b.value >= 0 ? (i === 0 ? colors.up : colors.pos) : colors.neg) : b.value >= 0 ? colors.up : colors.down;
+            return (
+              <g key={i} onMouseEnter={() => setHi(i)} opacity={hi == null || hi === i ? 1 : 0.6}>
+                <rect x={padL + i * gw} y={padT} width={gw} height={ih} fill="transparent" />
+                <rect x={x} y={top} width={bw} height={h} rx="3" fill={color} />
+                {i < bars.length - 1 && <line x1={x + bw} x2={x + gw} y1={y(b.to)} y2={y(b.to)} className="tc-cross" />}
+                <text x={x + bw / 2} y={top - 6} textAnchor="middle" className="wf-val">{(b.total || b.value < 0 ? '' : '+') + format(b.value)}</text>
+                <text x={x + bw / 2} y={height - 18} textAnchor="middle" className="tc-xlab">{b.label}</text>
+                {b.sub && <text x={x + bw / 2} y={height - 5} textAnchor="middle" className="tc-xlab sub">{b.sub}</text>}
+              </g>
+            );
+          })}
+        </svg>
+      )}
+      {hi != null && steps[hi].note && W > 0 && (
+        <div className="tc-tip" style={{ left: Math.min(padL + hi * gw + gw / 2 + 12, W - 220), top: 6 }}>
+          <div className="tc-tip-x">{steps[hi].label}</div><div className="small">{steps[hi].note}</div>
+        </div>
+      )}
     </div>
   );
 }
