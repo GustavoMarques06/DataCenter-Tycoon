@@ -12,6 +12,7 @@ import EquipmentArt from '../../components/EquipmentArt';
 import { CategoryIcon } from '../../ui/icons';
 import { play } from '../../ui/sound';
 import { partLabel } from '../../components/UpgradeModal';
+import PartArt from '../../components/PartArt';
 import { SiteLogo, VendorMark } from './logos';
 import { ProductCard, Compare, metrics, unitPrice, SORTS, LockBadge, Stepper } from './common';
 import {
@@ -275,11 +276,10 @@ function PartCard({ state, kind, id, servers }) {
   const p = M.partInfo(kind, id);
   const [qty, setQty] = useState(kind === 'mem' || kind === 'drive' ? 2 : 1);
   const fits = Object.keys(EQ).filter((mid) => EQ[mid].category === 'server' && M.compatible(mid, kind).includes(id));
-  const Ic = PART_TABS.find((t) => t.id === kind).icon;
   const have = M.partCount(state, kind, id);
   return (
     <div className="pc-card">
-      <div className="pc-ic"><Ic size={26} /></div>
+      <div className="pc-stage"><PartArt kind={kind} part={id} /></div>
       <b>{p.name}</b>
       <div className="sp-tags">{partSpecs(kind, p).map((x) => <span key={x}>{x}</span>)}</div>
       <small className="muted">Compatível com: {fits.map((f) => EQ[f].name.replace(/^(Dell PowerEdge|HPE ProLiant|Lenovo ThinkSystem|Supermicro) /, '')).join(', ') || '—'}</small>
@@ -330,7 +330,7 @@ export function PartsSite({ state, onUpgrade }) {
               {stock.map(([k, n]) => {
                 const [kind, id] = k.split(':');
                 return (
-                  <li key={k}><span>{n}× {partLabel(kind, id)}</span>
+                  <li key={k}><PartArt kind={kind} part={id} className="mini" /><span>{n}× {partLabel(kind, id)}</span>
                     <button className="link small" onClick={() => act(M.sellPart(state, kind, id, 1))}>vender 1</button></li>
                 );
               })}

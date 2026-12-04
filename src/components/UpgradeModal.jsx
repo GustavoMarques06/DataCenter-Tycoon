@@ -8,6 +8,7 @@ import DCT from '../game';
 import { useAct } from '../ui/UIContext';
 import { U, EQ } from '../ui/helpers';
 import { Modal } from './Overlays';
+import PartArt from './PartArt';
 import { Cpu, MemoryStick, HardDrive, PlugZap, AlertTriangle, Power, ArrowRight } from 'lucide-react';
 
 const KINDS = [
@@ -101,6 +102,8 @@ export default function UpgradeModal({ state, target, onClose }) {
           {!plan.ok && !missing && <div className="up-err"><AlertTriangle size={14} /> {plan.msg}</div>}
           {mode === 'replace' && Object.keys(plan.back || {}).length > 0 && <div className="muted small">As peças retiradas voltam para o estoque de peças (podem ser vendidas).</div>}
         </div>
+        <div className="up-right">
+        <div className="up-art"><PartArt kind={kind} part={part} /><span>{pInfo ? pInfo.name : ''}</span></div>
         <table className="up-diff">
           <thead><tr><th /><th>Antes</th><th /><th>Depois</th></tr></thead>
           <tbody>
@@ -110,6 +113,7 @@ export default function UpgradeModal({ state, target, onClose }) {
             {row('Consumo máximo', before.nominalW, after && after.nominalW, (x) => U.fmtNum(x) + ' W', true)}
           </tbody>
         </table>
+        </div>
       </div>
     </Modal>
   );
