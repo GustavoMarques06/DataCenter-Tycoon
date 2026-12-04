@@ -136,3 +136,7 @@ Para usar fotos de equipamentos, coloque as imagens em `public/images/equipment/
 ## Créditos
 
 Sons, ícones, fontes e marcas: veja [CREDITS.md](CREDITS.md).
+
+## Licença
+
+O código está sob a licença [MIT](LICENSE). Os assets de terceiros (sons, ícones, fontes e símbolos de marcas) seguem as próprias licenças, listadas em [CREDITS.md](CREDITS.md), e as marcas continuam sendo de seus donos.
