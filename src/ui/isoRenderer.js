@@ -8,7 +8,7 @@
  * são só visuais e vivem neste módulo.
  */
 import DCT from '../game';
-import { EQ, rackTone } from './helpers';
+import { EQ, rackTone, diskStates } from './helpers';
 
 export const BASE_TH = 26; // altura do losango do tile com zoom 1
 const TONE = { green: '#22c55e', amber: '#f59e0b', red: '#ef4444', gray: '#64748b', blue: '#3b82f6' };
@@ -105,7 +105,7 @@ function box(ctx, v, x, y, inset, h, col, opts = {}) {
   const face = (A, B) => (u, vv) => { const p = lerp(A, B, u); return [p[0], p[1] - h * vv]; };
   const topC = [(t[0][0] + t[2][0]) / 2, (t[0][1] + t[2][1]) / 2];
   return {
-    front: face(g[L], g[b]), side: face(g[b], g[Rr]), top: t, topC, h,
+    front: face(g[L], g[b]), side: face(g[b], g[Rr]), top: t, topC, h, wc: c, iL: L, iB: b,
     sil: [g[L], g[b], g[Rr], t[Rr], t[far], t[L]],
   };
 }
@@ -149,40 +149,172 @@ function stepParticles(state, snap, t, reduced) {
     }
   }
 }
-const rackH = (f) => (EQ[f.model].units >= 48 ? 3.2 : 2.9);
+export const rackH = (f) => (EQ[f.model].units >= 48 ? 3.2 : 2.9);
 
 /* ---------------- Equipamentos ---------------- */
-function drawRack(ctx, v, state, snap, f, t, detail) {
+const VENDOR = {
+  Dell: { body: '#1d2229', bezel: '#39404a', accent: '#a7b1bd' },
+  HPE: { body: '#2a2f36', bezel: '#7d858f', accent: '#01a982' },
+  Lenovo: { body: '#18191c', bezel: '#26282d', accent: '#e2231a' },
+  Supermicro: { body: '#22272e', bezel: '#323842', accent: '#8a97a6' },
+  Cisco: { body: '#243142', bezel: '#2e3d51', accent: '#049fd9' },
+  MikroTik: { body: '#3a4049', bezel: '#4b525c', accent: '#d4d8dd' },
+  Juniper: { body: '#1d2126', bezel: '#2a2f36', accent: '#84b135' },
+};
+const CABLE_COLOR = { cat6: '#3b82f6', dac: '#0b0f14', mmf: '#22d3ee', mgmt: '#facc15', bad: '#ef4444' };
+const doorOpen = {}; // rackId -> 0..1 (animação da porta)
+let frameDt = 0.016;
+
+/** Posição (u) de uma porta na face do equipamento. */
+function portU(d, iface) {
+  const list = DCT.sim.dcim.interfaces(d);
+  const i = Math.max(0, list.findIndex((x) => x.name === iface));
+  const n = Math.max(1, list.length);
+  return EQ[d.model].category === 'server' ? 0.76 + 0.1 * (i / n) : 0.2 + 0.6 * ((i + 0.5) / n);
+}
+
+function drawRack(ctx, v, state, snap, f, t, detail, opts) {
   const m = EQ[f.model];
   const h = v.th * rackH(f);
   const B = box(ctx, v, f.x, f.y, 0.1, h, { left: '#151d29', right: '#0d131c', top: '#263244' });
-  // Porta frontal perfurada
-  poly(ctx, quad(B.front, 0.07, 0.93, 0.03, 0.97), '#0a0f16', 'rgba(148,163,184,.12)');
+  const F = B.front;
+  const pu = (h * 0.9) / m.units; // pixels por U
+  const fine = pu >= 2.2;
+  const vOf = (u) => 0.05 + (u / m.units) * 0.9;
+  B.devHits = [];
+
+  // Interior / painéis cegos
+  poly(ctx, quad(F, 0.07, 0.93, 0.03, 0.97), '#0a0f16', 'rgba(148,163,184,.12)');
+  if (fine && detail) {
+    ctx.strokeStyle = 'rgba(148,163,184,.06)';
+    for (let k = 1; k < m.units; k++) { const a = F(0.09, vOf(k)), b = F(0.91, vOf(k)); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+    // trilhos verticais com furação
+    for (const u of [0.09, 0.91]) { const a = F(u, 0.04), b = F(u, 0.96); ctx.strokeStyle = 'rgba(100,116,139,.45)'; ctx.lineWidth = Math.max(1, pu * 0.3); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.lineWidth = 1; }
+  }
+
   const devs = DCT.sim.infra.devicesInRack(state, f.id);
+  const selDev = opts.selection && devs.find((d) => d.id === opts.selection);
+  const devPos = {};
   for (const d of devs) {
     const dm = EQ[d.model];
-    const v0 = 0.05 + ((d.u - 1) / m.units) * 0.9, v1 = 0.05 + ((d.u - 1 + dm.units) / m.units) * 0.9 - 0.004;
+    const v0 = vOf(d.u - 1), v1 = vOf(d.u - 1 + dm.units) - 0.003;
+    devPos[d.id] = { d, v: (v0 + v1) / 2 };
     const bad = d.status === 'failed' || d.status === 'repairing' || d.thermal === 'shutdown';
     const off = !DCT.sim.power.deviceRunning(state, d);
-    const base = bad ? '#7f1d1d' : off ? '#1f2937' : CAT_COLOR[dm.category];
-    poly(ctx, quad(B.front, 0.11, 0.89, v0, v1), shade(base.startsWith('#') ? base : '#334155', off ? 1 : 0.75));
-    if (detail && !off) {
-      // LEDs: piscam como atividade de disco/rede
-      const hs = hash(d.id);
-      for (let k = 0; k < Math.min(3, dm.units + 1); k++) {
-        const on = bad ? Math.floor(t / 400) % 2 === 0 : ((t / (90 + (hs % 140)) + hs * 0.37 + k * 0.29) % 1) < 0.55;
-        if (!on) continue;
-        const p = B.front(0.78 - k * 0.07, (v0 + v1) / 2);
-        ctx.fillStyle = bad ? '#ef4444' : k === 0 ? '#86efac' : '#fde68a';
-        ctx.fillRect(p[0] - 1, p[1] - 1, Math.max(1.5, v.th * 0.07), Math.max(1.5, v.th * 0.07));
+    const shape = quad(F, 0.1, 0.9, v0, v1);
+    if (!fine) {
+      const base = bad ? '#7f1d1d' : off ? '#1f2937' : CAT_COLOR[dm.category];
+      poly(ctx, quad(F, 0.11, 0.89, v0, v1), shade(base, off ? 1 : 0.75));
+      if (detail && !off) {
+        const hs = hash(d.id);
+        for (let k = 0; k < Math.min(3, dm.units + 1); k++) {
+          const on = bad ? Math.floor(t / 400) % 2 === 0 : ((t / (90 + (hs % 140)) + hs * 0.37 + k * 0.29) % 1) < 0.55;
+          if (!on) continue;
+          const p = F(0.78 - k * 0.07, (v0 + v1) / 2);
+          ctx.fillStyle = bad ? '#ef4444' : k === 0 ? '#86efac' : '#fde68a';
+          ctx.fillRect(p[0] - 1, p[1] - 1, Math.max(1.5, v.th * 0.07), Math.max(1.5, v.th * 0.07));
+        }
       }
+      continue;
+    }
+    const vd = VENDOR[dm.vendor] || VENDOR.Dell;
+    const hs = hash(d.id);
+    const vm = (a) => v0 + (v1 - v0) * a;
+    poly(ctx, shape, off ? '#12161c' : vd.body, 'rgba(0,0,0,.7)');
+    poly(ctx, quad(F, 0.1, 0.135, v0, v1), vd.bezel);
+    poly(ctx, quad(F, 0.865, 0.9, v0, v1), vd.bezel);
+    const led = (u, vv, col, sz) => { const p = F(u, vv); const s2 = Math.max(1.2, sz || pu * 0.32); ctx.fillStyle = col; ctx.fillRect(p[0] - s2 / 2, p[1] - s2 / 2, s2, s2); };
+    const blink = (k, speed) => ((t / (speed + (hs % 90)) + hs * 0.13 + k * 0.371) % 1) < 0.5;
+    if (dm.category === 'server') {
+      // Baias de disco
+      const bays = dm.bays, n = (d.config && d.config.driveCount) || 0;
+      const dsk = diskStates(state, d.id);
+      const u0 = 0.15, u1 = 0.7, w = (u1 - u0) / bays;
+      for (let k = 0; k < bays; k++) {
+        const ua = u0 + k * w, ub = ua + w * 0.86;
+        poly(ctx, quad(F, ua, ub, vm(0.12), vm(0.88)), k < n ? '#3a424d' : '#0d1015');
+        if (k < n && !off) {
+          const st = dsk[k];
+          const col = st === 'failed' ? '#ef4444' : st === 'rebuilding' ? (Math.floor(t / 250) % 2 ? '#f59e0b' : '#3a424d') : blink(k, 70) ? '#4ade80' : '#14532d';
+          led(ua + w * 0.43, vm(0.25), col, Math.max(1, Math.min(pu * 0.25, v.tw * w * 0.4)));
+        }
+      }
+      // Painel de controle: power, status, faixa da marca
+      poly(ctx, quad(F, 0.72, 0.735, vm(0.1), vm(0.9)), vd.accent);
+      if (!off) {
+        led(0.82, vm(0.5), bad ? '#ef4444' : '#22c55e');
+        led(0.85, vm(0.5), d.status === 'degraded' ? (Math.floor(t / 400) % 2 ? '#f59e0b' : '#451a03') : '#1e3a8a');
+      }
+    } else {
+      // Switch / roteador: portas com LED de link
+      const ports = dm.ports || 8;
+      const rows = ports >= 24 && pu * dm.units >= 7 ? 2 : 1;
+      const cols = Math.ceil(ports / rows);
+      const cabled = new Set();
+      for (const c of state.cables) { if (c.a.dev === d.id) cabled.add(c.a.iface); if (c.b.dev === d.id) cabled.add(c.b.iface); }
+      const list = DCT.sim.dcim.interfaces(d);
+      const u0 = 0.2, u1 = 0.8, w = (u1 - u0) / cols;
+      for (let k = 0; k < cols * rows && k < ports; k++) {
+        const col = k % cols, row = Math.floor(k / cols);
+        const ua = u0 + col * w, va = rows === 2 ? (row ? vm(0.1) : vm(0.55)) : vm(0.22), vb = rows === 2 ? (row ? vm(0.45) : vm(0.9)) : vm(0.78);
+        poly(ctx, quad(F, ua, ua + w * 0.8, va, vb), '#05070a');
+        const name = list[k + (list.length - ports > 0 ? list.length - ports : 0)];
+        if (!off && name && cabled.has(name.name)) led(ua + w * 0.4, vb - (vb - va) * 0.15, blink(k, 40) ? '#4ade80' : '#166534', Math.max(1, Math.min(pu * 0.22, v.tw * w * 0.5)));
+      }
+      poly(ctx, quad(F, 0.15, 0.17, vm(0.15), vm(0.85)), vd.accent);
+      if (!off) led(0.84, vm(0.5), bad ? '#ef4444' : '#22c55e');
+    }
+    if (bad) poly(ctx, shape, `rgba(239,68,68,${0.25 + 0.2 * Math.sin(t / 200)})`);
+    if (opts.hoverId === d.id && opts.selection !== d.id) poly(ctx, shape, 'rgba(226,232,240,.08)', 'rgba(226,232,240,.8)', 1.2);
+    if (opts.selection === d.id) { ctx.save(); ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 8; poly(ctx, shape, 'rgba(34,211,238,.15)', '#22d3ee', 1.6); ctx.restore(); }
+    B.devHits.push({ id: d.id, poly: shape });
+  }
+
+  // Patch cords pelo organizador vertical da direita
+  if (fine && detail) {
+    for (const c of state.cables) {
+      const A = devPos[c.a.dev], Bp = devPos[c.b.dev];
+      if (!A && !Bp) continue;
+      const mg = (c.a.iface || '').match(/iDRAC|iLO|XCC|BMC|mgmt/i) || (c.b.iface || '').match(/iDRAC|iLO|XCC|BMC|mgmt/i);
+      ctx.strokeStyle = c.status !== 'ok' ? CABLE_COLOR.bad : mg ? CABLE_COLOR.mgmt : CABLE_COLOR[c.type] || '#3b82f6';
+      ctx.lineWidth = Math.max(1, pu * (c.type === 'dac' ? 0.32 : 0.22));
+      const end = (P, side) => F(portU(P.d, side), P.v);
+      ctx.beginPath();
+      if (A && Bp) {
+        const pa = end(A, c.a.iface), pb = end(Bp, c.b.iface), ca = F(0.96, A.v), cb = F(0.96, Bp.v);
+        ctx.moveTo(pa[0], pa[1]); ctx.bezierCurveTo(ca[0], ca[1], cb[0], cb[1], pb[0], pb[1]);
+      } else {
+        const P = A || Bp, pa = end(P, A ? c.a.iface : c.b.iface), top = F(0.95, 1.0);
+        ctx.moveTo(pa[0], pa[1]); ctx.quadraticCurveTo(F(0.96, P.v)[0], F(0.96, P.v)[1], top[0], top[1]);
+      }
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+  }
+
+  // Porta frontal (malha perfurada) — abre ao selecionar o rack ou um equipamento dele
+  const target = opts.selection === f.id || selDev ? 1 : 0;
+  const cur = doorOpen[f.id] != null ? doorOpen[f.id] : target;
+  const nx = cur + (target - cur) * Math.min(1, frameDt * 7);
+  doorOpen[f.id] = Math.abs(nx - target) < 0.005 ? target : nx;
+  const a = doorOpen[f.id];
+  if (a < 0.02) {
+    poly(ctx, quad(F, 0.04, 0.96, 0.02, 0.98), 'rgba(15,21,31,.5)', 'rgba(148,163,184,.25)');
+    if (detail) { const p0 = F(0.9, 0.45), p1 = F(0.9, 0.6); ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke(); ctx.lineWidth = 1; }
+  } else {
+    const cL = B.wc[B.iL], cB = B.wc[B.iB];
+    const ex = cB[0] - cL[0], ey = cB[1] - cL[1];
+    const mx = (cL[0] + cB[0]) / 2 - (f.x + 0.5), my = (cL[1] + cB[1]) / 2 - (f.y + 0.5), ml = Math.hypot(mx, my) || 1;
+    const len = Math.hypot(ex, ey), th0 = a * 1.85;
+    const endW = [cL[0] + ex * Math.cos(th0) + (mx / ml) * len * Math.sin(th0), cL[1] + ey * Math.cos(th0) + (my / ml) * len * Math.sin(th0)];
+    const door = [v.P(cL[0], cL[1], h * 0.02), v.P(endW[0], endW[1], h * 0.02), v.P(endW[0], endW[1], h * 0.98), v.P(cL[0], cL[1], h * 0.98)];
+    poly(ctx, door, 'rgba(30,41,59,.82)', 'rgba(148,163,184,.45)');
+    if (detail) {
+      ctx.fillStyle = 'rgba(148,163,184,.12)';
+      for (let k = 1; k < 10; k++) { const p = lerp(lerp(door[0], door[3], k / 10), lerp(door[1], door[2], k / 10), 0.5); ctx.fillRect(p[0] - 1, p[1], 2, 1); }
     }
   }
-  // Lateral com ventilação
-  if (detail) {
-    ctx.strokeStyle = 'rgba(148,163,184,.07)';
-    for (let k = 1; k < 6; k++) { const a = B.side(k / 6, 0.06), b = B.side(k / 6, 0.94); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
-  }
+
   // LED de status no topo
   const tone = TONE[rackTone(state, snap, f.id)];
   ctx.save();
@@ -282,9 +414,9 @@ function drawGenerator(ctx, v, state, f, t, detail) {
   return B;
 }
 
-function drawEntity(ctx, v, state, snap, f, t, detail) {
+function drawEntity(ctx, v, state, snap, f, t, detail, opts) {
   const cat = EQ[f.model].category;
-  if (cat === 'rack') return drawRack(ctx, v, state, snap, f, t, detail);
+  if (cat === 'rack') return drawRack(ctx, v, state, snap, f, t, detail, opts || {});
   if (cat === 'cooling') return drawCooler(ctx, v, state, f, t, detail);
   if (cat === 'ups') return drawUps(ctx, v, state, f, t);
   if (cat === 'panel') return drawPanel(ctx, v, state, f);
@@ -383,13 +515,14 @@ export function drawIso(canvas, state, snap, cam, opts, t) {
   }
 
   // Partículas de ar frio (no piso)
+  frameDt = Math.min(0.1, Math.max(0, (t - lastT) / 1000));
   stepParticles(state, snap, t, opts.reduced);
   for (const p of parts) {
     if (p.k !== 'cold') continue;
     const s = v.P(p.x, p.y, p.z * th);
     const a = Math.min(1, p.life / 0.6) * 0.75;
     ctx.fillStyle = `rgba(125,211,252,${a})`;
-    ctx.fillRect(s[0] - 1, s[1] - 1, Math.max(1.5, th * 0.08), Math.max(1.5, th * 0.08));
+    const ps = Math.min(3, Math.max(1.5, th * 0.08)); ctx.fillRect(s[0] - ps / 2, s[1] - ps / 2, ps, ps);
   }
 
   // Objetos (algoritmo do pintor)
@@ -402,22 +535,25 @@ export function drawIso(canvas, state, snap, cam, opts, t) {
   const tops = {};
   for (const it of items) {
     const f = it.f;
+    const sc = v.P(f.x + 0.5, f.y + 0.5);
+    if (sc[0] < -th * 2 || sc[0] > cssW + th * 2 || sc[1] < -th || sc[1] > cssH + th * 5) continue;
     // Sombra
     const sh = [v.P(f.x + 0.05, f.y + 0.05), v.P(f.x + 1.15, f.y + 0.05), v.P(f.x + 1.15, f.y + 1.15), v.P(f.x + 0.05, f.y + 1.15)];
     poly(ctx, sh, 'rgba(0,0,0,.28)');
     if (it.ghost) {
       const okPlace = DCT.sim.infra.canPlaceFloor(state, f.model, f.x, f.y).ok;
       ctx.save(); ctx.globalAlpha = 0.55;
-      const B = drawEntity(ctx, v, state, snap, f, t, detail);
+      const B = drawEntity(ctx, v, state, snap, f, t, detail, {});
       ctx.globalAlpha = 0.35;
       poly(ctx, B.sil, okPlace ? '#22c55e' : '#ef4444');
       ctx.restore();
       poly(ctx, B.sil, null, okPlace ? '#4ade80' : '#f87171', 1.5);
       continue;
     }
-    const B = drawEntity(ctx, v, state, snap, f, t, detail);
+    const B = drawEntity(ctx, v, state, snap, f, t, detail, opts);
     tops[f.id] = B;
     hits.push({ id: f.id, poly: B.sil });
+    if (B.devHits) for (const h of B.devHits) hits.push(h);
     const failed = f.status === 'failed' || f.status === 'repairing';
     if (failed) {
       // Giroflex de alerta + anel pulsante no piso
@@ -472,7 +608,7 @@ export function drawIso(canvas, state, snap, cam, opts, t) {
     const s = v.P(p.x, p.y, p.z * th);
     const a = (p.life / p.max) * 0.55;
     ctx.fillStyle = heatColor(p.temp + 6, a);
-    ctx.beginPath(); ctx.arc(s[0], s[1], Math.max(1, th * 0.07) * (1.6 - p.life / p.max), 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(s[0], s[1], Math.min(3.5, Math.max(1, th * 0.07)) * (1.6 - p.life / p.max), 0, Math.PI * 2); ctx.fill();
   }
 
   // Rótulos e marcador de seleção

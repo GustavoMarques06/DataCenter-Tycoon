@@ -7,19 +7,33 @@ import { useEffect, useRef, useState } from 'react';
 import DCT from '../game';
 import { useGame } from '../ui/useGame';
 import { useUI, useAct } from '../ui/UIContext';
-import { U, EQ, inventoryGroups, POWER_MODE } from '../ui/helpers';
-import { drawIso, fitCamera, pickObject, pickTile } from '../ui/isoRenderer';
+import { U, EQ, inventoryGroups, POWER_MODE, deviceStatus } from '../ui/helpers';
+import { drawIso, fitCamera, pickObject, pickTile, rackH, BASE_TH } from '../ui/isoRenderer';
 import { CategoryIcon } from '../ui/icons';
 import { play } from '../ui/sound';
 import { MousePointer2, Flame, RotateCcw, RotateCw, ZoomIn, ZoomOut, Maximize, ShoppingCart, Thermometer, Zap, Snowflake, Server } from 'lucide-react';
 
 // Câmera sobrevive à troca de tela
 let camStore = null;
+let camAnim = null; // alvo de transição suave { zoom, px, py }
 const reducedMotion = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function Tooltip({ state, snap, hover }) {
   if (!hover || (!hover.id && !hover.tile)) return null;
   const I = DCT.sim.infra;
+  const dev = hover.id ? I.deviceById(state, hover.id) : null;
+  if (dev) {
+    const m = EQ[dev.model], st = deviceStatus(state, snap, dev);
+    const rack = I.floorById(state, dev.rackId);
+    return (
+      <div className="floor-tip" style={{ left: hover.px + 16, top: hover.py + 16 }}>
+        <b>{dev.name}</b>
+        <span className="muted">{m.name}</span>
+        <span className={'c-' + st.tone}>● {st.label}</span>
+        <span className="muted small">{rack ? rack.name : ''} · U{dev.u}{m.units > 1 ? '–' + (dev.u + m.units - 1) : ''}</span>
+      </div>
+    );
+  }
   const ent = hover.id ? I.floorById(state, hover.id) : null;
   const pos = ent ? { x: ent.x, y: ent.y } : hover.tile;
   const temp = DCT.sim.cooling.tileTemp(state, snap.thermalCtx, pos.x, pos.y);
@@ -93,6 +107,11 @@ export default function FloorPlan() {
     const loop = (t) => {
       const c = canvasRef.current, L = live.current;
       if (c && camStore) {
+        if (camAnim) {
+          const k = 0.16;
+          for (const p of ['zoom', 'px', 'py']) camStore[p] += (camAnim[p] - camStore[p]) * k;
+          if (Math.abs(camAnim.zoom - camStore.zoom) < 0.002 && Math.abs(camAnim.px - camStore.px) < 0.5 && Math.abs(camAnim.py - camStore.py) < 0.5) { Object.assign(camStore, camAnim); camAnim = null; }
+        }
         const r = drawIso(c, L.state, L.snap, camStore, L.opts, t);
         if (r && r.hits) frame.current = r;
       }
@@ -115,15 +134,37 @@ export default function FloorPlan() {
   }, []);
 
   const zoomAt = (mx, my, f) => {
+    camAnim = null;
     const c = canvasRef.current;
-    const z0 = camStore.zoom, z1 = U.clamp(z0 * f, 0.3, 3);
+    const z0 = camStore.zoom, z1 = U.clamp(z0 * f, 0.3, 10);
     const ax = c.clientWidth / 2 + camStore.px, ay = c.clientHeight / 2 + camStore.py;
     camStore.px += (mx - ax) * (1 - z1 / z0);
     camStore.py += (my - ay) * (1 - z1 / z0);
     camStore.zoom = z1;
   };
-  const rotate = (d) => { play('click'); camStore.rot = (camStore.rot + d + 4) % 4; camStore.px = 0; force((n) => n + 1); };
-  const fit = () => { const el = wrapRef.current; camStore = { ...fitCamera(state, el.clientWidth, el.clientHeight, camStore.rot), key: camStore.key }; };
+  // Duplo clique: aproxima a câmera do rack (ou do rack do equipamento)
+  const focus = (id) => {
+    const I = DCT.sim.infra, view = frame.current.view, c = canvasRef.current;
+    const dev = I.deviceById(state, id);
+    const f = I.floorById(state, dev ? dev.rackId : id);
+    if (!f || !view) return;
+    const isRack = EQ[f.model].category === 'rack';
+    const z0 = camStore.zoom, z1 = Math.max(z0, isRack ? 7 : 2.6);
+    let hz = 0.6;
+    if (isRack) {
+      // mira no meio dos equipamentos instalados (ou do próprio equipamento)
+      const units = EQ[f.model].units;
+      const devs = dev ? [dev] : I.devicesInRack(state, f.id);
+      const lo = devs.length ? Math.min(...devs.map((d) => d.u - 1)) : 0;
+      const hi = devs.length ? Math.max(...devs.map((d) => d.u - 1 + EQ[d.model].units)) : units;
+      hz = rackH(f) * (0.05 + (((lo + hi) / 2) / units) * 0.9);
+    }
+    const sp = view.P(f.x + 0.5, f.y + 0.5, BASE_TH * z0 * hz);
+    const px = camStore.px + (c.clientWidth / 2 - sp[0]), py = camStore.py + (c.clientHeight / 2 - sp[1]);
+    camAnim = { zoom: z1, px: px * (z1 / z0), py: py * (z1 / z0) };
+  };
+  const rotate = (d) => { play('click'); camAnim = null; camStore.rot = (camStore.rot + d + 4) % 4; camStore.px = 0; force((n) => n + 1); };
+  const fit = () => { const el = wrapRef.current; camAnim = null; camStore = { ...fitCamera(state, el.clientWidth, el.clientHeight, camStore.rot), key: camStore.key }; };
   const zoomBtn = (f) => { const c = canvasRef.current; zoomAt(c.clientWidth / 2, c.clientHeight / 2, f); };
 
   // Atalhos: Q/E giram, +/- zoom, F enquadra
@@ -152,6 +193,7 @@ export default function FloorPlan() {
 
   const onDown = (e) => {
     if (e.button !== 0 && e.button !== 1) return;
+    camAnim = null;
     drag.current = { x: e.clientX, y: e.clientY, px: camStore.px, py: camStore.py, moved: false, mid: e.button === 1 };
     e.currentTarget.setPointerCapture(e.pointerId);
   };
@@ -224,6 +266,7 @@ export default function FloorPlan() {
       <div className={'floor-wrap iso-wrap' + (ui.buildModel ? ' building' : '') + (dragging ? ' panning' : '')} ref={wrapRef} onMouseLeave={() => setHover(null)}>
         <canvas ref={canvasRef}
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}
+          onDoubleClick={(e) => { if (ui.buildModel) return; const [X, Y] = local(e); const p = probe(X, Y); const id = p.id || (p.tile && (DCT.sim.infra.floorAt(state, p.tile.x, p.tile.y) || {}).id); if (id) focus(id); }}
           onContextMenu={(e) => { e.preventDefault(); ui.setBuildModel(null); }} />
         <Hud state={state} snap={snap} />
         <div className="iso-cam">
@@ -236,7 +279,7 @@ export default function FloorPlan() {
         <div className={'iso-hint' + (buildName ? ' build' : '')}>
           {buildName
             ? <>Posicionando <b>{buildName}</b> — clique num piso livre · botão direito ou <kbd>Esc</kbd> cancela</>
-            : <>Clique para selecionar · arraste para mover · roda = zoom · <kbd>Q</kbd>/<kbd>E</kbd> giram</>}
+            : <>Clique seleciona · duplo clique aproxima · arraste move · roda = zoom · <kbd>Q</kbd>/<kbd>E</kbd> giram</>}
         </div>
         {ui.heatmap && (
           <div className="iso-heat-legend"><span>18 °C</span><i /><span>42 °C</span></div>
