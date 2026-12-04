@@ -34,6 +34,7 @@ DCT.sim.tick = function (state) {
   for (const f of state.floor) f.ageHours++;
 
   S.incidents.tick(state, S.snapshot(state));
+  S.staff.tick(state);
   S.power.tick(state);
   S.cooling.tick(state);
 

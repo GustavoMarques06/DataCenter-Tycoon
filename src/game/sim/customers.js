@@ -42,7 +42,7 @@ DCT.sim.customers = (function () {
     generateOffer(state, forcedType) {
       let typeId = forcedType;
       if (!typeId) {
-        const avail = Object.keys(TYPES).filter((k) => TYPES[k].minRep <= state.reputation);
+        const avail = Object.keys(TYPES).filter((k) => TYPES[k].minRep <= state.reputation && DCT.sim.progression.allowed(state, 'client', k));
         typeId = U.pickWeighted(avail, (k) => TYPES[k].weight);
       }
       const t = TYPES[typeId];

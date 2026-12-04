@@ -113,7 +113,7 @@ export default function Contracts() {
   return (
     <div className="view-scroll">
       <h1 className="view-title">Clientes e contratos</h1>
-      <p className="muted">Novas ofertas chegam com o tempo; reputação maior atrai clientes maiores (bancos exigem 70). A disponibilidade é apurada no fechamento de cada mês: abaixo do SLA há multa e perda de reputação.</p>
+      <p className="muted">Novas ofertas chegam com o tempo; reputação maior atrai clientes maiores — e alguns só fecham com instalações maiores: hospitais a partir do Enterprise Data Center, bancos e governo a partir da Colocation (veja Empresa). A disponibilidade é apurada no fechamento de cada mês: abaixo do SLA há multa e perda de reputação.</p>
       <Panel title={'Ofertas (' + state.offers.length + ')'}>
         {state.offers.length ? (
           <div className="offer-grid">

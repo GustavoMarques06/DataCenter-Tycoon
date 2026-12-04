@@ -21,7 +21,11 @@ DCT.sim.objectives = (function () {
     { id: 'contracts_5', text: 'Tenha 5 contratos ativos', reward: 5000, check: (s) => s.contracts.length >= 5 },
     { id: 'mrr_20k', text: 'Alcance R$ 20.000 de receita mensal recorrente', reward: 10000, check: (s) => DCT.sim.customers.mrr(s) >= 20000 },
     { id: 'racks_5', text: 'Opere 5 racks', reward: 10000, check: (s) => infra().racks(s).length >= 5 },
-    { id: 'rep_70', text: 'Alcance reputação 70 (libera bancos)', reward: 15000, check: (s) => s.reputation >= 70 },
+    { id: 'rep_70', text: 'Alcance reputação 70', reward: 15000, check: (s) => s.reputation >= 70 },
+    { id: 'staff', text: 'Contrate o primeiro funcionário (Empresa › Equipe)', reward: 3000, check: (s) => s.staff.posts.length > 0 },
+    { id: 'level_2', text: 'Expanda para um Enterprise Data Center (Empresa)', reward: 25000, check: (s) => s.level >= 2 },
+    { id: 'level_3', text: 'Torne-se uma Colocation Facility', reward: 80000, check: (s) => s.level >= 3 },
+    { id: 'level_4', text: 'Construa um Hyperscale Data Center', reward: 250000, check: (s) => s.level >= 4 },
   ];
 
   return {

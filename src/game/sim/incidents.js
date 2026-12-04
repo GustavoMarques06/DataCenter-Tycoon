@@ -26,8 +26,8 @@ DCT.sim.incidents = (function () {
   const HOURS_PER_YEAR = 8760;
   const FAN_AFR = 1.5;     // % ao ano por ventoinha (1 conjunto por U)
   const BOARD_AFR = 0.6;   // % ao ano
-  const LABOR = 350;
-  const PDU_AFR = 0.8;     // % ao ano por disjuntor de PDU       // mão de obra de troca de peça, R$
+  const LABOR = 350;       // mão de obra terceirizada de troca de peça, R$
+  const PDU_AFR = 0.8;     // % ao ano por disjuntor de PDU
 
   const cfgOf = (state, inc) => {
     const d = DCT.sim.infra.deviceById(state, inc.targetId);
@@ -135,6 +135,7 @@ DCT.sim.incidents = (function () {
 
   const api = {
     KINDS,
+    LABOR,
 
     title(state, inc) {
       const ent = inc.targetId ? DCT.sim.infra.entityById(state, inc.targetId) : null;
@@ -224,13 +225,14 @@ DCT.sim.incidents = (function () {
       }
     },
 
-    startRepair(state, incidentId, actionId) {
+    startRepair(state, incidentId, actionId, opts) {
+      opts = opts || {};
       const inc = state.incidents.find((i) => i.id === incidentId);
       if (!inc || inc.status !== 'open') return fail('Incidente não está aguardando ação.');
       const k = KINDS[inc.kind];
       const action = (k.actions || []).find((a) => a.id === actionId);
       if (!action) return fail('Ação inválida.');
-      const cost = action.cost(state, inc);
+      const cost = opts.cost != null ? opts.cost : action.cost(state, inc);
       if (state.money < cost) return fail('Saldo insuficiente para ' + action.label.toLowerCase() + ' (' + U.fmtMoney(cost) + ').');
       DCT.sim.economy.expense(state, 'Reparos', cost);
       inc.status = 'repairing';
@@ -239,12 +241,15 @@ DCT.sim.incidents = (function () {
       // Com o BMC na rede de gerência, o diagnóstico remoto encurta o reparo.
       const dev = inc.targetId ? DCT.sim.infra.deviceById(state, inc.targetId) : null;
       const oob = dev && EQ[dev.model].category === 'server' && DCT.sim.dcim.oobReachable(state, dev);
-      const hours = oob ? Math.max(1, Math.round(action.hours * DCT.data.dcim.OOB_REPAIR_FACTOR)) : action.hours;
+      const base = opts.hours != null ? opts.hours : action.hours;
+      const hours = oob ? Math.max(1, Math.round(base * DCT.data.dcim.OOB_REPAIR_FACTOR)) : base;
+      inc.staff = opts.by || null;
+      inc.staffName = opts.byName || null;
       inc.oob = !!oob;
       inc.repairStartedAt = state.time.hour;
       inc.repairEndsAt = state.time.hour + hours;
       if (inc.targetId) api.refreshEntity(state, inc.targetId);
-      DCT.log(state, 'info', action.label + ' iniciado: ' + api.title(state, inc) + ' (' + U.fmtMoney(cost) + ', ' + U.fmtDuration(hours) + (oob ? ', diagnóstico remoto via ' + DCT.sim.dcim.interfaces(dev).find((i) => i.mgmt).name : '') + ').');
+      DCT.log(state, 'info', (opts.byName ? opts.byName + ' (equipe): ' : '') + action.label + ' iniciado: ' + api.title(state, inc) + ' (' + U.fmtMoney(cost) + ', ' + U.fmtDuration(hours) + (oob ? ', diagnóstico remoto via ' + DCT.sim.dcim.interfaces(dev).find((i) => i.mgmt).name : '') + ').');
       return ok(action.label + ' iniciado.');
     },
 

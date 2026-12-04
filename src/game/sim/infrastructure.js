@@ -89,6 +89,8 @@ DCT.sim.infra = (function () {
     buy(state, modelId, config) {
       const m = EQ[modelId];
       if (!m) return fail('Equipamento desconhecido.');
+      const minLv = DCT.sim.progression.minLevel('equipment', modelId);
+      if (minLv > (state.level || 1)) return fail(m.name + ' exige uma instalação de nível ' + minLv + ' (' + DCT.data.levels[minLv - 1].name + ').');
       const item = { id: null, model: modelId };
       if (m.category === 'server') {
         const errs = DCT.sim.hw.configErrors(modelId, config);

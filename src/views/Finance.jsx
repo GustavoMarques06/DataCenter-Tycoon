@@ -40,7 +40,7 @@ export default function Finance() {
           </div>
           <div className="ledger-summary">
             <div><span className="muted">Resultado operacional</span><b className={totals.profit >= 0 ? 'c-green' : 'c-red'}>{U.fmtMoney(totals.profit)}</b></div>
-            <div><span className="muted">Investimentos (equipamentos)</span><b>{U.fmtMoney(totals.capex)}</b></div>
+            <div><span className="muted">Investimentos (equipamentos e obras)</span><b>{U.fmtMoney(totals.capex)}</b></div>
             <div><span className="muted">Bônus de objetivos</span><b className="c-green">{U.fmtMoney(totals.bonus)}</b></div>
             <div><span className="muted">Energia consumida</span><b>{U.fmtNum(state.finance.energyKWhMonth)} kWh</b></div>
           </div>
@@ -49,7 +49,8 @@ export default function Finance() {
           <div className="ledger">
             <div className="ledger-row"><span>Contratos</span><span className="c-green">{U.fmtMoney(est.revenue)}</span></div>
             <div className="ledger-row"><span>Energia ({U.fmtNum(snap.totalKW, 1)} kW × R$ {U.fmtNum(CFG.ENERGY_PRICE_KWH, 2)}/kWh)</span><span>{U.fmtMoney(est.energy)}</span></div>
-            <div className="ledger-row"><span>Aluguel</span><span>{U.fmtMoney(est.rent)}</span></div>
+            <div className="ledger-row"><span>Aluguel ({DCT.sim.progression.level(state).short})</span><span>{U.fmtMoney(est.rent)}</span></div>
+            {est.payroll > 0 && <div className="ledger-row"><span>Folha de pagamento ({DCT.sim.staff.headcount(state)} pessoas)</span><span>{U.fmtMoney(est.payroll)}</span></div>}
             <div className="ledger-row"><span>Internet</span><span>{U.fmtMoney(est.internet)}</span></div>
             <div className="ledger-row"><span>Manutenção ({CFG.MAINTENANCE_RATE * 100}% do valor instalado)</span><span>{U.fmtMoney(est.maintenance)}</span></div>
             <div className={'ledger-row total ' + (est.profit >= 0 ? 'c-green' : 'c-red')}><span>Resultado estimado</span><span>{U.fmtMoney(est.profit)}</span></div>

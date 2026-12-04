@@ -157,6 +157,7 @@ test('link limitado pela porta de terminação e pela vazão do roteador', () =>
   const DCT = loadGame();
   const { s } = basicSetup(DCT);
   eq(s.isp.term.iface, 'ether1', 'circuito de 100 Mbps entregue em RJ45');
+  s.level = 2; // link de 10G exige nível 2
   DCT.sim.network.setPlan(s, 'isp_10g');
   let net = DCT.sim.snapshot(s).net;
   eq(net.planMbps, 10000);
@@ -237,6 +238,7 @@ test('cabos: mídia incompatível, alcance do DAC e desconexão', () => {
 test('porta de 1 Gbps do servidor satura e reduz a disponibilidade', () => {
   const DCT = loadGame();
   const { s, serverId } = basicSetup(DCT);
+  s.level = 2; // link de 10G exige nível 2
   DCT.sim.network.setPlan(s, 'isp_10g');
   const rt = DCT.sim.infra.devicesOf(s, 'router')[0];
   DCT.sim.dcim.terminate(s, 'primary', rt.id, DCT.sim.dcim.freeIfaces(s, rt, (i) => i.mbps >= 10000)[0].name);
@@ -392,6 +394,7 @@ test('validações: posição ocupada, saldo, PDU do rack e capacidade da sala',
   assert(blockedPdu && /PDU/.test(blockedPdu.msg), 'PDU deveria bloquear');
   assert(I.rackNominalKW(s, I.floorById(s, rackId)) <= 7, 'rack nunca excede a PDU');
   let blockedRoom = null;
+  s.level = 2; // rack de alta densidade (a sala segue com 25 kW)
   for (let x = 0; x < 8 && !blockedRoom; x++) {
     must(I.buy(s, 'rack_vr48'));
     const rid = must(I.placeFloor(s, 'rack_vr48', x, 0)).id;
@@ -865,6 +868,7 @@ test('terminal: Junos só aplica após commit; rollback descarta', () => {
   const I = DCT.sim.infra;
   const must = (r) => { assert(r.ok, r.msg); return r; };
   s.money = 1e6;
+  s.level = 3;
   must(I.buy(s, 'rack_sx42')); must(I.buy(s, 'rt_mx204'));
   const rackId = must(I.placeFloor(s, 'rack_sx42', 5, 5)).id;
   const rt = must(I.installDevice(s, 'rt_mx204', rackId)).id;
@@ -899,6 +903,159 @@ test('terminal: Tab completa comandos e hosts; pipes filtram', () => {
   eq(T.complete(s, sess, 'ssh srv').line, 'ssh srv-01');
   const n = x('hosts | wc -l');
   eq(n.trim(), String(1 + s.devices.length));
+});
+
+
+// ---------- Progressão e funcionários ----------
+/** Assina n contratos pequenos (mensalidade fixa) no servidor. */
+function signSmall(DCT, s, serverId, n, monthly) {
+  for (let i = 0; i < n; i++) {
+    const o = DCT.sim.customers.generateOffer(s, 'small_biz');
+    o.req = { vcpu: 1, ramGB: 1, storageGB: 10, mbps: 1, ips: 1 };
+    o.monthly = monthly;
+    s.offers.push(o);
+    if (DCT.sim.dcim.publicFree(s) < 1) assert(DCT.sim.dcim.buyBlock(s, 'b27').ok);
+    const r = DCT.sim.customers.accept(s, o.id, serverId);
+    assert(r.ok, r.msg);
+  }
+}
+
+test('progressão: requisitos do nível 2 bloqueiam a obra até serem cumpridos', () => {
+  const DCT = loadGame();
+  DCT.config.INCIDENT_GRACE_HOURS = 1e9;
+  const P = DCT.sim.progression;
+  const { s, serverId, must } = basicSetup(DCT, { money: 2e6 });
+  eq(s.level, 1);
+  eq(P.rent(s), 3000);
+  assert(!P.upgrade(s).ok, 'sem requisitos não expande');
+  s.reputation = 60;
+  signSmall(DCT, s, serverId, 8, 3500);
+  must(DCT.sim.infra.buy(s, 'ups_srt6')); must(DCT.sim.infra.placeFloor(s, 'ups_srt6', 7, 7));
+  let r = P.upgrade(s);
+  assert(!r.ok && /gerador/i.test(r.msg), 'ainda falta o gerador: ' + r.msg);
+  must(DCT.sim.infra.buy(s, 'gen_55')); must(DCT.sim.infra.placeFloor(s, 'gen_55', 1, 1));
+  run(DCT, s, 24);
+  const reqs = P.requirements(s);
+  assert(reqs.every((x) => x.ok), JSON.stringify(reqs.filter((x) => !x.ok)));
+  const money = s.money, capex = s.finance.month.capex;
+  r = P.upgrade(s);
+  assert(r.ok, r.msg);
+  eq(s.level, 2);
+  eq(s.room.width, 26); eq(s.room.height, 15); eq(s.room.baseSupplyKW, 100);
+  eq(s.money, money - 250000, 'obra cobrada');
+  eq(s.finance.month.capex - capex, 250000, 'obra entra como investimento');
+  eq(DCT.sim.snapshot(s).supplyKW >= 100, true);
+  eq(DCT.sim.economy.estimateMonthly(s, DCT.sim.snapshot(s)).rent, 9000);
+});
+
+test('progressão: equipamentos, links e clientes liberados por nível', () => {
+  const DCT = loadGame();
+  const s = DCT.sim.newGame();
+  s.money = 1e6;
+  const I = DCT.sim.infra;
+  assert(!I.buy(s, 'rack_vr48').ok, 'rack de alta densidade exige nível 2');
+  assert(!DCT.sim.network.setPlan(s, 'isp_10g').ok, '10G exige nível 2');
+  assert(I.buy(s, 'dell_r660', preset(DCT, 'dell_r660', 'Equilibrado')).ok, 'servidores não têm trava');
+  s.reputation = 100;
+  const seen = new Set();
+  for (let i = 0; i < 400; i++) seen.add(DCT.sim.customers.generateOffer(s).type);
+  assert(!seen.has('hospital') && !seen.has('bank') && !seen.has('government'), [...seen].join(','));
+  s.level = 2;
+  assert(I.buy(s, 'rack_vr48').ok);
+  assert(!I.buy(s, 'rt_mx204').ok, 'MX204 exige nível 3');
+  for (let i = 0; i < 400; i++) seen.add(DCT.sim.customers.generateOffer(s).type);
+  assert(seen.has('hospital') && !seen.has('bank'), [...seen].join(','));
+  s.level = 3;
+  for (let i = 0; i < 400; i++) seen.add(DCT.sim.customers.generateOffer(s).type);
+  assert(seen.has('bank') && seen.has('government'));
+});
+
+test('equipe: técnico 24×7 troca o disco sozinho, pagando só a peça', () => {
+  const DCT = loadGame();
+  DCT.config.INCIDENT_GRACE_HOURS = 1e9;
+  const St = DCT.sim.staff;
+  const { s, serverId } = basicSetup(DCT, { money: 1e6 });
+  const r = St.hire(s, 'tech', 'pl', '24x7');
+  assert(r.ok, r.msg);
+  eq(s.staff.posts[0].names.length, 5, 'escala 12×36 = 5 pessoas');
+  const dev = DCT.sim.infra.deviceById(s, serverId);
+  DCT.sim.incidents.diskFails(s, dev);
+  const inc = s.incidents.find((i) => i.kind === 'disk_failure');
+  run(DCT, s, 1);
+  eq(inc.status, 'repairing', 'atendido na hora');
+  eq(inc.staff, s.staff.posts[0].id);
+  eq(inc.cost, DCT.data.hw.drives[dev.config.drive].price, 'só a peça, sem mão de obra');
+  eq(s.finance.month.expense['Reparos'], inc.cost, 'peça lançada em Reparos');
+  run(DCT, s, 4);
+  assert(inc.status === 'rebuilding' || inc.status === 'resolved', inc.status);
+  eq(s.staff.posts[0].jobs, 1);
+});
+
+test('equipe: horário comercial não atende de madrugada nem no fim de semana', () => {
+  const DCT = loadGame();
+  DCT.config.INCIDENT_GRACE_HOURS = 1e9;
+  const St = DCT.sim.staff;
+  const { s, serverId } = basicSetup(DCT, { money: 1e6 });
+  loadServer(DCT, s, serverId);
+  assert(St.hire(s, 'sys', 'pl', 'business').ok);
+  const post = s.staff.posts[0];
+  // hora 0 = sexta 00h (mesmo calendário do terminal)
+  eq(St.onDuty(s, post), false, 'meia-noite');
+  const inc = DCT.sim.incidents.open(s, 'vm_crash', serverId, { contract: s.contracts[0].id });
+  run(DCT, s, 7);
+  eq(inc.status, 'open', 'ninguém no turno até 8h');
+  run(DCT, s, 1); // 08h de sexta
+  eq(s.time.hour % 24, 8);
+  eq(inc.status, 'repairing', 'sysadmin pegou às 8h');
+  eq(inc.cost, 0, 'software não tem peça');
+  run(DCT, s, 2);
+  eq(inc.status, 'resolved');
+  // sábado 10h: fora do turno
+  while (Math.floor(s.time.hour / 24) !== 1 || s.time.hour % 24 !== 10) DCT.sim.tick(s);
+  eq(St.onDuty(s, post), false, 'sábado');
+  const inc2 = DCT.sim.incidents.open(s, 'vm_crash', serverId, { contract: s.contracts[0].id });
+  run(DCT, s, 24);
+  eq(inc2.status, 'open', 'espera a segunda');
+  while (inc2.status === 'open') DCT.sim.tick(s);
+  const p = DCT.util.dateParts(inc2.repairStartedAt);
+  eq((p.totalDays + 4) % 7, 0, 'atendido na segunda');
+  eq(p.hh, 8);
+});
+
+test('equipe: folha de pagamento, recrutamento, rescisão e limite de postos', () => {
+  const DCT = loadGame();
+  DCT.config.INCIDENT_GRACE_HOURS = 1e9;
+  const St = DCT.sim.staff;
+  const SD = DCT.data.staff;
+  const s = DCT.sim.newGame();
+  s.money = 1e6;
+  const monthly = St.monthlyCost('net', 'sr', 'business');
+  eq(monthly, Math.round(8500 * SD.CHARGES * 1.45));
+  const m0 = s.money;
+  assert(St.hire(s, 'net', 'sr', 'business').ok);
+  eq(Math.round(m0 - s.money), Math.round(monthly * SD.HIRING_MONTHS), 'recrutamento');
+  eq(DCT.sim.economy.estimateMonthly(s, DCT.sim.snapshot(s)).payroll, monthly);
+  run(DCT, s, 24);
+  const folha = s.finance.month.expense['Folha de pagamento'];
+  assert(Math.abs(folha - monthly / 30) < 0.01, 'folha diária: ' + folha);
+  assert(St.hire(s, 'tech', 'jr', 'business').ok);
+  assert(St.hire(s, 'fac', 'jr', 'business').ok);
+  const r = St.hire(s, 'sys', 'jr', 'business');
+  assert(!r.ok && /máximo/.test(r.msg), 'nível 1 comporta 3 postos');
+  const m1 = s.money;
+  assert(St.fire(s, s.staff.posts[0].id).ok);
+  eq(Math.round(m1 - s.money), Math.round(monthly * SD.SEVERANCE_MONTHS), 'rescisão');
+  eq(s.staff.posts.length, 2);
+});
+
+test('equipe: sem técnico da função, o incidente espera o jogador', () => {
+  const DCT = loadGame();
+  DCT.config.INCIDENT_GRACE_HOURS = 1e9;
+  const { s, serverId } = basicSetup(DCT, { money: 1e6 });
+  assert(DCT.sim.staff.hire(s, 'net', 'pl', '24x7').ok);
+  DCT.sim.incidents.open(s, 'memory_failure', serverId);
+  run(DCT, s, 3);
+  eq(s.incidents.find((i) => i.kind === 'memory_failure').status, 'open', 'analista de redes não troca DIMM');
 });
 
 console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');

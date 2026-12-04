@@ -11,6 +11,7 @@ import './data/hardware.js';
 import './data/equipment.js';
 import './data/dcim.js';
 import './data/clients.js';
+import './data/progression.js';
 // Núcleo
 import './core/utils.js';
 import './core/state.js';
@@ -27,6 +28,7 @@ import './sim/customers.js';
 import './sim/incidents.js';
 import './sim/vms.js';
 import './sim/services.js';
+import './sim/progression.js';
 import './sim/objectives.js';
 import './sim/simulation.js';
 // Sistemas

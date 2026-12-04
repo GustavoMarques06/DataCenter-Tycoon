@@ -34,6 +34,8 @@ DCT.state = {
       time: { hour: 0 },
       money: cfg.START_MONEY,
       reputation: cfg.START_REPUTATION,
+      level: 1,     // nível da instalação (DCT.data.levels)
+      staff: { posts: [], nextName: 0 },
       room: { width: cfg.ROOM_W, height: cfg.ROOM_H, baseSupplyKW: cfg.BASE_SUPPLY_KW },
       floor: [],
       devices: [],

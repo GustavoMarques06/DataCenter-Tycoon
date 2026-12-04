@@ -14,6 +14,8 @@ DCT.sim.network = (function () {
       const plan = DCT.data.ispPlans[planId];
       if (!plan) return { ok: false, msg: 'Plano inválido.' };
       if (state.isp.plan === planId) return { ok: false, msg: 'Este já é o plano atual.' };
+      const minLv = DCT.sim.progression.minLevel('isp', planId);
+      if (minLv > (state.level || 1)) return { ok: false, msg: plan.name + ' exige uma instalação de nível ' + minLv + ' (' + DCT.data.levels[minLv - 1].name + ').' };
       const demand = U.sum(state.contracts, (c) => c.req.mbps);
       state.isp.plan = planId;
       DCT.log(state, 'info', planId === 'none' ? 'Link de internet cancelado.' : 'Link de internet alterado para ' + plan.name + ' (' + U.fmtMoney(plan.monthly) + '/mês).');

@@ -19,8 +19,9 @@ import Incidents from './views/Incidents';
 import Finance from './views/Finance';
 import Dcim from './views/Dcim';
 import Terminal, { queueTerminal } from './views/Terminal';
+import Company from './views/Company';
 
-const VIEW_COMPONENTS = { dashboard: Dashboard, floor: FloorPlan, shop: Shop, contracts: Contracts, incidents: Incidents, finance: Finance, dcim: Dcim, terminal: Terminal };
+const VIEW_COMPONENTS = { dashboard: Dashboard, floor: FloorPlan, shop: Shop, contracts: Contracts, incidents: Incidents, finance: Finance, dcim: Dcim, terminal: Terminal, company: Company };
 
 export default function App({ isNew }) {
   const [view, setView] = useState('floor');

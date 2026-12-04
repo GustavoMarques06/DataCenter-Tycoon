@@ -25,7 +25,7 @@ export default function IncidentCard({ state, inc, compact }) {
     const total = inc.repairEndsAt - (inc.repairStartedAt ?? inc.repairEndsAt - 1);
     statusEl = (
       <div className="inc-progress">
-        <span>Em reparo — conclui em {U.fmtDuration(inc.repairEndsAt - h)}</span>
+        <span>{inc.staffName ? 'Em reparo por ' + inc.staffName + ' (equipe)' : 'Em reparo'} — conclui em {U.fmtDuration(inc.repairEndsAt - h)}</span>
         <Meter value={total - (inc.repairEndsAt - h)} max={total} tone="amber" small />
       </div>
     );
@@ -58,9 +58,20 @@ export default function IncidentCard({ state, inc, compact }) {
       {!compact && <div className="muted small">Aberto em {U.fmtDate(inc.openedAt)} · há {U.fmtDuration(h - inc.openedAt)} · {k.impact}.</div>}
       {compact && inc.status === 'open' && <div className="muted small">{k.impact}.</div>}
       {statusEl}
+      {inc.status === 'open' && <StaffHint state={state} inc={inc} />}
       {inc.status === 'open' && <TerminalHint state={state} inc={inc} k={k} ui={ui} />}
     </div>
   );
+}
+
+/** Equipe que cuida do incidente mas está fora do turno (ou sem caixa para as peças). */
+function StaffHint({ state, inc }) {
+  const St = DCT.sim.staff;
+  const posts = state.staff.posts.filter((p) => DCT.data.staff.roles[p.role].handles.includes(inc.kind));
+  if (!posts.length) return null;
+  if (inc.staffBlocked) return <div className="inc-staff muted small">Equipe aguardando caixa para comprar as peças.</div>;
+  if (posts.some((p) => St.onDuty(state, p))) return <div className="inc-staff muted small">A equipe vai assumir este incidente na próxima hora.</div>;
+  return <div className="inc-staff muted small">{DCT.data.staff.roles[posts[0].role].short} fora do turno: atende no próximo dia útil às 8h — ou resolva agora.</div>;
 }
 
 /** Atalho para investigar/resolver o incidente pelo terminal. */

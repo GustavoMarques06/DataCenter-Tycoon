@@ -10,7 +10,15 @@ import { Panel, Badge, Empty } from '../components/common';
 import { Modal } from '../components/Overlays';
 import EquipmentArt from '../components/EquipmentArt';
 import { play } from '../ui/sound';
-import { Globe, ShieldCheck, Package, SlidersHorizontal, AlertTriangle } from 'lucide-react';
+import { Globe, ShieldCheck, Package, SlidersHorizontal, AlertTriangle, Lock } from 'lucide-react';
+
+const LEVELS = DCT.data.levels;
+/** Selo de trava por nível da instalação (null se liberado). */
+function LockBadge({ state, kind, id }) {
+  const lv = DCT.sim.progression.minLevel(kind, id);
+  if (lv <= state.level) return null;
+  return <span className="lock-badge" title={'Exige ' + LEVELS[lv - 1].name + ' (Empresa)'}><Lock size={11} /> Nível {lv}</span>;
+}
 
 const HW = DCT.data.hw;
 
@@ -28,12 +36,14 @@ function ItemCard({ state, id }) {
   const m = EQ[id];
   const owned = DCT.sim.infra.inventoryCount(state, id);
   const placeable = m.kind === 'floor' && owned > 0;
+  const locked = !DCT.sim.progression.allowed(state, 'equipment', id);
   return (
-    <div className="shop-card">
+    <div className={'shop-card' + (locked ? ' locked' : '')}>
       <EquipmentArt model={id} />
       <div className="shop-card-head">
         <b className="shop-name">{m.name}</b>
         {owned > 0 && <Badge tone="blue">{owned} no estoque</Badge>}
+        <LockBadge state={state} kind="equipment" id={id} />
       </div>
       <div className="specs">{specsOf(id).map((s) => <span key={s}>{s}</span>)}</div>
       <p className="muted small">{m.desc}</p>
@@ -43,7 +53,7 @@ function ItemCard({ state, id }) {
         {placeable && (
           <button className="btn small" onClick={() => { play('click'); ui.setBuildModel(id); ui.setView('floor'); }}>Posicionar</button>
         )}
-        <button className="btn small primary" disabled={state.money < m.cost} onClick={() => act(DCT.sim.infra.buy(state, id), { sound: 'click' })}>Comprar</button>
+        <button className="btn small primary" disabled={locked || state.money < m.cost} onClick={() => act(DCT.sim.infra.buy(state, id), { sound: 'click' })}>{locked ? <><Lock size={12} /> Bloqueado</> : 'Comprar'}</button>
       </div>
     </div>
   );
@@ -242,11 +252,12 @@ function Services({ state, snap }) {
       <div className="plan-grid">
         {Object.entries(plans).map(([id, p]) => {
           const current = state.isp.plan === id;
+          const locked = !DCT.sim.progression.allowed(state, 'isp', id);
           return (
-            <div key={id} className={'plan' + (current ? ' current' : '')}>
-              <b>{p.name}</b>
+            <div key={id} className={'plan' + (current ? ' current' : '') + (locked ? ' locked' : '')}>
+              <b>{p.name} <LockBadge state={state} kind="isp" id={id} /></b>
               <span className="price">{p.monthly ? U.fmtMoney(p.monthly) + '/mês' : '—'}</span>
-              <button className={'btn small' + (current ? '' : id === 'none' ? ' danger' : ' primary')} disabled={current} onClick={() => act(N.setPlan(state, id))}>
+              <button className={'btn small' + (current ? '' : id === 'none' ? ' danger' : ' primary')} disabled={current || locked} onClick={() => act(N.setPlan(state, id))}>
                 {current ? 'Plano atual' : id === 'none' ? 'Cancelar link' : 'Contratar'}
               </button>
             </div>

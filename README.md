@@ -20,7 +20,8 @@ npm run build    # gera a versão final em dist/
 3. **Contratos**: aceite ofertas escolhendo em qual servidor cada cliente será hospedado. Cada cliente vira um *tenant* com VLAN, rede privada e IPv4 públicos próprios.
 4. **DCIM / IPAM** (inspirado no NetBox): dispositivos, cabos (interface a interface), circuitos da operadora, alimentação A/B das PDUs, prefixos, IPs, VLANs e tenants. Com o cabeamento automático ligado, cada equipamento instalado já sai conectado; dá para refazer tudo à mão.
 5. **Terminal**: acesse os equipamentos por ssh a partir do jump host do NOC, com os comandos reais de cada sistema (veja abaixo). Problemas de software se resolvem de graça por aqui, ou pagando suporte.
-6. Mantenha a operação: refrigeração (ar de precisão perto dos racks), energia (UPS e gerador para quedas da concessionária), capacidade do link e reparo de incidentes.
+6. **Empresa**: contrate a equipe e expanda a instalação quando cumprir os requisitos (veja abaixo).
+7. Mantenha a operação: refrigeração (ar de precisão perto dos racks), energia (UPS e gerador para quedas da concessionária), capacidade do link e reparo de incidentes.
 
 A disponibilidade de cada contrato é apurada no fechamento do mês. Ficar abaixo do SLA gera multa e perda de reputação; reputação alta atrai clientes maiores, como hospitais, bancos e governo. Com 30 dias seguidos de saldo negativo, a empresa vai à falência.
 
@@ -48,6 +49,21 @@ Incidentes que se resolvem pelo terminal (sem custo; o suporte pago continua dis
 - **Disco do host cheio**: `df -h` mostra `/` em 100% e as VMs pausadas por `ENOSPC`; `journalctl --vacuum-size=500M` libera espaço e `virsh resume <vm>` retoma cada VM.
 - **Porta em err-disable** (BPDU guard no Cisco, loop protect no RouterOS): `shutdown` seguido de `no shutdown` na interface, ou `/interface disable` + `/interface enable`.
 
+## Progressão e equipe
+
+A campanha tem quatro níveis. Cada expansão é uma obra (investimento) que aumenta a sala, a energia de entrada e o aluguel, e libera clientes e equipamentos maiores:
+
+| Nível | Instalação | Sala | Entrada | Aluguel | Obra | Para chegar |
+|---|---|---|---|---|---|---|
+| 1 | Server Room | 18×11 | 25 kW | R$ 3.000 | — | — |
+| 2 | Enterprise Data Center | 26×15 | 100 kW | R$ 9.000 | R$ 250 mil | reputação 55, 8 contratos, R$ 25 mil de MRR, UPS e gerador, disponibilidade ≥ 99,5% |
+| 3 | Colocation Facility | 34×20 | 400 kW | R$ 25.000 | R$ 900 mil | reputação 70, 20 contratos, R$ 120 mil de MRR, tudo nas PDUs A e B, link redundante, refrigeração N+1, plantão 24×7 |
+| 4 | Hyperscale Data Center | 44×26 | 1,5 MW | R$ 80.000 | R$ 3,5 mi | reputação 85, 50 contratos, R$ 500 mil de MRR, 60 servidores, PUE ≤ 1,6 |
+
+Hospitais só fecham a partir do nível 2; bancos e governo, a partir do 3. Racks de alta densidade, InRow, UPS de 40 kW, gerador de 150 kVA, ASR 1001-X, Nexus 93180 e o link de 10 Gbps exigem nível 2; o Juniper MX204, nível 3.
+
+**Equipe.** Cada posto é uma função (técnico de data center, analista de redes, sysadmin Linux, técnico de facilities), com senioridade (júnior, pleno, sênior: muda custo e velocidade de reparo) e cobertura (horário comercial seg–sex 8h–18h com 1 pessoa, ou plantão 24×7 em escala 12×36 com 5 pessoas). O custo inclui encargos CLT (≈ 1,8× o salário); contratar custa meio mês de recrutamento e desligar, 1,3 mês de rescisão. Durante o turno, o posto assume sozinho os incidentes da sua função e paga só as peças. Fora do turno, o incidente espera (ou você resolve).
+
 ## Arquitetura
 
 ```
@@ -62,6 +78,7 @@ src/components/, src/views/   interface React
 - **Ações do jogador** (comprar, posicionar, instalar, aceitar contrato, reparar...) ficam nos módulos de `src/game/sim/`. Elas validam espaço, compatibilidade e capacidade, e retornam `{ ok, msg }`.
 - **DCIM/IPAM** (`src/game/sim/dcim.js`, catálogo em `src/game/data/dcim.js`): interfaces por modelo, cabos, circuitos, PDUs A/B, topologia (busca em largura a partir do roteador de borda, com carga por cabo) e endereçamento IP.
 - **Terminal** (`src/game/terminal/`): `core.js` (sessões em pilha, pipes, resolução de nomes/IPs, alcance pela topologia, ping/traceroute e o shell do NOC), `linux.js`, `bmc.js` e `netos.js` (Cisco, RouterOS, Junos). Saídas determinísticas (MACs e números de série derivados do id do equipamento). As VMs dos clientes ficam em `src/game/sim/vms.js`.
+- **Progressão e equipe** (`src/game/sim/progression.js`, dados em `src/game/data/progression.js`): requisitos de cada nível, obra de expansão, travas de equipamentos/links/clientes, folha de pagamento e a atribuição automática de incidentes aos postos de plantão.
 - **React** assina o evento `changed` do motor via `useSyncExternalStore`, com no máximo cerca de 10 renderizações por segundo.
 
 ### Regras principais

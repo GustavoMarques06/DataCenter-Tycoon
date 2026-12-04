@@ -46,7 +46,7 @@ export default function FloorPlan() {
     const el = wrapRef.current;
     const ro = new ResizeObserver(() => {
       const t = Math.floor((el.clientWidth - PAD * 2 - 4) / state.room.width);
-      setTile(U.clamp(t, 28, 64));
+      setTile(U.clamp(t, 18, 64));
     });
     ro.observe(el);
     return () => ro.disconnect();

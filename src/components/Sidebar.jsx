@@ -2,7 +2,7 @@ import DCT from '../game';
 import { useGame } from '../ui/useGame';
 import { useUI } from '../ui/UIContext';
 import { play } from '../ui/sound';
-import { LayoutDashboard, LayoutGrid, ShoppingCart, FileText, TriangleAlert, Wallet, Cable, SquareTerminal } from 'lucide-react';
+import { LayoutDashboard, LayoutGrid, ShoppingCart, FileText, TriangleAlert, Wallet, Cable, SquareTerminal, Building2 } from 'lucide-react';
 
 export const VIEWS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -13,13 +13,15 @@ export const VIEWS = [
   { id: 'contracts', label: 'Contratos', icon: FileText },
   { id: 'incidents', label: 'Incidentes', icon: TriangleAlert },
   { id: 'finance', label: 'Financeiro', icon: Wallet },
+  { id: 'company', label: 'Empresa', icon: Building2 },
 ];
 
 export default function Sidebar() {
   const { state } = useGame();
   const ui = useUI();
   const pendingIncidents = state.incidents.filter((i) => i.status === 'open' && !DCT.sim.incidents.KINDS[i.kind].auto).length;
-  const badges = { contracts: state.offers.length || null, incidents: pendingIncidents || null };
+  const canUp = DCT.sim.progression.next(state) && DCT.sim.progression.requirements(state).every((r) => r.ok);
+  const badges = { contracts: state.offers.length || null, incidents: pendingIncidents || null, company: canUp ? '↑' : null };
 
   return (
     <nav className="sidebar">

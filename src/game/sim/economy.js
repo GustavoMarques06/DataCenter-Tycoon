@@ -53,7 +53,9 @@ DCT.sim.economy = (function () {
     /** Despesas fixas são lançadas diariamente (1/30 do valor mensal). */
     daily(state) {
       const days = cfg.DAYS_PER_MONTH;
-      api.expense(state, 'Aluguel', cfg.RENT_MONTHLY / days);
+      api.expense(state, 'Aluguel', DCT.sim.progression.rent(state) / days);
+      const payroll = DCT.sim.staff.payroll(state);
+      if (payroll) api.expense(state, 'Folha de pagamento', payroll / days);
       api.expense(state, 'Internet', DCT.sim.network.monthlyCost(state) / days);
       const ipCost = DCT.sim.dcim.monthlyIpCost(state);
       if (ipCost) api.expense(state, 'Blocos IPv4', ipCost / days);
@@ -81,11 +83,12 @@ DCT.sim.economy = (function () {
       const hours = cfg.HOURS_PER_DAY * cfg.DAYS_PER_MONTH;
       const revenue = DCT.sim.customers.mrr(state);
       const energy = snap.totalKW * hours * cfg.ENERGY_PRICE_KWH;
-      const rent = cfg.RENT_MONTHLY;
+      const rent = DCT.sim.progression.rent(state);
+      const payroll = DCT.sim.staff.payroll(state);
       const internet = DCT.sim.network.monthlyCost(state) + DCT.sim.dcim.monthlyIpCost(state);
       const maintenance = DCT.sim.infra.installedValue(state) * cfg.MAINTENANCE_RATE;
-      const expenses = energy + rent + internet + maintenance;
-      return { revenue, energy, rent, internet, maintenance, expenses, profit: revenue - expenses };
+      const expenses = energy + rent + internet + maintenance + payroll;
+      return { revenue, energy, rent, internet, maintenance, payroll, expenses, profit: revenue - expenses };
     },
 
     /** Fecha o mês: registra no histórico e zera o livro-razão. */
