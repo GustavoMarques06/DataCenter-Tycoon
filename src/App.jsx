@@ -26,7 +26,7 @@ const VIEW_COMPONENTS = { dashboard: Dashboard, floor: FloorPlan, shop: Shop, co
 
 export default function App({ isNew }) {
   const [view, setView] = useState('floor');
-  const [dcimTab, setDcimTab] = useState('devices');
+  const [dcimTab, setDcimTab] = useState('topology');
   const [cableDraft, setCableDraft] = useState(null);
   const [selection, select] = useState(null);
   const [buildModel, setBuildModel] = useState(null);
