@@ -1,100 +1,345 @@
 /**
- * Empresa: nível da instalação (expansão) e quadro de funcionários.
+ * Empresa: caminho de expansão da instalação (com ilustrações de cada nível),
+ * escala semanal da equipe, cartões dos postos, contratação e objetivos.
  */
 import { useState } from 'react';
 import DCT from '../game';
 import { useGame } from '../ui/useGame';
 import { useUI, useAct } from '../ui/UIContext';
 import { U } from '../ui/helpers';
-import { Panel, Badge, Empty } from '../components/common';
-import { Building2, Users, Check, X, UserPlus, Lock, Wrench } from 'lucide-react';
+import { Panel, Empty } from '../components/common';
+import { useWidth } from '../components/charts';
+import BuildingArt from '../components/BuildingArt';
+import {
+  Building2, Users, Check, Lock, UserPlus, Wrench, Network, SquareTerminal, Fan, Trophy, Star,
+  MapPin, Zap, Ruler, Wallet, Gift, ChevronRight, X, Clock, Moon, Sun,
+} from 'lucide-react';
 
 const SD = DCT.data.staff;
 const LEVELS = DCT.data.levels;
+const DAYS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+const ROLE_UI = {
+  tech: { color: '#338ced', icon: Wrench },
+  net: { color: '#e76624', icon: Network },
+  sys: { color: '#00a888', icon: SquareTerminal },
+  fac: { color: '#d28e05', icon: Fan },
+};
+const SEN_STARS = { jr: 1, pl: 2, sr: 3 };
 
-function LevelTrack({ level }) {
+/* ---------- tempo e turnos ---------- */
+
+/** Dia da semana (segunda = 0), mesma convenção de DCT.sim.staff.onDuty. */
+const weekday = (hour) => (U.dateParts(hour).totalDays + 4) % 7;
+/** Hora da semana corrente (0..167, segunda 0h). */
+const weekHour = (hour) => weekday(hour) * 24 + (hour % 24);
+/** O posto cobre esta hora da semana? */
+const covers = (post, wh) => post.coverage === '24x7' || (Math.floor(wh / 24) < 5 && wh % 24 >= 8 && wh % 24 < 18);
+
+/** Escala 12×36: turnos 7h–19h e 19h–7h, quatro turmas em rodízio e um folguista. */
+function onShift(post, hour) {
+  if (post.coverage !== '24x7') return { name: post.names[0], night: false };
+  const s = Math.floor((hour + 5) / 12);
+  return { name: post.names[s % 4], night: s % 2 === 0 };
+}
+
+const initials = (name) => name.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+
+function Face({ name, role, size = 30, dim }) {
+  return <span className={'co-face' + (dim ? ' dim' : '')} title={name}
+    style={{ width: size, height: size, fontSize: size * 0.38, background: ROLE_UI[role].color }}>{initials(name)}</span>;
+}
+
+function Stars({ n }) {
+  return <span className="co-stars" title={['', 'Júnior', 'Pleno', 'Sênior'][n]}>{[1, 2, 3].map((i) => <Star key={i} size={11} className={i <= n ? 'on' : ''} />)}</span>;
+}
+
+/* ---------- expansão ---------- */
+
+function levelReqs(state, snap, L) {
+  const reqs = DCT.sim.progression.requirements(state, snap, L.id);
+  const cash = { text: 'Caixa para a obra: ' + U.fmtMoney(L.cost), ok: state.money >= L.cost, value: U.fmtMoney(state.money), progress: Math.max(0, Math.min(1, state.money / L.cost)), cash: true };
+  return [...reqs, cash];
+}
+const avgProgress = (reqs) => (reqs.length ? U.sum(reqs, (r) => r.progress) / reqs.length : 0);
+
+function LevelPath({ state, snap, sel, onSel }) {
+  const cur = state.level || 1;
   return (
-    <div className="lvl-track">
-      {LEVELS.map((l) => (
-        <div key={l.id} className={'lvl-step' + (l.id < level ? ' done' : l.id === level ? ' current' : '')}>
-          <span className="lvl-num">{l.id < level ? <Check size={13} /> : l.id}</span>
-          <span className="lvl-name">{l.short}</span>
-        </div>
-      ))}
+    <div className="co-path">
+      {LEVELS.map((L, i) => {
+        const st = L.id < cur ? 'done' : L.id === cur ? 'current' : L.id === cur + 1 ? 'next' : 'locked';
+        const prog = st === 'next' ? avgProgress(levelReqs(state, snap, L)) : st === 'done' || st === 'current' ? 1 : 0;
+        return (
+          <div key={L.id} className="co-path-seg">
+            {i > 0 && <div className={'co-link ' + st}><i style={{ width: prog * 100 + '%' }} /></div>}
+            <button className={'co-node ' + st + (sel === L.id ? ' sel' : '')} onClick={() => onSel(L.id)}>
+              <div className="co-node-art"><BuildingArt level={L.id} title={L.name} /></div>
+              <div className="co-node-tag">
+                {st === 'done' && <><Check size={12} /> Concluído</>}
+                {st === 'current' && <><MapPin size={12} /> Você está aqui</>}
+                {st === 'next' && <>{Math.round(prog * 100)}% pronto</>}
+                {st === 'locked' && <><Lock size={11} /> Bloqueado</>}
+              </div>
+              <div className="co-node-name"><span className="co-node-num">{L.id}</span>{L.name}</div>
+              <div className="co-node-facts">{L.room.w}×{L.room.h} · {U.fmtNum(L.supplyKW)} kW</div>
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-function Facility({ state, snap }) {
+function Spec({ icon: Ic, label, from, to, fmt, lowerBetter }) {
+  const diff = to - from;
+  const good = lowerBetter ? diff < 0 : diff > 0;
+  return (
+    <div className="co-spec">
+      <span><Ic size={13} /> {label}</span>
+      <b>{fmt(to)}</b>
+      {diff !== 0 && <small className={good ? 'c-green' : 'c-amber'}>{diff > 0 ? '+' : '−'}{fmt(Math.abs(diff))} vs. hoje</small>}
+    </div>
+  );
+}
+
+function LevelDetail({ state, snap, id }) {
   const ui = useUI();
   const act = useAct();
   const P = DCT.sim.progression;
   const cur = P.level(state);
-  const nx = P.next(state);
-  const reqs = nx ? P.requirements(state, snap) : [];
-  const allOk = reqs.every((r) => r.ok);
-  const canPay = nx && state.money >= nx.cost;
+  const L = LEVELS[id - 1];
+  const isNext = L.id === cur.id + 1;
+  const reqs = L.id > cur.id ? levelReqs(state, snap, L) : [];
+  const ready = isNext && reqs.every((r) => r.ok);
+  const area = (lv) => lv.room.w * lv.room.h;
+  const clients = L.clients.map((c) => DCT.data.clientTypes[c].label);
   const upgrade = () => ui.confirm({
-    title: 'Expandir para ' + nx.name,
-    text: 'A obra custa ' + U.fmtMoney(nx.cost) + ' (investimento). O aluguel passa de ' + U.fmtMoney(cur.rent) + ' para ' + U.fmtMoney(nx.rent) + '/mês. Seus equipamentos continuam onde estão.',
+    title: 'Expandir para ' + L.name,
+    text: 'A obra custa ' + U.fmtMoney(L.cost) + ' (investimento). O aluguel passa de ' + U.fmtMoney(cur.rent) + ' para ' + U.fmtMoney(L.rent) + '/mês. Seus equipamentos continuam onde estão.',
     confirmLabel: 'Fazer a obra',
     onConfirm: () => act(P.upgrade(state), { sound: 'success' }),
   });
-
   return (
-    <Panel title={<><Building2 size={14} /> Instalação</>} right={<Badge tone="blue">Nível {cur.id}</Badge>}>
-      <LevelTrack level={cur.id} />
-      <div className="grid-2 tight">
-        <div className="lvl-card">
-          <div className="muted small">Você opera</div>
-          <h3>{cur.name}</h3>
-          <p className="muted small">{cur.desc}</p>
-          <div className="lvl-facts">
-            <span><b>{state.room.width}×{state.room.height}</b> tiles</span>
-            <span><b>{U.fmtNum(state.room.baseSupplyKW)} kW</b> de entrada</span>
-            <span><b>{U.fmtMoney(cur.rent)}</b>/mês de aluguel</span>
-            <span><b>{state.staff.posts.length}/{cur.maxPosts}</b> postos de trabalho</span>
-          </div>
+    <div className="co-detail">
+      <div className="co-detail-l">
+        <div className="muted small">{L.id < cur.id ? 'Nível concluído' : L.id === cur.id ? 'Você opera' : isNext ? 'Próxima expansão' : 'Expansão futura'}</div>
+        <h3>{L.name}</h3>
+        <p className="muted small">{L.desc}</p>
+        <div className="co-specs">
+          <Spec icon={Ruler} label="Sala" from={area(cur)} to={area(L)} fmt={(v) => U.fmtNum(v) + ' tiles'} />
+          <Spec icon={Zap} label="Energia de entrada" from={cur.supplyKW} to={L.supplyKW} fmt={(v) => U.fmtNum(v) + ' kW'} />
+          <Spec icon={Wallet} label="Aluguel" from={cur.rent} to={L.rent} fmt={(v) => U.fmtMoney(v) + '/mês'} lowerBetter />
+          <Spec icon={Users} label="Postos de trabalho" from={cur.maxPosts} to={L.maxPosts} fmt={(v) => String(v)} />
         </div>
-        {nx ? (
-          <div className="lvl-card next">
-            <div className="muted small">Próxima expansão</div>
-            <h3>{nx.name}</h3>
-            <p className="muted small">{nx.desc}</p>
-            <ul className="lvl-unlocks">{nx.unlocks.map((u) => <li key={u}>{u}</li>)}</ul>
-            <div className="lvl-reqs">
-              {reqs.map((r) => (
-                <div key={r.text} className={'lvl-req' + (r.ok ? ' ok' : '')}>
-                  {r.ok ? <Check size={14} /> : <X size={14} />}
-                  <span>{r.text}</span>
-                  {r.value != null && <span className="muted mono small">{r.value}</span>}
-                </div>
-              ))}
-              <div className={'lvl-req' + (canPay ? ' ok' : '')}>
-                {canPay ? <Check size={14} /> : <X size={14} />}
-                <span>Caixa para a obra: {U.fmtMoney(nx.cost)}</span>
-                <span className="muted mono small">{U.fmtMoney(state.money)}</span>
-              </div>
-            </div>
-            <div className="lvl-foot">
-              <span className="muted small">Aluguel novo: {U.fmtMoney(nx.rent)}/mês · até {nx.maxPosts} postos</span>
-              <button className="btn primary" disabled={!allOk || !canPay} onClick={upgrade}>
-                {allOk ? 'Expandir por ' + U.fmtMoney(nx.cost) : <><Lock size={13} /> Requisitos pendentes</>}
-              </button>
-            </div>
+        {L.id === cur.id && <div className="muted small">Você usa {state.room.width}×{state.room.height} tiles, {U.fmtNum(state.room.baseSupplyKW)} kW de entrada e {state.staff.posts.length} de {cur.maxPosts} postos.</div>}
+        {clients.length > 0 && <div className="co-clients">{L.id === 1 ? 'Clientes' : 'Novos clientes'}: {clients.map((c) => <span key={c} className="co-chip">{c}</span>)}</div>}
+        {L.unlocks && <ul className="co-unlocks">{L.unlocks.map((u) => <li key={u}><Gift size={12} /> {u}</li>)}</ul>}
+      </div>
+      <div className="co-detail-r">
+        {L.id <= cur.id ? (
+          <div className="co-done-box">
+            {L.id < cur.id ? <><Check size={22} /> <span>Expansão concluída.</span></> : <><MapPin size={22} /> <span>Esta é a sua instalação hoje. {P.next(state) ? 'Veja à direita no caminho o que falta para crescer.' : 'Nível máximo: siga crescendo a receita e a eficiência.'}</span></>}
           </div>
         ) : (
-          <div className="lvl-card next">
-            <h3>Nível máximo</h3>
-            <p className="muted">Você construiu um hyperscaler. Siga crescendo a receita e a eficiência.</p>
-          </div>
+          <>
+            <div className="co-req-head">
+              <span>Requisitos</span>
+              <b>{reqs.filter((r) => r.ok).length}/{reqs.length}</b>
+            </div>
+            <div className="co-reqs">
+              {reqs.map((r) => (
+                <div key={r.text} className={'co-req' + (r.ok ? ' ok' : '')}>
+                  <span className="co-req-ico">{r.ok ? <Check size={13} /> : <X size={13} />}</span>
+                  <span className="co-req-txt">{r.text}</span>
+                  {r.value != null && <span className="co-req-val">{r.value}</span>}
+                  <div className="co-req-bar"><i style={{ width: r.progress * 100 + '%' }} /></div>
+                </div>
+              ))}
+            </div>
+            {isNext ? (
+              <button className={'btn primary co-go' + (ready ? ' ready' : '')} disabled={!ready} onClick={upgrade}>
+                {ready ? <><Building2 size={15} /> Fazer a obra · {U.fmtMoney(L.cost)}</> : <><Lock size={14} /> Faltam {reqs.filter((r) => !r.ok).length} requisito(s)</>}
+              </button>
+            ) : <div className="muted small co-later"><Lock size={12} /> Disponível depois do nível {L.id - 1}. O progresso acima já conta.</div>}
+          </>
         )}
       </div>
-    </Panel>
+    </div>
   );
 }
 
-function HireForm({ state }) {
+/* ---------- escala semanal ---------- */
+
+function ShiftBoard({ state }) {
+  const [ref, width] = useWidth();
+  const [hover, setHover] = useState(null);
+  const posts = state.staff.posts;
+  const now = weekHour(state.time.hour);
+  const today = Math.floor(now / 24);
+  const KINDS = DCT.sim.incidents.KINDS;
+  const waiting = (role) => state.incidents.filter((i) => i.status === 'open' && SD.roles[role].handles.includes(i.kind)).length;
+  const LW = 168, RW = 92, RH = 30, HEAD = 22;
+  const roles = Object.keys(SD.roles);
+  const cw = Math.max(1, (width - LW - RW) / 168);
+  const H = HEAD + roles.length * RH;
+  const rows = roles.map((r) => {
+    const ps = posts.filter((p) => p.role === r);
+    const cnt = Array.from({ length: 168 }, (_, wh) => ps.filter((p) => covers(p, wh)).length);
+    return { r, ps, cnt, pct: cnt.filter((c) => c > 0).length / 168, wait: waiting(r) };
+  });
+  const move = (e) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - box.left - LW, y = e.clientY - box.top - HEAD;
+    const wh = Math.floor(x / cw), ri = Math.floor(y / RH);
+    if (wh < 0 || wh >= 168 || ri < 0 || ri >= roles.length) return setHover(null);
+    setHover({ wh, ri, x: e.clientX - box.left, y: e.clientY - box.top });
+  };
+  let tip = null;
+  if (hover) {
+    const row = rows[hover.ri];
+    const who = row.ps.filter((p) => covers(p, hover.wh));
+    const abs = state.time.hour - now + hover.wh;
+    tip = (
+      <div className="co-tip" style={{ left: Math.min(hover.x + 12, width - 240), top: hover.y + 14 }}>
+        <b>{DAYS[Math.floor(hover.wh / 24)]} {String(hover.wh % 24).padStart(2, '0')}h · {SD.roles[row.r].short}</b>
+        {who.length ? who.map((p) => <div key={p.id}>{onShift(p, abs).name} <span className="muted">({SD.seniority[p.seniority].label.toLowerCase()}{p.coverage === '24x7' ? ', plantão' : ''})</span></div>)
+          : <div className="c-amber">Sem cobertura: {SD.roles[row.r].handles.slice(0, 3).map((k) => KINDS[k].title.toLowerCase()).join(', ')}… esperam você.</div>}
+      </div>
+    );
+  }
+  return (
+    <div className="co-shift" ref={ref}>
+      {width > 0 && (
+        <svg width={width} height={H} onMouseMove={move} onMouseLeave={() => setHover(null)}>
+          {DAYS.map((d, i) => (
+            <g key={d}>
+              {i >= 5 && <rect x={LW + i * 24 * cw} y={HEAD} width={24 * cw} height={H - HEAD} className="co-sh-weekend" />}
+              <text x={LW + (i * 24 + 12) * cw} y={14} className={'co-sh-day' + (i === today ? ' today' : '')} textAnchor="middle">{d}</text>
+              {i > 0 && <line x1={LW + i * 24 * cw} x2={LW + i * 24 * cw} y1={HEAD - 4} y2={H} className="co-sh-sep" />}
+            </g>
+          ))}
+          {rows.map((row, ri) => {
+            const y = HEAD + ri * RH;
+            const RI = ROLE_UI[row.r];
+            return (
+              <g key={row.r}>
+                <foreignObject x={0} y={y} width={LW - 8} height={RH}>
+                  <div className="co-sh-label"><RI.icon size={13} style={{ color: RI.color }} /><span>{SD.roles[row.r].short}</span><small>{row.ps.length || ''}</small></div>
+                </foreignObject>
+                <rect x={LW} y={y + 5} width={168 * cw} height={RH - 10} rx={4} className="co-sh-empty" />
+                {row.cnt.map((c, wh) => {
+                  if (!c) return null;
+                  const run = wh > 0 && row.cnt[wh - 1] === c;
+                  if (run) return null;
+                  let end = wh;
+                  while (end + 1 < 168 && row.cnt[end + 1] === c) end++;
+                  return <rect key={wh} x={LW + wh * cw + 0.5} y={y + 5} width={(end - wh + 1) * cw - 1} height={RH - 10} rx={4} fill={RI.color} opacity={c > 1 ? 0.95 : 0.7} />;
+                })}
+                <foreignObject x={LW + 168 * cw + 8} y={y} width={RW - 8} height={RH}>
+                  <div className="co-sh-pct">
+                    <b>{Math.round(row.pct * 100)}%</b>
+                    {row.wait > 0 && <span className={'co-wait' + (row.pct < 1 ? ' hot' : '')} title={row.wait + ' incidente(s) aberto(s) dessa função'}>{row.wait}</span>}
+                  </div>
+                </foreignObject>
+              </g>
+            );
+          })}
+          <line x1={LW + (now + 0.5) * cw} x2={LW + (now + 0.5) * cw} y1={HEAD - 6} y2={H} className="co-sh-now" />
+          <circle cx={LW + (now + 0.5) * cw} cy={HEAD - 6} r={3.5} className="co-sh-now-dot" />
+          {hover && <rect x={LW + hover.wh * cw} y={HEAD + hover.ri * RH + 3} width={Math.max(cw, 2)} height={RH - 6} className="co-sh-hover" />}
+        </svg>
+      )}
+      {tip}
+      <div className="co-sh-legend muted small">
+        <span><i className="sw one" /> 1 posto</span><span><i className="sw two" /> 2+ postos</span><span><i className="sw none" /> sem cobertura</span>
+        <span><i className="sw now" /> agora</span><span className="co-wait">n</span> incidentes abertos da função
+      </div>
+    </div>
+  );
+}
+
+/* ---------- postos ---------- */
+
+function WeekStrip({ post, now }) {
+  return (
+    <svg className="co-week" viewBox="0 0 168 8" preserveAspectRatio="none">
+      {DAYS.map((_, d) => <rect key={d} x={d * 24 + 0.5} y={0} width={23} height={8} className="co-week-bg" />)}
+      {post.coverage === '24x7'
+        ? <rect x={0} y={0} width={168} height={8} fill={ROLE_UI[post.role].color} opacity={0.75} />
+        : [0, 1, 2, 3, 4].map((d) => <rect key={d} x={d * 24 + 8} y={0} width={10} height={8} fill={ROLE_UI[post.role].color} opacity={0.75} />)}
+      <rect x={now} y={-1} width={1.2} height={10} fill="#fff" />
+    </svg>
+  );
+}
+
+function PostCard({ state, post }) {
+  const ui = useUI();
+  const act = useAct();
+  const St = DCT.sim.staff;
+  const I = DCT.sim.incidents;
+  const h = state.time.hour;
+  const role = SD.roles[post.role];
+  const RI = ROLE_UI[post.role];
+  const st = St.status(state, post);
+  const job = St.job(state, post);
+  const shift = onShift(post, h);
+  const kinds = I.KINDS;
+  const fire = () => ui.confirm({
+    title: 'Desligar ' + role.label,
+    text: 'A rescisão (aviso prévio, multa do FGTS e verbas) custa ' + U.fmtMoney(St.severance(post)) + '. Incidentes dessa função voltam a depender de você.',
+    confirmLabel: 'Desligar', danger: true,
+    onConfirm: () => act(St.fire(state, post.id)),
+  });
+  const STATUS = { busy: 'Em atendimento', idle: 'No turno, livre', off: 'Fora do turno' };
+  const prog = job ? Math.min(1, (h - job.repairStartedAt) / Math.max(1, job.repairEndsAt - job.repairStartedAt)) : 0;
+  return (
+    <div className={'co-post st-' + st} style={{ '--role': RI.color }}>
+      <div className="co-post-top">
+        <span className="co-post-ico"><RI.icon size={17} /></span>
+        <div className="co-post-title">
+          <b>{role.label}</b>
+          <span className="muted small"><Stars n={SEN_STARS[post.seniority]} /> {SD.seniority[post.seniority].label} · {SD.coverage[post.coverage].label}</span>
+        </div>
+        <button className="btn small ghost danger" onClick={fire} title="Desligar">Desligar</button>
+      </div>
+      <div className="co-faces">
+        {post.names.map((n) => <Face key={n} name={n} role={post.role} size={28} dim={st === 'off' || n !== shift.name} />)}
+        <span className="co-faces-txt">{post.coverage === '24x7'
+          ? <>{shift.night ? <Moon size={12} /> : <Sun size={12} />} No turno: <b>{shift.name}</b> <span className="muted">({shift.night ? '19h–7h' : '7h–19h'})</span></>
+          : <>{post.names[0]} <span className="muted">· seg–sex 8h–18h</span></>}</span>
+      </div>
+      <div className={'co-post-status ' + st}>
+        <span className="co-pulse" />{STATUS[st]}
+        {st === 'off' && <span className="muted small"> · volta {weekday(h) >= 4 && (weekday(h) > 4 || h % 24 >= 18) ? 'segunda' : h % 24 < 8 ? 'hoje' : 'amanhã'} às 8h</span>}
+      </div>
+      {job && (
+        <div className="co-job">
+          <div><Wrench size={12} /> {I.title(state, job)} <span className="muted">· faltam {U.fmtDuration(job.repairEndsAt - h)}</span></div>
+          <div className="co-job-bar"><i style={{ width: prog * 100 + '%' }} /></div>
+        </div>
+      )}
+      <WeekStrip post={post} now={weekHour(h)} />
+      <div className="co-post-foot">
+        <span className="co-handles">{role.handles.map((k) => <span key={k} className="co-chip sm">{kinds[k].title}</span>)}</span>
+      </div>
+      <div className="co-post-foot">
+        <span className="muted small" title={'Desde ' + U.fmtDate(post.hiredAt, false)}><Check size={11} /> {post.jobs} atendimento(s)</span>
+        <b className="mono">{U.fmtMoney(St.monthlyCost(post.role, post.seniority, post.coverage))}<small className="muted">/mês</small></b>
+      </div>
+    </div>
+  );
+}
+
+function Slots({ used, max, next }) {
+  return (
+    <div className="co-slots" title={used + ' de ' + max + ' postos usados'}>
+      {Array.from({ length: max }, (_, i) => <i key={i} className={i < used ? 'on' : ''} />)}
+      {next && <span className="muted small">+{next.maxPosts - max} no {next.short}</span>}
+    </div>
+  );
+}
+
+function HireForm({ state, onDone }) {
   const act = useAct();
   const St = DCT.sim.staff;
   const [role, setRole] = useState('tech');
@@ -106,45 +351,55 @@ function HireForm({ state }) {
   const full = state.staff.posts.length >= max;
   const R = SD.roles[role];
   const kinds = DCT.sim.incidents.KINDS;
+  const ps = state.staff.posts.filter((p) => p.role === role);
+  const covNow = Array.from({ length: 168 }, (_, wh) => ps.some((p) => covers(p, wh))).filter(Boolean).length;
+  const fake = { coverage: cov };
+  const covAfter = Array.from({ length: 168 }, (_, wh) => ps.some((p) => covers(p, wh)) || covers(fake, wh)).filter(Boolean).length;
+  const hire = () => { const r = St.hire(state, role, sen, cov); act(r, { sound: 'success' }); if (r.ok) onDone(); };
   return (
-    <div className="hire">
-      <div className="hire-roles">
-        {Object.entries(SD.roles).map(([id, r]) => (
-          <button key={id} className={'hire-role' + (id === role ? ' on' : '')} onClick={() => setRole(id)}>
-            <b>{r.label}</b>
-            <span className="muted small">{r.desc}</span>
-            <span className="small mono">{U.fmtMoney(r.salary)} de salário</span>
-          </button>
-        ))}
+    <div className="co-hire">
+      <div className="co-hire-roles">
+        {Object.entries(SD.roles).map(([id, r]) => {
+          const RI = ROLE_UI[id];
+          return (
+            <button key={id} className={'co-hire-role' + (id === role ? ' on' : '')} style={{ '--role': RI.color }} onClick={() => setRole(id)}>
+              <span className="co-post-ico"><RI.icon size={16} /></span>
+              <b>{r.label}</b>
+              <span className="muted small">{r.desc}</span>
+              <span className="small mono">{U.fmtMoney(r.salary)} de salário</span>
+            </button>
+          );
+        })}
       </div>
-      <div className="hire-opts">
-        <div>
-          <div className="muted small">Senioridade</div>
-          <div className="chips">
-            {Object.entries(SD.seniority).map(([id, s]) => (
-              <button key={id} className={'chip' + (id === sen ? ' on' : '')} onClick={() => setSen(id)} title={'Tempo de reparo ×' + s.speed}>
-                {s.label} · reparo ×{s.speed}
-              </button>
-            ))}
-          </div>
+      <div className="co-hire-opts">
+        <div className="muted small">Senioridade</div>
+        <div className="co-seg">
+          {Object.entries(SD.seniority).map(([id, s]) => (
+            <button key={id} className={id === sen ? 'on' : ''} onClick={() => setSen(id)}>
+              <Stars n={SEN_STARS[id]} /><b>{s.label}</b><small>reparo ×{s.speed} · custo ×{s.mult}</small>
+            </button>
+          ))}
         </div>
-        <div>
-          <div className="muted small">Cobertura</div>
-          <div className="chips">
-            {Object.entries(SD.coverage).map(([id, c]) => (
-              <button key={id} className={'chip' + (id === cov ? ' on' : '')} onClick={() => setCov(id)}>{c.label} · {c.detail}</button>
-            ))}
-          </div>
+        <div className="muted small">Cobertura</div>
+        <div className="co-seg">
+          {Object.entries(SD.coverage).map(([id, c]) => (
+            <button key={id} className={id === cov ? 'on' : ''} onClick={() => setCov(id)}>
+              {id === '24x7' ? <Moon size={14} /> : <Clock size={14} />}<b>{c.label}</b><small>{c.detail}</small>
+            </button>
+          ))}
         </div>
-        <div className="hire-handles muted small">
-          Atende sozinho: {R.handles.map((k) => kinds[k].title.toLowerCase()).join(', ')}.
+        <div className="co-hire-impact">
+          <span>Cobertura semanal de {R.short}</span>
+          <div className="co-impact-bar"><i className="after" style={{ width: (covAfter / 168) * 100 + '%', background: ROLE_UI[role].color }} /><i style={{ width: (covNow / 168) * 100 + '%' }} /></div>
+          <b>{Math.round((covNow / 168) * 100)}% → {Math.round((covAfter / 168) * 100)}%</b>
         </div>
-        <div className="hire-foot">
+        <div className="muted small">Atende sozinho: {R.handles.map((k) => kinds[k].title.toLowerCase()).join(', ')}.</div>
+        <div className="co-hire-foot">
           <div>
             <div><b className="mono">{U.fmtMoney(monthly)}</b><span className="muted">/mês com encargos</span></div>
-            <div className="muted small">Recrutamento: {U.fmtMoney(fee)} · rescisão: {U.fmtMoney(monthly * SD.SEVERANCE_MONTHS)}</div>
+            <div className="muted small">Recrutamento {U.fmtMoney(fee)} · rescisão {U.fmtMoney(monthly * SD.SEVERANCE_MONTHS)}</div>
           </div>
-          <button className="btn primary" disabled={full || state.money < fee} onClick={() => act(St.hire(state, role, sen, cov), { sound: 'success' })}>
+          <button className="btn primary" disabled={full || state.money < fee} onClick={hire}>
             <UserPlus size={14} /> {full ? 'Limite de postos' : 'Contratar'}
           </button>
         </div>
@@ -154,59 +409,134 @@ function HireForm({ state }) {
 }
 
 function Team({ state }) {
-  const ui = useUI();
-  const act = useAct();
   const St = DCT.sim.staff;
-  const I = DCT.sim.incidents;
-  const h = state.time.hour;
+  const P = DCT.sim.progression;
+  const [hiring, setHiring] = useState(false);
   const posts = state.staff.posts;
-  const max = DCT.sim.progression.level(state).maxPosts;
-  const STATUS = { busy: ['amber', 'Em atendimento'], idle: ['green', 'No turno, livre'], off: ['gray', 'Fora do turno'] };
-  const fire = (p) => ui.confirm({
-    title: 'Desligar ' + SD.roles[p.role].label,
-    text: 'A rescisão (aviso prévio, multa do FGTS e verbas) custa ' + U.fmtMoney(St.severance(p)) + '. Incidentes dessa função voltam a depender de você.',
-    confirmLabel: 'Desligar', danger: true,
-    onConfirm: () => act(St.fire(state, p.id)),
-  });
+  const lv = P.level(state);
   return (
-    <Panel title={<><Users size={14} /> Equipe</>} right={<span className="muted small">{posts.length}/{max} postos · {St.headcount(state)} pessoas · folha {U.fmtMoney(St.payroll(state))}/mês</span>}>
-      <p className="muted small">Durante o turno, cada posto pega sozinho os incidentes da sua função e paga só as peças — a mão de obra já está na folha. Fora do turno, o incidente espera (ou você resolve). Plantão 24×7 é exigido para virar Colocation.</p>
-      <HireForm state={state} />
+    <Panel title={<><Users size={14} /> Equipe</>}
+      right={<button className={'btn small' + (hiring ? '' : ' primary')} onClick={() => setHiring(!hiring)}>{hiring ? <><X size={13} /> Fechar</> : <><UserPlus size={13} /> Contratar</>}</button>}>
+      <div className="co-team-head">
+        <Slots used={posts.length} max={lv.maxPosts} next={P.next(state)} />
+        <span className="muted small">{St.headcount(state)} pessoa(s) · folha {U.fmtMoney(St.payroll(state))}/mês</span>
+      </div>
+      {hiring && <HireForm state={state} onDone={() => setHiring(false)} />}
       {posts.length ? (
-        <table className="table staff-table">
-          <thead><tr><th>Função</th><th>Pessoas</th><th>Cobertura</th><th>Custo/mês</th><th>Status</th><th>Atendimento atual</th><th>Feitos</th><th /></tr></thead>
-          <tbody>
-            {posts.map((p) => {
-              const st = St.status(state, p);
-              const job = St.job(state, p);
-              return (
-                <tr key={p.id}>
-                  <td><b>{SD.roles[p.role].label}</b><div className="muted small">{SD.seniority[p.seniority].label}</div></td>
-                  <td className="small" title={p.names.join(', ')}>{St.label(p)}</td>
-                  <td className="small">{SD.coverage[p.coverage].label}</td>
-                  <td className="mono">{U.fmtMoney(St.monthlyCost(p.role, p.seniority, p.coverage))}</td>
-                  <td><Badge tone={STATUS[st][0]}>{STATUS[st][1]}</Badge></td>
-                  <td className="small">{job ? <><Wrench size={12} className="inline-ico" /> {I.title(state, job)} <span className="muted">· {U.fmtDuration(job.repairEndsAt - h)}</span></> : <span className="muted">—</span>}</td>
-                  <td>{p.jobs}</td>
-                  <td className="right"><button className="btn small danger" onClick={() => fire(p)}>Desligar</button></td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      ) : <Empty>Ninguém contratado: todo incidente depende de você (ou de suporte terceirizado, pago por chamado).</Empty>}
+        <div className="co-posts">{posts.map((p) => <PostCard key={p.id} state={state} post={p} />)}</div>
+      ) : !hiring && (
+        <Empty>Ninguém contratado: todo incidente depende de você (ou de suporte terceirizado, pago por chamado). Durante o turno, cada posto pega sozinho os incidentes da sua função e paga só as peças.</Empty>
+      )}
     </Panel>
   );
 }
 
+/* ---------- objetivos ---------- */
+
+const CHAPTERS = [
+  { title: 'Primeiros passos', ids: ['rack', 'network', 'isp', 'server_online', 'first_contract', 'cooling'] },
+  { title: 'Operação', ids: ['oob', 'ups', 'staff', 'cluster', 'live_migration', 'ha'] },
+  { title: 'Crescimento', ids: ['profit_month', 'contracts_5', 'mrr_20k', 'racks_5', 'rep_70'] },
+  { title: 'Expansão', ids: ['level_2', 'level_3', 'level_4'] },
+];
+const GO = {
+  rack: 'floor', network: 'shop', isp: 'shop', server_online: 'dcim', first_contract: 'contracts', cooling: 'shop',
+  oob: 'dcim', ups: 'shop', cluster: 'virt', live_migration: 'virt', ha: 'virt',
+  profit_month: 'finance', contracts_5: 'contracts', mrr_20k: 'contracts', racks_5: 'floor', rep_70: 'contracts',
+};
+
+function Ring({ value, size = 34 }) {
+  const r = size / 2 - 3, c = 2 * Math.PI * r;
+  return (
+    <svg width={size} height={size} className="co-ring">
+      <circle cx={size / 2} cy={size / 2} r={r} className="bg" />
+      <circle cx={size / 2} cy={size / 2} r={r} className="fg" strokeDasharray={c} strokeDashoffset={c * (1 - value)} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+    </svg>
+  );
+}
+
+function Objectives({ state }) {
+  const ui = useUI();
+  const LIST = DCT.sim.objectives.LIST;
+  const by = Object.fromEntries(LIST.map((o) => [o.id, o]));
+  const done = state.objectives.done;
+  const earned = U.sum(LIST.filter((o) => done.includes(o.id)), (o) => o.reward);
+  const total = U.sum(LIST, (o) => o.reward);
+  const nextId = LIST.find((o) => !done.includes(o.id))?.id;
+  return (
+    <Panel title={<><Trophy size={14} /> Objetivos</>} right={<span className="muted small">{done.length}/{LIST.length} · bônus {U.fmtMoney(earned)} de {U.fmtMoney(total)}</span>}>
+      <div className="co-chapters">
+        {CHAPTERS.map((ch) => {
+          const items = ch.ids.map((id) => by[id]).filter(Boolean);
+          const n = items.filter((o) => done.includes(o.id)).length;
+          return (
+            <div key={ch.title} className={'co-chapter' + (n === items.length ? ' complete' : '')}>
+              <div className="co-ch-head">
+                <Ring value={n / items.length} />
+                <div><b>{ch.title}</b><span className="muted small">{n}/{items.length} concluídos</span></div>
+              </div>
+              <ul>
+                {items.map((o) => {
+                  const ok = done.includes(o.id);
+                  const go = GO[o.id];
+                  return (
+                    <li key={o.id} className={(ok ? 'ok' : '') + (o.id === nextId ? ' next' : '')}>
+                      <span className="co-obj-check">{ok ? <Check size={12} /> : null}</span>
+                      <span className="co-obj-txt">{o.text}</span>
+                      <b className="co-obj-rew">{ok ? '✓ ' : '+'}{U.fmtMoney(o.reward)}</b>
+                      {!ok && go && <button className="co-obj-go" title="Ir para a tela" onClick={() => ui.setView(go)}><ChevronRight size={14} /></button>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+    </Panel>
+  );
+}
+
+/* ---------- tela ---------- */
+
 export default function Company() {
   const { state, snap } = useGame();
+  const P = DCT.sim.progression;
+  const cur = P.level(state);
+  const nx = P.next(state);
+  const [sel, setSel] = useState(null);
+  const selId = sel || (nx ? nx.id : cur.id);
+  const St = DCT.sim.staff;
+  const posts = state.staff.posts;
+  const onDuty = posts.filter((p) => St.onDuty(state, p)).length;
+  const since = state.time.hour - 30 * 24;
+  const recent = state.incidents.filter((i) => i.resolvedAt != null && i.resolvedAt >= since);
+  const byTeam = recent.filter((i) => i.staff).length;
+  const nxReqs = nx ? levelReqs(state, snap, nx) : [];
+  const LIST = DCT.sim.objectives.LIST;
   return (
-    <div className="view-scroll">
+    <div className="view-scroll co">
       <h1 className="view-title">Empresa</h1>
-      <p className="muted">Cresça de uma sala de servidores até um hyperscaler. Cada expansão é uma obra que aumenta a sala, a energia de entrada e o aluguel, e libera clientes e equipamentos maiores. A equipe resolve incidentes sozinha durante o turno.</p>
-      <Facility state={state} snap={snap} />
+      <div className="ct-kpis">
+        <div className="ct-kpi"><span><Building2 size={13} /> Instalação</span><b>Nível {cur.id}</b><small className="muted">{cur.name}</small></div>
+        <div className="ct-kpi"><span><ChevronRight size={13} /> Próxima expansão</span><b>{nx ? Math.round(avgProgress(nxReqs) * 100) + '%' : '—'}</b>
+          <small className="muted">{nx ? nxReqs.filter((r) => r.ok).length + '/' + nxReqs.length + ' requisitos · ' + nx.short : 'nível máximo'}</small></div>
+        <div className="ct-kpi"><span><Users size={13} /> Equipe</span><b>{onDuty}<small> de {posts.length} no turno</small></b><small className="muted">{St.headcount(state)} pessoa(s) · folha {U.fmtMoney(St.payroll(state))}/mês</small></div>
+        <div className="ct-kpi"><span><Wrench size={13} /> Incidentes (30 dias)</span><b>{byTeam}<small> de {recent.length}</small></b><small className="muted">resolvidos pela equipe</small></div>
+        <div className="ct-kpi"><span><Trophy size={13} /> Objetivos</span><b>{state.objectives.done.length}<small>/{LIST.length}</small></b><small className="muted">reputação {U.fmtNum(state.reputation)}</small></div>
+      </div>
+
+      <Panel title={<><Building2 size={14} /> Caminho de expansão</>} right={<span className="muted small">Clique num nível para ver detalhes</span>}>
+        <LevelPath state={state} snap={snap} sel={selId} onSel={setSel} />
+        <LevelDetail state={state} snap={snap} id={selId} />
+      </Panel>
+
+      <Panel title={<><Clock size={14} /> Escala da semana</>} right={<span className="muted small">{DAYS[weekday(state.time.hour)]} {String(state.time.hour % 24).padStart(2, '0')}h · passe o mouse para ver quem está no turno</span>}>
+        <ShiftBoard state={state} />
+      </Panel>
+
       <Team state={state} />
+      <Objectives state={state} />
     </div>
   );
 }

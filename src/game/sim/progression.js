@@ -48,38 +48,42 @@ DCT.sim.progression = (function () {
     },
     allowed(state, kind, id) { return api.minLevel(kind, id) <= (state.level || 1); },
 
-    /** Requisitos do próximo nível: [{ text, ok, value }]. */
-    requirements(state, snap) {
-      const nx = api.next(state);
-      if (!nx) return [];
+    /**
+     * Requisitos de um nível (padrão: o próximo): [{ text, ok, value, progress }].
+     * progress vai de 0 a 1 (quanto falta para cumprir).
+     */
+    requirements(state, snap, levelId) {
+      const nx = levelId ? LV[levelId - 1] : api.next(state);
+      if (!nx || nx.id <= 1) return [];
       snap = snap || DCT.sim.snapshot(state);
       const mrr = DCT.sim.customers.mrr(state);
       const n = state.contracts.length;
       const R = [];
-      const req = (text, okv, value) => R.push({ text, ok: !!okv, value });
+      const clamp = (x) => Math.max(0, Math.min(1, x));
+      const req = (text, okv, value, p) => R.push({ text, ok: !!okv, value, progress: okv ? 1 : clamp(p == null ? 0 : p) });
+      const rep = (t) => req('Reputação ≥ ' + t, state.reputation >= t, U.fmtNum(state.reputation), state.reputation / t);
+      const cts = (t) => req(t + ' contratos ativos', n >= t, n + '/' + t, n / t);
+      const rec = (t) => req('Receita recorrente ≥ ' + U.fmtMoney(t), mrr >= t, U.fmtMoney(mrr), mrr / t);
       if (nx.id === 2) {
-        req('Reputação ≥ 55', state.reputation >= 55, U.fmtNum(state.reputation));
-        req('8 contratos ativos', n >= 8, n + '/8');
-        req('Receita recorrente ≥ ' + U.fmtMoney(25000), mrr >= 25000, U.fmtMoney(mrr));
-        req('UPS e gerador instalados', infra().floorOf(state, 'ups').length > 0 && infra().floorOf(state, 'generator').length > 0);
-        req('Disponibilidade dos contratos ≥ 99,5%', n > 0 && snap.availability >= 99.5, n ? snap.availability.toFixed(2) + '%' : '—');
+        rep(55); cts(8); rec(25000);
+        const ups = infra().floorOf(state, 'ups').length > 0, gen = infra().floorOf(state, 'generator').length > 0;
+        req('UPS e gerador instalados', ups && gen, null, (ups ? 0.5 : 0) + (gen ? 0.5 : 0));
+        req('Disponibilidade dos contratos ≥ 99,5%', n > 0 && snap.availability >= 99.5, n ? snap.availability.toFixed(2) + '%' : '—', n ? (snap.availability - 95) / 4.5 : 0);
       } else if (nx.id === 3) {
-        req('Reputação ≥ 70', state.reputation >= 70, U.fmtNum(state.reputation));
-        req('20 contratos ativos', n >= 20, n + '/20');
-        req('Receita recorrente ≥ ' + U.fmtMoney(120000), mrr >= 120000, U.fmtMoney(mrr));
-        req('Todo equipamento de rack ligado nas PDUs A e B', dualFed(state));
-        req('Link de internet redundante', state.isp.plan !== 'none' && state.isp.redundant);
+        rep(70); cts(20); rec(120000);
+        const devs = state.devices.filter((d) => d.rackId);
+        const dual = devs.filter((d) => { const f = DCT.sim.dcim.feedsOf(d); return f.includes('A') && f.includes('B'); }).length;
+        req('Todo equipamento de rack ligado nas PDUs A e B', dualFed(state), devs.length ? dual + '/' + devs.length : '—', devs.length ? dual / devs.length : 0);
+        req('Link de internet redundante', state.isp.plan !== 'none' && state.isp.redundant, null, state.isp.plan !== 'none' ? 0.5 : 0);
         req('Refrigeração N+1 (perder uma unidade não esquenta a sala)', coolingN1(state, snap));
         req('Equipe em plantão 24×7', state.staff.posts.some((p) => p.coverage === '24x7'));
       } else if (nx.id === 4) {
         const srv = infra().servers(state).length;
-        req('Reputação ≥ 85', state.reputation >= 85, U.fmtNum(state.reputation));
-        req('50 contratos ativos', n >= 50, n + '/50');
-        req('Receita recorrente ≥ ' + U.fmtMoney(500000), mrr >= 500000, U.fmtMoney(mrr));
-        req('60 servidores instalados', srv >= 60, srv + '/60');
-        req('PUE ≤ 1,6', snap.pue != null && snap.pue <= 1.6, snap.pue != null ? snap.pue.toFixed(2) : '—');
+        rep(85); cts(50); rec(500000);
+        req('60 servidores instalados', srv >= 60, srv + '/60', srv / 60);
+        req('PUE ≤ 1,6', snap.pue != null && snap.pue <= 1.6, snap.pue != null ? snap.pue.toFixed(2) : '—', snap.pue != null ? (3 - snap.pue) / 1.4 : 0);
         const haVms = state.contracts.filter((c) => { const cl = DCT.sim.virt.clusterOf(state, c.serverId); return cl && cl.ha && cl.storage === 'ceph'; }).length;
-        req('80% das VMs em clusters com HA', n > 0 && haVms >= n * 0.8, n ? Math.round((100 * haVms) / n) + '%' : '—');
+        req('80% das VMs em clusters com HA', n > 0 && haVms >= n * 0.8, n ? Math.round((100 * haVms) / n) + '%' : '—', n ? haVms / (n * 0.8) : 0);
       }
       return R;
     },
