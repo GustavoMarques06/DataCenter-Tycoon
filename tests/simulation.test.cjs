@@ -1292,5 +1292,70 @@ test('rack: instalar numa U escolhida, validar sobreposição e mover', () => {
   eq(I.deviceById(s, serverId).u, 40);
 });
 
+
+// ---------- Mercados: usados e peças ----------
+test('usados: anúncios, laudo, compra e defeito oculto que aparece após instalar', () => {
+  const DCT = loadGame();
+  DCT.config.INCIDENT_GRACE_HOURS = 0;
+  const M = DCT.sim.market, I = DCT.sim.infra;
+  const { s, rackId, must } = basicSetup(DCT, { money: 3e6 });
+  const ls = M.listings(s);
+  assert(ls.length >= 5, 'anúncios iniciais');
+  const l = ls.find((x) => DCT.data.equipment[x.model].category === 'server');
+  assert(l.price < l.fresh, 'usado mais barato que novo');
+  l.defect = 'disk'; l.model = 'dell_r660'; l.config = JSON.parse(JSON.stringify(DCT.data.equipment.dell_r660.presets['Equilibrado']));
+  const money0 = s.money;
+  must(M.inspect(s, l.id));
+  eq(s.money, money0 - M.INSPECT_COST);
+  const inv = must(M.buyUsed(s, l.id)).id;
+  assert(!M.listings(s).some((x) => x.id === l.id), 'anúncio sai do ar');
+  const item = s.inventory.find((x) => x.id === inv);
+  assert(item.used && item.ageHours > 0 && item.wear > 1);
+  const dev = I.deviceById(s, must(I.installDevice(s, inv, rackId)).id);
+  assert(dev.used && dev.ageHours === item.ageHours && dev.defect === 'disk');
+  dev.defectAt = s.time.hour + 2;
+  run(DCT, s, 4);
+  assert(!dev.defect, 'defeito consumido');
+  assert(DCT.sim.incidents.activeOn(s, dev.id, 'disk_failure').length === 1, 'disco falhou');
+  // diário: anúncios expiram e surgem novos
+  const before = M.listings(s).map((x) => x.id).join();
+  run(DCT, s, 24 * 9);
+  assert(M.listings(s).map((x) => x.id).join() !== before, 'anúncios renovam');
+});
+
+test('peças: comprar e fazer upgrade de RAM, discos, fontes e CPU', () => {
+  const DCT = loadGame();
+  DCT.config.INCIDENT_GRACE_HOURS = 1e9;
+  const M = DCT.sim.market, HW = DCT.sim.hw;
+  const { s, serverId, must } = basicSetup(DCT, { money: 3e6 });
+  const dev = DCT.sim.infra.deviceById(s, serverId);
+  const c0 = JSON.parse(JSON.stringify(dev.config)); // R660 Equilibrado: 2× 4410Y, 8× 32GB, 4× 960GB RAID10, 2× 800W
+  let r = M.upgrade(s, serverId, { kind: 'mem', part: 'ddr5_32', count: 8, mode: 'add' });
+  assert(!r.ok && /Faltam/.test(r.msg), 'sem peças: ' + r.msg);
+  must(M.buyPart(s, 'mem', 'ddr5_32', 8));
+  r = M.planUpgrade(s, serverId, { kind: 'mem', part: 'ddr5_64', count: 2, mode: 'add' });
+  assert(!r.ok && /mesmo modelo/.test(r.msg), 'não mistura módulos');
+  must(M.upgrade(s, serverId, { kind: 'mem', part: 'ddr5_32', count: 8, mode: 'add' }));
+  eq(dev.config.memCount, 16);
+  eq(M.partCount(s, 'mem', 'ddr5_32'), 0);
+  assert(HW.specs(dev).ramGB === 512);
+  // discos: RAID 10 exige par
+  must(M.buyPart(s, 'drive', 'ssd_960', 3));
+  r = M.upgrade(s, serverId, { kind: 'drive', part: 'ssd_960', count: 1, mode: 'add' });
+  assert(!r.ok && /par/.test(r.msg), r.msg);
+  must(M.upgrade(s, serverId, { kind: 'drive', part: 'ssd_960', count: 2, mode: 'add' }));
+  eq(dev.config.driveCount, 6);
+  // troca de CPU devolve as antigas ao estoque de peças
+  must(M.buyPart(s, 'cpu', 'xeon_g6430', 2));
+  must(M.buyPart(s, 'psu', 'psu_1400', 2));
+  r = M.planUpgrade(s, serverId, { kind: 'cpu', part: 'xeon_g6430', mode: 'replace' });
+  if (!r.ok) must(M.upgrade(s, serverId, { kind: 'psu', part: 'psu_1400', mode: 'replace' }));
+  must(M.upgrade(s, serverId, { kind: 'cpu', part: 'xeon_g6430', mode: 'replace' }));
+  eq(dev.config.cpu, 'xeon_g6430');
+  eq(M.partCount(s, 'cpu', c0.cpu), 2);
+  r = M.planUpgrade(s, serverId, { kind: 'cpu', part: 'epyc_9354', mode: 'replace' });
+  assert(!r.ok && /compatível/.test(r.msg), 'soquete errado');
+});
+
 console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');
 process.exit(failed ? 1 : 0);

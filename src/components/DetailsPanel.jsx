@@ -8,10 +8,11 @@ import { useState } from 'react';
 import { U, EQ, CFG, deviceStatus, tempTone, inventoryGroups, itemSpecs, diskStates, POWER_MODE } from '../ui/helpers';
 import EquipmentArt from './EquipmentArt';
 import RackBuilder from './RackBuilder';
+import UpgradeModal from './UpgradeModal';
 import { Badge, Stat, Empty } from './common';
 import IncidentCard from './IncidentCard';
 import { CategoryIcon } from '../ui/icons';
-import { ArrowLeft, Building2, Cable, Unplug } from 'lucide-react';
+import { ArrowLeft, Building2, Cable, Unplug, Wrench } from 'lucide-react';
 
 const fmtAutonomy = (h) => (!isFinite(h) ? 'sem carga' : h < 1 ? U.fmtNum(h * 60) + ' min' : U.fmtNum(h, 1) + ' h');
 
@@ -78,6 +79,7 @@ function DeviceDetails({ state, snap, dev }) {
   const sw = snap.net.switchInfo[dev.id];
   const sp = DCT.sim.hw.specs(dev);
   const watts = DCT.sim.hw.actualW(state, dev);
+  const [upgrading, setUpgrading] = useState(false);
 
   return (
     <>
@@ -124,8 +126,10 @@ function DeviceDetails({ state, snap, dev }) {
         </>
       )}
       <div className="det-actions">
+        {m.category === 'server' && <button className="btn small" onClick={() => setUpgrading(true)}><Wrench size={13} /> Upgrade de hardware</button>}
         <button className="btn danger small" onClick={() => { if (act(DCT.sim.infra.uninstallDevice(state, dev.id)).ok) ui.select(rack.id); }}>Remover do rack</button>
       </div>
+      {upgrading && <UpgradeModal state={state} target={dev.id} onClose={() => setUpgrading(false)} />}
     </>
   );
 }

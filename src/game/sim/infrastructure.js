@@ -120,7 +120,7 @@ DCT.sim.infra = (function () {
       const item = api.findInventory(state, ref);
       if (!item) return fail('Item não está no estoque.');
       const m = EQ[item.model];
-      const value = Math.round(DCT.sim.hw.price(item) * DCT.config.SELL_RATE);
+      const value = Math.round((item.used ? Math.min(item.price || 0, DCT.sim.hw.price(item)) : DCT.sim.hw.price(item)) * DCT.config.SELL_RATE);
       state.inventory.splice(state.inventory.indexOf(item), 1);
       DCT.sim.economy.revenue(state, 'Venda de equipamentos', value);
       DCT.log(state, 'info', 'Vendido: ' + m.name + ' por ' + U.fmtMoney(value) + '.');
@@ -224,6 +224,7 @@ DCT.sim.infra = (function () {
         model: item.model, rackId, u: v.u, status: 'ok', thermal: 'ok', ageHours: 0,
       };
       if (item.config) dev.config = item.config;
+      DCT.sim.market.onInstall(state, item, dev);
       state.devices.push(dev);
       DCT.sim.dcim.onInstall(state, dev);
       DCT.log(state, 'info', m.name + ' ' + dev.name + ' instalado em ' + rack.name + ' (U' + dev.u + ').');
@@ -265,6 +266,7 @@ DCT.sim.infra = (function () {
       state.devices.splice(state.devices.indexOf(dev), 1);
       const back = { id: DCT.state.newId(state, 'I'), model: dev.model };
       if (dev.config) back.config = dev.config;
+      DCT.sim.market.onUninstall(dev, back);
       state.inventory.push(back);
       DCT.log(state, 'info', dev.name + ' removido do rack e devolvido ao estoque.');
       return ok(dev.name + ' devolvido ao estoque.');

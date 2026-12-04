@@ -51,6 +51,7 @@ DCT.sim.tick = function (state) {
     S.customers.dailyBilling(state);
     S.economy.daily(state);
     S.customers.dailyOffers(state);
+    S.market.daily(state);
     state.samples.daily.push({ d: h / cfg.HOURS_PER_DAY, money: Math.round(state.money), mrr: S.customers.mrr(state) });
     if (state.samples.daily.length > cfg.SAMPLE_MAX_DAYS) state.samples.daily.shift();
   }

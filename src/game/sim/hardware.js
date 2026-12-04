@@ -135,7 +135,7 @@ DCT.sim.hw = (function () {
     },
 
     /** Chave estável para agrupar itens idênticos no estoque. */
-    itemKey(item) { return item.model + (item.config ? '|' + JSON.stringify(item.config) : ''); },
+    itemKey(item) { return item.model + (item.config ? '|' + JSON.stringify(item.config) : '') + (item.used ? '|usado:' + item.id : ''); },
   };
   return api;
 })();

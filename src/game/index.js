@@ -28,6 +28,7 @@ import './sim/customers.js';
 import './sim/incidents.js';
 import './sim/vms.js';
 import './sim/virt.js';
+import './sim/market.js';
 import './sim/services.js';
 import './sim/progression.js';
 import './sim/objectives.js';

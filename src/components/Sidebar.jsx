@@ -2,12 +2,12 @@ import DCT from '../game';
 import { useGame } from '../ui/useGame';
 import { useUI } from '../ui/UIContext';
 import { play } from '../ui/sound';
-import { LayoutDashboard, LayoutGrid, ShoppingCart, FileText, TriangleAlert, Wallet, Cable, SquareTerminal, Building2, Boxes } from 'lucide-react';
+import { LayoutDashboard, LayoutGrid, ShoppingCart, FileText, TriangleAlert, Wallet, Cable, SquareTerminal, Building2, Boxes, Globe } from 'lucide-react';
 
 export const VIEWS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'floor', label: 'Construção', icon: LayoutGrid },
-  { id: 'shop', label: 'Loja', icon: ShoppingCart },
+  { id: 'shop', label: 'Compras (DCNet)', icon: Globe },
   { id: 'dcim', label: 'DCIM / IPAM', icon: Cable },
   { id: 'virt', label: 'Virtualização', icon: Boxes },
   { id: 'terminal', label: 'Terminal', icon: SquareTerminal },

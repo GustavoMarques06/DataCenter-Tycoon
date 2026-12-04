@@ -129,7 +129,7 @@ export function inventoryGroups(state, kind) {
     const key = DCT.sim.hw.itemKey(i);
     const g = groups.get(key);
     if (g) g.count++;
-    else groups.set(key, { key, model: i.model, config: i.config, ref: i.id, count: 1 });
+    else groups.set(key, { key, model: i.model, config: i.config, ref: i.id, count: 1, used: !!i.used, grade: i.grade });
   }
   const order = Object.keys(EQ);
   return [...groups.values()].sort((a, b) => order.indexOf(a.model) - order.indexOf(b.model));

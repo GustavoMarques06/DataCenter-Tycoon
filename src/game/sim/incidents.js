@@ -360,7 +360,8 @@ DCT.sim.incidents = (function () {
       for (const d of state.devices) {
         if (d.status === 'failed' || d.status === 'repairing' || !P.deviceRunning(state, d)) continue;
         const m = EQ[d.model];
-        const f = tempFactor(snap.rackInlet[d.rackId]) * ageFactor(d.ageHours);
+        if (d.defect && DCT.sim.market.checkDefect(state, d, api)) continue;
+        const f = tempFactor(snap.rackInlet[d.rackId]) * ageFactor(d.ageHours) * (d.wear || 1);
         if (m.category !== 'server') {
           if (U.chance(hourlyP(m.afr, 1) * f)) api.open(state, 'net_failure', d.id);
           continue;
