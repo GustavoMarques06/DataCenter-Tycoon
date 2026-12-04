@@ -65,6 +65,16 @@ DCT.sim.infra = (function () {
       }
       return null;
     },
+    /** As posições U..U+units-1 estão livres no rack? (ignoreId: equipamento sendo movido) */
+    slotFits(state, rack, u, units, ignoreId) {
+      if (!(u >= 1) || u + units - 1 > EQ[rack.model].units) return false;
+      for (const d of api.devicesInRack(state, rack.id)) {
+        if (d.id === ignoreId) continue;
+        const a = d.u, b = d.u + EQ[d.model].units - 1;
+        if (u <= b && u + units - 1 >= a) return false;
+      }
+      return true;
+    },
     /** Potência nominal instalada no rack (para validação). */
     rackNominalKW(state, rack) {
       return U.sum(api.devicesInRack(state, rack.id), (d) => DCT.sim.hw.nominalW(d)) / 1000;
@@ -172,7 +182,7 @@ DCT.sim.infra = (function () {
 
     // ---------- Racks ----------
     /** ref = id do item de estoque ou id do modelo (usa o primeiro do estoque). */
-    canInstallDevice(state, ref, rackId) {
+    canInstallDevice(state, ref, rackId, at) {
       const item = api.findInventory(state, ref);
       const m = item ? EQ[item.model] : EQ[ref];
       if (!m || m.kind !== 'rack') return fail('Este equipamento não é instalado em rack.');
@@ -180,8 +190,15 @@ DCT.sim.infra = (function () {
       if (!rack || EQ[rack.model].category !== 'rack') return fail('Selecione um rack.');
       if (!item) return fail('Nenhum ' + m.name + ' no estoque. Compre na Loja.');
       const powerKW = DCT.sim.hw.nominalW(item) / 1000;
-      const u = api.findFreeSlot(state, rack, m.units);
-      if (u === null) return fail('Sem ' + m.units + 'U contíguos livres em ' + rack.name + '.');
+      let u;
+      if (at != null) {
+        u = Math.round(at);
+        if (u < 1 || u + m.units - 1 > EQ[rack.model].units) return fail(m.name + ' (' + m.units + 'U) não cabe a partir da U' + u + ' de ' + rack.name + '.');
+        if (!api.slotFits(state, rack, u, m.units)) return fail('U' + u + (m.units > 1 ? '–' + (u + m.units - 1) : '') + ' de ' + rack.name + ' já está ocupada.');
+      } else {
+        u = api.findFreeSlot(state, rack, m.units);
+        if (u === null) return fail('Sem ' + m.units + 'U contíguos livres em ' + rack.name + '.');
+      }
       const rackKW = api.rackNominalKW(state, rack) + powerKW;
       if (rackKW > EQ[rack.model].maxKW) {
         return fail('PDU do rack excedida: ' + U.fmtNum(rackKW, 2) + ' kW de ' + EQ[rack.model].maxKW + ' kW.');
@@ -194,8 +211,8 @@ DCT.sim.infra = (function () {
       return ok('', { u, item });
     },
 
-    installDevice(state, ref, rackId) {
-      const v = api.canInstallDevice(state, ref, rackId);
+    installDevice(state, ref, rackId, at) {
+      const v = api.canInstallDevice(state, ref, rackId, at);
       if (!v.ok) return v;
       const item = v.item;
       const m = EQ[item.model];
@@ -211,6 +228,30 @@ DCT.sim.infra = (function () {
       DCT.sim.dcim.onInstall(state, dev);
       DCT.log(state, 'info', m.name + ' ' + dev.name + ' instalado em ' + rack.name + ' (U' + dev.u + ').');
       return ok(dev.name + ' instalado em ' + rack.name + '.', { id: dev.id });
+    },
+
+    /**
+     * Reposiciona um equipamento dentro do mesmo rack (cabos e PDU seguem iguais).
+     * Servidor com clientes precisa ser desligado: os serviços ficam fora ~30 min.
+     */
+    moveDevice(state, id, u) {
+      const dev = api.deviceById(state, id);
+      if (!dev) return fail('Equipamento não encontrado.');
+      const rack = api.floorById(state, dev.rackId);
+      const m = EQ[dev.model];
+      u = Math.round(u);
+      if (u === dev.u) return ok('');
+      if (u < 1 || u + m.units - 1 > EQ[rack.model].units) return fail(dev.name + ' (' + m.units + 'U) não cabe a partir da U' + u + '.');
+      if (!api.slotFits(state, rack, u, m.units, dev.id)) return fail('U' + u + (m.units > 1 ? '–' + (u + m.units - 1) : '') + ' de ' + rack.name + ' já está ocupada.');
+      if ((state.migrations || []).some((x) => x.from === id || x.to === id)) return fail(dev.name + ' tem uma migração de VM em andamento.');
+      const from = dev.u;
+      dev.u = u;
+      const hosted = state.contracts.filter((c) => c.serverId === id);
+      for (const c of hosted) c.blip = { h: state.time.hour + 1, f: 0.5, label: 'Servidor desligado para reposicionar no rack' };
+      const range = (x) => 'U' + x + (m.units > 1 ? '–' + (x + m.units - 1) : '');
+      DCT.log(state, hosted.length ? 'warn' : 'info', dev.name + ' movido de ' + range(from) + ' para ' + range(u) + ' em ' + rack.name
+        + (hosted.length ? ' — ' + hosted.length + ' cliente(s) ficaram ~30 min fora do ar durante o desligamento.' : '.'));
+      return ok(dev.name + ' movido para ' + range(u) + '.' + (hosted.length ? ' Clientes ficaram ~30 min fora.' : ''));
     },
 
     uninstallDevice(state, id) {

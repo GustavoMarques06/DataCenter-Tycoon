@@ -1262,5 +1262,35 @@ test('terminal: virsh migrate, domjobinfo, ceph -s e pcs node standby', () => {
   assert(/HEALTH_WARN/.test(y('ceph health detail')) && /OSD_HOST_DOWN/.test(y('ceph health detail')));
 });
 
+
+// ---------- Elevação: posição U escolhida e reposicionamento ----------
+test('rack: instalar numa U escolhida, validar sobreposição e mover', () => {
+  const DCT = loadGame();
+  DCT.config.INCIDENT_GRACE_HOURS = 1e9;
+  const I = DCT.sim.infra;
+  const { s, rackId, serverId, must } = basicSetup(DCT, { money: 2e6 });
+  const rack = I.floorById(s, rackId);
+  const inv = must(I.buy(s, 'dell_r760', preset(DCT, 'dell_r760', 'Armazenamento'))).id;
+  let r = I.installDevice(s, inv, rackId, 42);
+  assert(!r.ok && /não cabe/.test(r.msg), '2U não cabe na U42: ' + r.msg);
+  const srv = I.deviceById(s, serverId);
+  r = I.installDevice(s, inv, rackId, srv.u);
+  assert(!r.ok && /ocupada/.test(r.msg), 'sobreposição recusada: ' + r.msg);
+  const big = must(I.installDevice(s, inv, rackId, 20)).id;
+  eq(I.deviceById(s, big).u, 20);
+  assert(!I.slotFits(s, rack, 21, 1), 'U21 ocupada pelo 2U');
+  must(I.moveDevice(s, big, 30));
+  eq(I.deviceById(s, big).u, 30);
+  assert(!I.moveDevice(s, big, srv.u).ok, 'não move para U ocupada');
+  signSmall(DCT, s, serverId, 1, 1000);
+  run(DCT, s, 2);
+  must(I.moveDevice(s, serverId, 40));
+  const snap = run(DCT, s, 1);
+  const k = s.contracts.find((x) => x.serverId === serverId);
+  const c = snap.contracts[k.id];
+  assert(/reposicionar/.test(c.label || '') && c.up <= 0.5, 'parada de ~30 min: ' + JSON.stringify(c));
+  eq(I.deviceById(s, serverId).u, 40);
+});
+
 console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');
 process.exit(failed ? 1 : 0);

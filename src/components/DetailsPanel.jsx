@@ -7,6 +7,7 @@ import { useUI, useAct } from '../ui/UIContext';
 import { useState } from 'react';
 import { U, EQ, CFG, deviceStatus, tempTone, inventoryGroups, itemSpecs, diskStates, POWER_MODE } from '../ui/helpers';
 import EquipmentArt from './EquipmentArt';
+import RackBuilder from './RackBuilder';
 import { Badge, Stat, Empty } from './common';
 import IncidentCard from './IncidentCard';
 import { CategoryIcon } from '../ui/icons';
@@ -41,35 +42,6 @@ function deviceArtProps(state, snap, d, view) {
   return p;
 }
 
-/** Elevação do rack no estilo DCIM: imagem frontal/traseira de cada equipamento na sua posição U. */
-function RackElevation({ state, snap, rack, onSelect, face }) {
-  const units = EQ[rack.model].units;
-  const ROW = 17;
-  const devices = DCT.sim.infra.devicesInRack(state, rack.id);
-  return (
-    <div className="elev">
-      <div className="elev-nums">
-        {Array.from({ length: units }, (_, i) => <span key={i} style={{ bottom: i * ROW, height: ROW }}>{i + 1}</span>)}
-      </div>
-      <div className="elev-rack" style={{ height: units * ROW }}>
-        {Array.from({ length: units }, (_, i) => <div key={i} className="elev-u" style={{ bottom: i * ROW, height: ROW }} />)}
-        {devices.map((d) => {
-          const m = EQ[d.model];
-          const st = deviceStatus(state, snap, d);
-          return (
-            <button key={d.id} className={'elev-dev st-' + st.tone}
-              style={{ bottom: (d.u - 1) * ROW, height: m.units * ROW }}
-              title={d.name + ' — ' + m.name + ' — ' + st.label} onClick={() => onSelect(d.id)}>
-              <EquipmentArt {...deviceArtProps(state, snap, d, face)} />
-              <span className="elev-label">{d.name}</span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 function RackDetails({ state, snap, rack }) {
   const ui = useUI();
   const act = useAct();
@@ -78,8 +50,6 @@ function RackDetails({ state, snap, rack }) {
   const inlet = snap.rackInlet[rack.id];
   const nominal = I.rackNominalKW(state, rack);
   const used = I.rackUsedUnits(state, rack);
-  const stock = inventoryGroups(state, 'rack');
-  const [face, setFace] = useState('front');
 
   return (
     <>
@@ -88,31 +58,7 @@ function RackDetails({ state, snap, rack }) {
       <Stat label="Potência (PDU)" value={U.fmtNum(nominal, 2) + ' / ' + m.maxKW + ' kW'} meter={{ value: nominal, max: m.maxKW }} />
       <Stat label="Ocupação" value={used + ' / ' + m.units + 'U'} meter={{ value: used, max: m.units }} />
       <PduStats state={state} rack={rack} />
-      <div className="elev-head">
-        <h4>Elevação do rack</h4>
-        <div className="seg">
-          <button className={face === 'front' ? 'on' : ''} onClick={() => setFace('front')}>Frente</button>
-          <button className={face === 'rear' ? 'on' : ''} onClick={() => setFace('rear')}>Traseira</button>
-        </div>
-      </div>
-      <RackElevation state={state} snap={snap} rack={rack} onSelect={ui.select} face={face} />
-      <h4>Instalar do estoque</h4>
-      {stock.length ? (
-        <ul className="stock-list">
-          {stock.map((g) => (
-            <li key={g.key}>
-              <span className="stock-name">
-                <CategoryIcon category={EQ[g.model].category} size={14} />
-                <span>{EQ[g.model].name} <span className="muted">×{g.count}</span>
-                  <span className="muted small stock-specs">{itemSpecs(g).join(' · ')}</span></span>
-              </span>
-              <button className="btn small primary" onClick={() => act(I.installDevice(state, g.ref, rack.id), { sound: 'place' })}>Instalar</button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <Empty>Nenhum equipamento de rack no estoque. <button className="link" onClick={() => ui.setView('shop')}>Ir à Loja</button></Empty>
-      )}
+      <RackBuilder state={state} snap={snap} rack={rack} />
       <div className="det-actions">
         <button className="btn danger small" onClick={() => { if (act(I.removeFloor(state, rack.id)).ok) ui.select(null); }}>Remover rack</button>
       </div>
