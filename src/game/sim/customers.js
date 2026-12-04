@@ -1,0 +1,202 @@
+/**
+ * Clientes e contratos: ofertas, alocação em servidores, faturamento,
+ * apuração de SLA mensal, multas, reputação e renovações.
+ */
+globalThis.DCT = globalThis.DCT || {};
+DCT.sim = DCT.sim || {};
+
+DCT.sim.customers = (function () {
+  const EQ = DCT.data.equipment;
+  const TYPES = DCT.data.clientTypes;
+  const U = DCT.util;
+  const cfg = DCT.config;
+  const ok = (msg, extra) => Object.assign({ ok: true, msg }, extra || {});
+  const fail = (msg) => ({ ok: false, msg });
+
+  const api = {
+    mrr(state) { return U.sum(state.contracts, (c) => c.monthly); },
+
+    /** Recursos consumidos em um servidor pelos contratos hospedados. */
+    serverUsage(state, serverId, excludeContractId) {
+      const used = { vcpu: 0, ramGB: 0, storageGB: 0 };
+      for (const c of state.contracts) {
+        if (c.serverId !== serverId || c.id === excludeContractId) continue;
+        used.vcpu += c.req.vcpu;
+        used.ramGB += c.req.ramGB;
+        used.storageGB += c.req.storageGB;
+      }
+      return used;
+    },
+
+    fits(state, server, req, excludeContractId) {
+      const s = DCT.sim.hw.specs(server);
+      const u = api.serverUsage(state, server.id, excludeContractId);
+      return u.vcpu + req.vcpu <= s.vcpu && u.ramGB + req.ramGB <= s.ramGB && u.storageGB + req.storageGB <= s.storageGB;
+    },
+
+    eligibleServers(state, req, excludeContractId) {
+      return DCT.sim.infra.servers(state).filter((s) => api.fits(state, s, req, excludeContractId));
+    },
+
+    // ---------- Ofertas ----------
+    generateOffer(state, forcedType) {
+      let typeId = forcedType;
+      if (!typeId) {
+        const avail = Object.keys(TYPES).filter((k) => TYPES[k].minRep <= state.reputation);
+        typeId = U.pickWeighted(avail, (k) => TYPES[k].weight);
+      }
+      const t = TYPES[typeId];
+      const s = U.rand(0.75, 1.35);
+      const used = new Set(state.contracts.concat(state.offers).map((c) => c.client));
+      const names = DCT.data.clientNames[typeId].filter((n) => !used.has(n));
+      const client = names.length ? U.pick(names) : U.pick(DCT.data.clientNames[typeId]) + ' ' + U.randInt(2, 9);
+      return {
+        id: DCT.state.newId(state, 'O'),
+        client,
+        type: typeId,
+        req: {
+          vcpu: Math.max(1, Math.round(t.vcpu * s)),
+          ramGB: Math.max(1, Math.round(t.ramGB * s)),
+          storageGB: Math.max(10, U.round(t.storageGB * s, 10)),
+          mbps: Math.max(1, Math.round(t.mbps * s)),
+          ips: DCT.data.dcim.publicIps[typeId] || 1,
+        },
+        sla: t.sla,
+        monthly: Math.max(100, U.round(t.monthly * s * U.rand(0.9, 1.15), 50)),
+        months: U.randInt(t.months[0], t.months[1]),
+        expiresAt: state.time.hour + U.randInt(3, 6) * cfg.HOURS_PER_DAY,
+      };
+    },
+
+    /** Executado 1x por dia: expira ofertas antigas e gera novas. */
+    dailyOffers(state) {
+      const h = state.time.hour;
+      const expired = state.offers.filter((o) => o.expiresAt <= h);
+      state.offers = state.offers.filter((o) => o.expiresAt > h);
+      if (expired.length) DCT.log(state, 'info', expired.length + ' oferta(s) de contrato expiraram.');
+      const p = 0.35 + state.reputation / 250;
+      if (state.offers.length < cfg.MAX_OFFERS && U.chance(p)) {
+        const o = api.generateOffer(state);
+        state.offers.push(o);
+        DCT.log(state, 'info', 'Nova oferta: ' + o.client + ' (' + TYPES[o.type].label + ') — ' + U.fmtMoney(o.monthly) + '/mês.');
+      }
+    },
+
+    accept(state, offerId, serverId) {
+      const o = state.offers.find((x) => x.id === offerId);
+      if (!o) return fail('Oferta não encontrada ou expirada.');
+      const srv = DCT.sim.infra.deviceById(state, serverId);
+      if (!srv || EQ[srv.model].category !== 'server') return fail('Selecione um servidor.');
+      if (!api.fits(state, srv, o.req)) return fail(srv.name + ' não tem recursos livres suficientes.');
+      const ipOk = DCT.sim.dcim.canAssignTenant(state, o.req);
+      if (!ipOk.ok) return ipOk;
+      state.offers.splice(state.offers.indexOf(o), 1);
+      const c = {
+        id: DCT.state.newId(state, 'C'),
+        client: o.client, type: o.type, req: o.req, sla: o.sla, monthly: o.monthly,
+        months: o.months, monthsLeft: o.months, serverId,
+        hoursUp: 0, hoursTotal: 0, startedAt: state.time.hour, lastAvailability: null, breaches: 0,
+      };
+      state.contracts.push(c);
+      DCT.sim.dcim.assignTenant(state, c);
+      DCT.log(state, 'success', 'Contrato assinado com ' + c.client + ' (' + U.fmtMoney(c.monthly) + '/mês, SLA ' + U.fmtPct(c.sla) + ') hospedado em ' + srv.name + '.');
+      return ok('Contrato com ' + c.client + ' assinado.', { id: c.id });
+    },
+
+    decline(state, offerId) {
+      const idx = state.offers.findIndex((x) => x.id === offerId);
+      if (idx < 0) return fail('Oferta não encontrada.');
+      const o = state.offers.splice(idx, 1)[0];
+      return ok('Oferta de ' + o.client + ' recusada.');
+    },
+
+    migrate(state, contractId, serverId) {
+      const c = state.contracts.find((x) => x.id === contractId);
+      if (!c) return fail('Contrato não encontrado.');
+      if (c.serverId === serverId) return fail('O contrato já está neste servidor.');
+      const srv = DCT.sim.infra.deviceById(state, serverId);
+      if (!srv || EQ[srv.model].category !== 'server') return fail('Selecione um servidor.');
+      if (!api.fits(state, srv, c.req, c.id)) return fail(srv.name + ' não tem recursos livres suficientes.');
+      const from = DCT.sim.infra.deviceById(state, c.serverId);
+      c.serverId = serverId;
+      DCT.sim.dcim.moveTenant(state, c);
+      DCT.sim.incidents.forgetContract(state, c.id); // a VM sobe de novo no host de destino
+      DCT.log(state, 'info', 'Serviço de ' + c.client + ' migrado de ' + (from ? from.name : '?') + ' para ' + srv.name + '.');
+      return ok('Migração concluída.');
+    },
+
+    cancel(state, contractId) {
+      const c = state.contracts.find((x) => x.id === contractId);
+      if (!c) return fail('Contrato não encontrado.');
+      const penalty = c.monthly * cfg.CANCEL_PENALTY_MONTHS;
+      DCT.sim.economy.expense(state, 'Multas contratuais', penalty);
+      api.removeContract(state, c);
+      api.changeReputation(state, -3);
+      DCT.log(state, 'warn', 'Contrato com ' + c.client + ' cancelado. Multa de ' + U.fmtMoney(penalty) + ' e perda de reputação.');
+      return ok('Contrato cancelado.');
+    },
+
+    /** Remove o contrato e libera VLAN, prefixo e IPs do tenant. */
+    removeContract(state, c) {
+      const i = state.contracts.indexOf(c);
+      if (i >= 0) state.contracts.splice(i, 1);
+      DCT.sim.dcim.releaseTenant(state, c.id);
+      DCT.sim.incidents.forgetContract(state, c.id);
+    },
+
+    changeReputation(state, delta) {
+      state.reputation = U.clamp(Math.round((state.reputation + delta) * 10) / 10, 0, 100);
+    },
+
+    // ---------- Ciclos ----------
+    /** Contabiliza a disponibilidade da hora para cada contrato. */
+    hourly(state, snap) {
+      for (const c of state.contracts) {
+        const info = snap.contracts[c.id];
+        c.hoursTotal += 1;
+        c.hoursUp += info ? info.up : 0;
+      }
+    },
+
+    dailyBilling(state) {
+      for (const c of state.contracts) DCT.sim.economy.revenue(state, 'Contratos', c.monthly / cfg.DAYS_PER_MONTH);
+    },
+
+    /** Fechamento mensal: SLA, multas, reputação, término e renovação. */
+    monthlyReview(state) {
+      for (const c of state.contracts.slice()) {
+        if (c.hoursTotal > 0) {
+          const avail = (100 * c.hoursUp) / c.hoursTotal;
+          c.lastAvailability = avail;
+          if (avail + 1e-9 < c.sla) {
+            const diff = c.sla - avail;
+            const penalty = c.monthly * U.clamp(diff * 5, 0.1, 1);
+            DCT.sim.economy.expense(state, 'Multas de SLA', penalty);
+            api.changeReputation(state, diff > 1 ? -6 : -3);
+            c.breaches++;
+            state.stats.slaBreaches++;
+            DCT.log(state, 'error', 'SLA violado com ' + c.client + ': ' + U.fmtPct(avail, 3) + ' de ' + U.fmtPct(c.sla) + '. Multa de ' + U.fmtMoney(penalty) + '.');
+          } else {
+            api.changeReputation(state, c.sla >= 99.9 ? 2 : 1);
+          }
+        }
+        c.hoursUp = 0;
+        c.hoursTotal = 0;
+        c.monthsLeft--;
+        if (c.monthsLeft <= 0) {
+          if (c.breaches === 0 && U.chance(0.7)) {
+            c.monthsLeft = c.months;
+            api.changeReputation(state, 1);
+            DCT.log(state, 'success', c.client + ' renovou o contrato por mais ' + c.months + ' meses.');
+          } else {
+            api.removeContract(state, c);
+            state.stats.contractsCompleted++;
+            DCT.log(state, 'info', 'Contrato com ' + c.client + ' encerrado' + (c.breaches ? ' (o cliente não renovou após violações de SLA)' : '') + '.');
+          }
+          c.breaches = 0;
+        }
+      }
+    },
+  };
+  return api;
+})();

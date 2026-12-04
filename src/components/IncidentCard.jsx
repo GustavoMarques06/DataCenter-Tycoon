@@ -1,0 +1,96 @@
+import DCT from '../game';
+import { useAct, useUI } from '../ui/UIContext';
+import { SquareTerminal } from 'lucide-react';
+import { U } from '../ui/helpers';
+import { Badge, Meter } from './common';
+
+/** Cartão de incidente com as ações corretivas disponíveis. */
+export default function IncidentCard({ state, inc, compact }) {
+  const act = useAct();
+  const ui = useUI();
+  const I = DCT.sim.incidents;
+  const k = I.KINDS[inc.kind];
+  const h = state.time.hour;
+
+  let statusEl;
+  if (inc.status === 'rebuilding') {
+    const total = inc.rebuildEndsAt - inc.rebuildStartedAt;
+    statusEl = (
+      <div className="inc-progress">
+        <span>Rebuild do RAID — {Math.round(((total - (inc.rebuildEndsAt - h)) / Math.max(1, total)) * 100)}% · conclui em {U.fmtDuration(inc.rebuildEndsAt - h)}. Sem tolerância a nova falha até terminar.</span>
+        <Meter value={total - (inc.rebuildEndsAt - h)} max={total} tone="blue" small />
+      </div>
+    );
+  } else if (inc.status === 'repairing') {
+    const total = inc.repairEndsAt - (inc.repairStartedAt ?? inc.repairEndsAt - 1);
+    statusEl = (
+      <div className="inc-progress">
+        <span>Em reparo — conclui em {U.fmtDuration(inc.repairEndsAt - h)}</span>
+        <Meter value={total - (inc.repairEndsAt - h)} max={total} tone="amber" small />
+      </div>
+    );
+  } else if (k.auto) {
+    statusEl = <div className="muted">Aguardando fornecedor — previsão de normalização em {U.fmtDuration(inc.autoEndsAt - h)}.</div>;
+  } else {
+    statusEl = (
+      <div className="inc-actions">
+        {k.actions.map((a) => {
+          const cost = I.actionCost(state, inc, a);
+          return (
+            <button key={a.id} className="btn small" disabled={state.money < cost}
+              onClick={() => act(I.startRepair(state, inc.id, a.id))}>
+              {a.label} · {U.fmtMoney(cost)} · {a.hours} h
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
+  return (
+    <div className={'incident' + (compact ? ' compact' : '')}>
+      <div className="incident-head">
+        <b>{I.title(state, inc)}</b>
+        <Badge tone={inc.status === 'rebuilding' ? 'blue' : inc.status === 'repairing' ? 'amber' : k.auto ? 'amber' : 'red'}>
+          {inc.status === 'rebuilding' ? 'Rebuild' : inc.status === 'repairing' ? 'Em reparo' : k.auto ? 'Externo' : 'Aguardando ação'}
+        </Badge>
+      </div>
+      {!compact && <div className="muted small">Aberto em {U.fmtDate(inc.openedAt)} · há {U.fmtDuration(h - inc.openedAt)} · {k.impact}.</div>}
+      {compact && inc.status === 'open' && <div className="muted small">{k.impact}.</div>}
+      {statusEl}
+      {inc.status === 'open' && <TerminalHint state={state} inc={inc} k={k} ui={ui} />}
+    </div>
+  );
+}
+
+/** Atalho para investigar/resolver o incidente pelo terminal. */
+function TerminalHint({ state, inc, k, ui }) {
+  const dev = inc.targetId ? DCT.sim.infra.deviceById(state, inc.targetId) : null;
+  if (!dev || !ui) return null;
+  const host = DCT.term.hostName(dev);
+  if (k.terminal) {
+    return (
+      <div className="inc-term">
+        <span><b>De graça pelo terminal:</b> {terminalHint(dev, inc, k)}</span>
+        <button className="btn small" onClick={() => ui.openTerminal(['ssh ' + host])}><SquareTerminal size={13} /> Abrir terminal</button>
+      </div>
+    );
+  }
+  const isServer = DCT.data.equipment[dev.model].category === 'server';
+  if (!isServer) return null;
+  const vendor = DCT.data.equipment[dev.model].vendor;
+  const sel = vendor === 'HPE' ? 'show /system1/log1' : vendor === 'Lenovo' ? 'syshealth summary' : vendor === 'Dell' ? 'getsel' : 'sel list';
+  return (
+    <div className="inc-term">
+      <span className="muted">Diagnóstico: veja o log de eventos no BMC.</span>
+      <button className="btn small ghost" onClick={() => ui.openTerminal(['bmc ' + host, sel])}><SquareTerminal size={13} /> BMC</button>
+    </div>
+  );
+}
+
+function terminalHint(dev, inc, k) {
+  if (inc.kind !== 'port_errdisable') return k.terminal;
+  const os = DCT.data.dcim.os[dev.model];
+  if (os === 'routeros') return 'ssh ' + dev.name + ' → /interface disable ' + inc.iface + ' → /interface enable ' + inc.iface;
+  return 'ssh ' + dev.name + ' → conf t → interface ' + inc.iface + ' → shutdown → no shutdown → end';
+}

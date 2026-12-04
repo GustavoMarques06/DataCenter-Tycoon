@@ -1,0 +1,40 @@
+import DCT from '../game';
+import { useGame } from '../ui/useGame';
+import { useUI } from '../ui/UIContext';
+import { play } from '../ui/sound';
+import { LayoutDashboard, LayoutGrid, ShoppingCart, FileText, TriangleAlert, Wallet, Cable, SquareTerminal } from 'lucide-react';
+
+export const VIEWS = [
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'floor', label: 'Construção', icon: LayoutGrid },
+  { id: 'shop', label: 'Loja', icon: ShoppingCart },
+  { id: 'dcim', label: 'DCIM / IPAM', icon: Cable },
+  { id: 'terminal', label: 'Terminal', icon: SquareTerminal },
+  { id: 'contracts', label: 'Contratos', icon: FileText },
+  { id: 'incidents', label: 'Incidentes', icon: TriangleAlert },
+  { id: 'finance', label: 'Financeiro', icon: Wallet },
+];
+
+export default function Sidebar() {
+  const { state } = useGame();
+  const ui = useUI();
+  const pendingIncidents = state.incidents.filter((i) => i.status === 'open' && !DCT.sim.incidents.KINDS[i.kind].auto).length;
+  const badges = { contracts: state.offers.length || null, incidents: pendingIncidents || null };
+
+  return (
+    <nav className="sidebar">
+      {VIEWS.map((v) => (
+        <button key={v.id} className={'nav-btn' + (ui.view === v.id ? ' active' : '')} onClick={() => { play('click'); ui.setView(v.id); }}>
+          <v.icon size={17} className="nav-ico" />
+          {v.label}
+          {badges[v.id] && <span className={'nav-badge' + (v.id === 'incidents' ? ' danger' : '')}>{badges[v.id]}</span>}
+        </button>
+      ))}
+      <div className="sidebar-foot">
+        <div><kbd>Espaço</kbd> pausar</div>
+        <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> velocidade</div>
+        <div><kbd>Esc</kbd> cancelar construção</div>
+      </div>
+    </nav>
+  );
+}

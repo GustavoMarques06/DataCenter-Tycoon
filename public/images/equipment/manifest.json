@@ -1,0 +1,3 @@
+{
+  "_comment": "Associe o id do modelo ao nome do arquivo de imagem nesta pasta. Ex.: \"dell_r660\": \"dell_r660.jpg\". Ids em src/game/data/equipment.js. Sem entrada, o jogo usa a ilustração própria."
+}

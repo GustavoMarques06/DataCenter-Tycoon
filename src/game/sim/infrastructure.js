@@ -1,0 +1,231 @@
+/**
+ * Infraestrutura física: compra, estoque, posicionamento na planta e
+ * instalação de equipamentos nos racks — com validação de espaço,
+ * compatibilidade e capacidade elétrica.
+ *
+ * Todas as ações retornam { ok: boolean, msg: string }.
+ */
+globalThis.DCT = globalThis.DCT || {};
+DCT.sim = DCT.sim || {};
+
+DCT.sim.infra = (function () {
+  const EQ = DCT.data.equipment;
+  const U = DCT.util;
+  const ok = (msg, extra) => Object.assign({ ok: true, msg }, extra || {});
+  const fail = (msg) => ({ ok: false, msg });
+
+  const NAME_PREFIX = {
+    rack: 'R', cooling: 'AC', ups: 'UPS', panel: 'QD', generator: 'GER',
+    server: 'SRV', switch: 'SW', router: 'RT',
+  };
+
+  const api = {
+    model(id) { return EQ[id]; },
+
+    // ---------- Consultas ----------
+    floorAt(state, x, y) { return state.floor.find((f) => f.x === x && f.y === y) || null; },
+    floorById(state, id) { return state.floor.find((f) => f.id === id) || null; },
+    deviceById(state, id) { return state.devices.find((d) => d.id === id) || null; },
+    entityById(state, id) { return api.floorById(state, id) || api.deviceById(state, id) || (state.cables || []).find((c) => c.id === id) || null; },
+    floorOf(state, category) { return state.floor.filter((f) => EQ[f.model].category === category); },
+    racks(state) { return api.floorOf(state, 'rack'); },
+    devicesOf(state, category) { return state.devices.filter((d) => EQ[d.model].category === category); },
+    servers(state) { return api.devicesOf(state, 'server'); },
+    devicesInRack(state, rackId) { return state.devices.filter((d) => d.rackId === rackId); },
+    inventoryCount(state, modelId) { return state.inventory.filter((i) => i.model === modelId).length; },
+    /** Item de estoque por id ('I12') ou o primeiro de um modelo. */
+    findInventory(state, ref) {
+      return state.inventory.find((i) => i.id === ref) || state.inventory.find((i) => i.model === ref) || null;
+    },
+    hasOpenIncident(state, targetId) {
+      return state.incidents.some((i) => i.targetId === targetId && i.status !== 'resolved');
+    },
+
+    /** Mapa de ocupação do rack: índice 1..units -> id do dispositivo ou null. */
+    rackOccupancy(state, rack) {
+      const units = EQ[rack.model].units;
+      const occ = new Array(units + 1).fill(null);
+      for (const d of api.devicesInRack(state, rack.id)) {
+        const m = EQ[d.model];
+        for (let u = d.u; u < d.u + m.units; u++) occ[u] = d.id;
+      }
+      return occ;
+    },
+    rackUsedUnits(state, rack) {
+      return U.sum(api.devicesInRack(state, rack.id), (d) => EQ[d.model].units);
+    },
+    /** Menor posição U com `units` unidades contíguas livres, ou null. */
+    findFreeSlot(state, rack, units) {
+      const occ = api.rackOccupancy(state, rack);
+      const total = EQ[rack.model].units;
+      for (let u = 1; u + units - 1 <= total; u++) {
+        let free = true;
+        for (let k = u; k < u + units; k++) if (occ[k]) { free = false; break; }
+        if (free) return u;
+      }
+      return null;
+    },
+    /** Potência nominal instalada no rack (para validação). */
+    rackNominalKW(state, rack) {
+      return U.sum(api.devicesInRack(state, rack.id), (d) => DCT.sim.hw.nominalW(d)) / 1000;
+    },
+    /** Capacidade elétrica da sala (entrada + quadros de distribuição). */
+    supplyKW(state) {
+      return state.room.baseSupplyKW + U.sum(api.floorOf(state, 'panel'), (p) => EQ[p.model].supplyKW);
+    },
+    /** Carga nominal total (TI + refrigeração) considerando tudo instalado. */
+    nominalLoadKW(state) {
+      const it = U.sum(state.devices, (d) => DCT.sim.hw.nominalW(d)) / 1000;
+      const cooling = U.sum(api.floorOf(state, 'cooling'), (c) => EQ[c.model].powerKW);
+      return it + cooling;
+    },
+    /** Valor de aquisição de tudo que está instalado (base da manutenção). */
+    installedValue(state) {
+      return U.sum(state.floor, (f) => EQ[f.model].cost) + U.sum(state.devices, (d) => DCT.sim.hw.price(d));
+    },
+
+    // ---------- Loja e estoque ----------
+    /** Compra um equipamento. Servidores exigem uma configuração válida. */
+    buy(state, modelId, config) {
+      const m = EQ[modelId];
+      if (!m) return fail('Equipamento desconhecido.');
+      const item = { id: null, model: modelId };
+      if (m.category === 'server') {
+        const errs = DCT.sim.hw.configErrors(modelId, config);
+        if (errs.length) return fail(errs[0]);
+        item.config = JSON.parse(JSON.stringify(config));
+      }
+      const price = DCT.sim.hw.price(item);
+      if (state.money < price) return fail('Saldo insuficiente para comprar ' + m.name + ' (' + U.fmtMoney(price) + ').');
+      DCT.sim.economy.expense(state, 'Equipamentos', price, { capex: true });
+      item.id = DCT.state.newId(state, 'I');
+      state.inventory.push(item);
+      DCT.log(state, 'info', 'Comprado: ' + m.name + (item.config ? ' (' + DCT.sim.hw.describe(modelId, item.config).short + ')' : '') + ' por ' + U.fmtMoney(price) + '.');
+      return ok(m.name + ' adicionado ao estoque.', { id: item.id });
+    },
+
+    sell(state, ref) {
+      const item = api.findInventory(state, ref);
+      if (!item) return fail('Item não está no estoque.');
+      const m = EQ[item.model];
+      const value = Math.round(DCT.sim.hw.price(item) * DCT.config.SELL_RATE);
+      state.inventory.splice(state.inventory.indexOf(item), 1);
+      DCT.sim.economy.revenue(state, 'Venda de equipamentos', value);
+      DCT.log(state, 'info', 'Vendido: ' + m.name + ' por ' + U.fmtMoney(value) + '.');
+      return ok(m.name + ' vendido por ' + U.fmtMoney(value) + '.');
+    },
+
+    // ---------- Planta ----------
+    /** Valida (sem alterar) se um modelo de piso pode ser colocado em x,y. */
+    canPlaceFloor(state, modelId, x, y) {
+      const m = EQ[modelId];
+      if (!m || m.kind !== 'floor') return fail('Este equipamento não é posicionado no piso.');
+      if (x < 0 || y < 0 || x >= state.room.width || y >= state.room.height) return fail('Fora da sala.');
+      if (api.floorAt(state, x, y)) return fail('Posição ocupada.');
+      if (!api.inventoryCount(state, modelId)) return fail('Nenhum ' + m.name + ' no estoque. Compre na Loja.');
+      if (m.powerKW) {
+        const load = api.nominalLoadKW(state) + m.powerKW;
+        const cap = api.supplyKW(state);
+        if (load > cap) {
+          return fail('Capacidade elétrica insuficiente: ' + U.fmtNum(load, 1) + ' kW de ' + U.fmtNum(cap, 1) + ' kW. Instale um quadro de distribuição.');
+        }
+      }
+      return ok('');
+    },
+
+    placeFloor(state, modelId, x, y) {
+      const v = api.canPlaceFloor(state, modelId, x, y);
+      if (!v.ok) return v;
+      const m = EQ[modelId];
+      const idx = state.inventory.findIndex((i) => i.model === modelId);
+      state.inventory.splice(idx, 1);
+      const ent = {
+        id: DCT.state.newId(state, 'F'),
+        name: DCT.state.newName(state, NAME_PREFIX[m.category]),
+        model: modelId, x, y, status: 'ok', ageHours: 0,
+      };
+      if (m.category === 'ups') ent.charge = m.batteryKWh;
+      state.floor.push(ent);
+      DCT.log(state, 'info', m.name + ' ' + ent.name + ' instalado na posição (' + (x + 1) + ', ' + (y + 1) + ').');
+      return ok(ent.name + ' instalado.', { id: ent.id });
+    },
+
+    removeFloor(state, id) {
+      const ent = api.floorById(state, id);
+      if (!ent) return fail('Equipamento não encontrado.');
+      const m = EQ[ent.model];
+      if (m.category === 'rack' && api.devicesInRack(state, id).length) {
+        return fail('Esvazie o rack antes de removê-lo.');
+      }
+      if (api.hasOpenIncident(state, id)) return fail('Há um incidente aberto neste equipamento.');
+      if (m.category === 'panel') {
+        const capAfter = api.supplyKW(state) - m.supplyKW;
+        if (api.nominalLoadKW(state) > capAfter) return fail('A carga instalada excederia a capacidade elétrica sem este quadro.');
+      }
+      state.floor.splice(state.floor.indexOf(ent), 1);
+      state.inventory.push({ id: DCT.state.newId(state, 'I'), model: ent.model });
+      DCT.log(state, 'info', ent.name + ' removido e devolvido ao estoque.');
+      return ok(ent.name + ' devolvido ao estoque.');
+    },
+
+    // ---------- Racks ----------
+    /** ref = id do item de estoque ou id do modelo (usa o primeiro do estoque). */
+    canInstallDevice(state, ref, rackId) {
+      const item = api.findInventory(state, ref);
+      const m = item ? EQ[item.model] : EQ[ref];
+      if (!m || m.kind !== 'rack') return fail('Este equipamento não é instalado em rack.');
+      const rack = api.floorById(state, rackId);
+      if (!rack || EQ[rack.model].category !== 'rack') return fail('Selecione um rack.');
+      if (!item) return fail('Nenhum ' + m.name + ' no estoque. Compre na Loja.');
+      const powerKW = DCT.sim.hw.nominalW(item) / 1000;
+      const u = api.findFreeSlot(state, rack, m.units);
+      if (u === null) return fail('Sem ' + m.units + 'U contíguos livres em ' + rack.name + '.');
+      const rackKW = api.rackNominalKW(state, rack) + powerKW;
+      if (rackKW > EQ[rack.model].maxKW) {
+        return fail('PDU do rack excedida: ' + U.fmtNum(rackKW, 2) + ' kW de ' + EQ[rack.model].maxKW + ' kW.');
+      }
+      const load = api.nominalLoadKW(state) + powerKW;
+      const cap = api.supplyKW(state);
+      if (load > cap) {
+        return fail('Capacidade elétrica da sala insuficiente: ' + U.fmtNum(load, 1) + ' kW de ' + U.fmtNum(cap, 1) + ' kW.');
+      }
+      return ok('', { u, item });
+    },
+
+    installDevice(state, ref, rackId) {
+      const v = api.canInstallDevice(state, ref, rackId);
+      if (!v.ok) return v;
+      const item = v.item;
+      const m = EQ[item.model];
+      const rack = api.floorById(state, rackId);
+      state.inventory.splice(state.inventory.indexOf(item), 1);
+      const dev = {
+        id: DCT.state.newId(state, 'D'),
+        name: DCT.state.newName(state, NAME_PREFIX[m.category]),
+        model: item.model, rackId, u: v.u, status: 'ok', thermal: 'ok', ageHours: 0,
+      };
+      if (item.config) dev.config = item.config;
+      state.devices.push(dev);
+      DCT.sim.dcim.onInstall(state, dev);
+      DCT.log(state, 'info', m.name + ' ' + dev.name + ' instalado em ' + rack.name + ' (U' + dev.u + ').');
+      return ok(dev.name + ' instalado em ' + rack.name + '.', { id: dev.id });
+    },
+
+    uninstallDevice(state, id) {
+      const dev = api.deviceById(state, id);
+      if (!dev) return fail('Equipamento não encontrado.');
+      if (state.contracts.some((c) => c.serverId === id)) {
+        return fail('Migre ou encerre os contratos hospedados em ' + dev.name + ' antes de removê-lo.');
+      }
+      if (api.hasOpenIncident(state, id)) return fail('Há um incidente aberto neste equipamento.');
+      DCT.sim.dcim.onUninstall(state, dev);
+      state.devices.splice(state.devices.indexOf(dev), 1);
+      const back = { id: DCT.state.newId(state, 'I'), model: dev.model };
+      if (dev.config) back.config = dev.config;
+      state.inventory.push(back);
+      DCT.log(state, 'info', dev.name + ' removido do rack e devolvido ao estoque.');
+      return ok(dev.name + ' devolvido ao estoque.');
+    },
+  };
+  return api;
+})();

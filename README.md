@@ -1,0 +1,86 @@
+# Data Center Tycoon
+
+Jogo 2D de simulação e gerenciamento: comece com uma sala vazia e R$ 100.000 e transforme-a em um datacenter lucrativo. O documento de conceito completo está em [data_center_tycoon.md](data_center_tycoon.md).
+
+## Como rodar
+
+Requer Node.js 18+.
+
+```bash
+npm install
+npm run dev      # abre em http://localhost:5173
+npm test         # testes da simulação (Node, sem navegador)
+npm run build    # gera a versão final em dist/
+```
+
+## Como jogar
+
+1. **Loja**: compre um rack, um roteador, um switch e um servidor. Em **Serviços**, contrate um link de internet. Os equipamentos são modelos reais (Dell, HPE, Lenovo, Supermicro, Cisco, MikroTik, Juniper, APC, Vertiv...). Servidores vêm com presets ou são montados no configurador: processador, quantidade de CPUs, memória, discos, RAID e fontes.
+2. **Construção**: posicione o rack na planta (botão *Posicionar* na Loja ou na barra de ferramentas). Clique no rack e instale os equipamentos pelo painel à direita. A elevação do rack, no estilo de um DCIM como o NetBox, mostra a frente (discos) e a traseira (fontes, placas de rede) de cada equipamento, com LEDs e falhas visíveis.
+3. **Contratos**: aceite ofertas escolhendo em qual servidor cada cliente será hospedado. Cada cliente vira um *tenant* com VLAN, rede privada e IPv4 públicos próprios.
+4. **DCIM / IPAM** (inspirado no NetBox): dispositivos, cabos (interface a interface), circuitos da operadora, alimentação A/B das PDUs, prefixos, IPs, VLANs e tenants. Com o cabeamento automático ligado, cada equipamento instalado já sai conectado; dá para refazer tudo à mão.
+5. **Terminal**: acesse os equipamentos por ssh a partir do jump host do NOC, com os comandos reais de cada sistema (veja abaixo). Problemas de software se resolvem de graça por aqui, ou pagando suporte.
+6. Mantenha a operação: refrigeração (ar de precisão perto dos racks), energia (UPS e gerador para quedas da concessionária), capacidade do link e reparo de incidentes.
+
+A disponibilidade de cada contrato é apurada no fechamento do mês. Ficar abaixo do SLA gera multa e perda de reputação; reputação alta atrai clientes maiores, como hospitais, bancos e governo. Com 30 dias seguidos de saldo negativo, a empresa vai à falência.
+
+Atalhos: `Espaço` pausa · `1` `2` `3` velocidade (1, 4 ou 16 horas de jogo por segundo) · `Esc` cancela a construção.
+
+O jogo salva sozinho a cada dia de jogo e ao fechar a aba (LocalStorage). Saves da versão anterior são convertidos ao carregar: os equipamentos são cabeados e endereçados automaticamente.
+
+## Terminal simulado
+
+O jump host do NOC (`noc-jump01`, 10.0.0.250) fica na rede de gerência. `hosts` lista os equipamentos; `ssh <host>` entra em um deles e `bmc <servidor>` abre o BMC. Tab completa, ↑/↓ percorre o histórico, `Ctrl+L` limpa a tela e os pipes `| grep`, `| head`, `| tail`, `| wc -l` (Cisco: `| include`; Junos: `| match`) funcionam.
+
+| Sistema | Equipamentos | Comandos |
+|---|---|---|
+| Ubuntu 24.04 + KVM | servidores | `ip a`, `ip -br a`, `ethtool`, `df -h`, `du`, `lsblk`, `free -h`, `lscpu`, `sensors`, `dmesg`, `journalctl` (incl. `--vacuum-size`), `storcli64`/`perccli64 /c0 show`, `smartctl -d megaraid,N`, `ipmitool sdr/sel`, `virsh list/start/reset/destroy/resume`, `reboot` (com molly-guard) |
+| iDRAC9 / iLO 6 / XCC2 / Supermicro | BMC dos servidores | `getsel`, `getsensorinfo`, `serveraction powerup/powerdown/powercycle`, `show /system1/log1`, `power`, `console com2` / `vsp` / `console 1` (console serial, funciona com a rede do servidor fora) |
+| Cisco IOS XE / NX-OS | Catalyst 9200L, ASR 1001-X, Nexus 93180 | `show interfaces status [err-disabled]`, `show ip interface brief`, `show lldp neighbors`, `show logging`, `show environment`, `show ip route`, `show ip bgp summary`, `conf t` → `interface` → `shutdown`/`no shutdown`. Aceita abreviações (`sh int st`). |
+| MikroTik RouterOS 7 | CRS326, CCR2004, CCR2116 | `/interface print`, `/interface disable/enable`, `/ip address print`, `/ip route print`, `/ip neighbor print`, `/system resource print`, `/system health print`, `/log print`, `/export` |
+| Juniper Junos | MX204 | `show interfaces terse`, `show chassis hardware/environment/alarms`, `show lldp neighbors`, `show route`, `show bgp summary`, `show log messages`, `configure` → `set interfaces X disable` → `show \| compare` → `commit` / `rollback 0` |
+
+O que aparece vem do estado do jogo: discos com falha aparecem como `UBad` no storcli e no SEL do BMC, portas sem cabo como `notconnect`, os vizinhos LLDP seguem o cabeamento do DCIM e cada contrato é uma VM `tnt-<vlan>-<cliente>` no `virsh`. O que se muda aqui muda o jogo: desativar a porta errada derruba clientes, e derrubar o uplink do switch em que você está conectado corta a sua própria sessão (`Broken pipe`). Desligar ou reiniciar um servidor pelo BMC deixa os clientes fora durante o boot (1 hora).
+
+Incidentes que se resolvem pelo terminal (sem custo; o suporte pago continua disponível):
+
+- **VM do cliente travou**: `virsh list --all` mostra `crashed`; `virsh reset <vm>` (ou `destroy` + `start`).
+- **Disco do host cheio**: `df -h` mostra `/` em 100% e as VMs pausadas por `ENOSPC`; `journalctl --vacuum-size=500M` libera espaço e `virsh resume <vm>` retoma cada VM.
+- **Porta em err-disable** (BPDU guard no Cisco, loop protect no RouterOS): `shutdown` seguido de `no shutdown` na interface, ou `/interface disable` + `/interface enable`.
+
+## Arquitetura
+
+```
+src/game/   simulação em JavaScript puro (sem DOM nem React), testável em Node
+src/ui/     ponte React ↔ simulação (useGame), contexto de UI, helpers e renderizador da planta (Canvas 2D)
+src/components/, src/views/   interface React
+```
+
+- **Estado** (`src/game/core/state.js`): um objeto JSON puro, salvo diretamente no LocalStorage. Guarda equipamentos de piso, equipamentos de rack, estoque, contratos, ofertas, incidentes, finanças, amostras e log.
+- **Snapshot** (`src/game/sim/services.js`): todos os valores derivados (consumo, PUE, temperatura de cada rack, topologia de rede, status dos servidores, uptime dos contratos e alertas), recalculados a cada tick. A interface lê só o estado e o snapshot; nenhum indicador é fixo.
+- **Tick** (`src/game/sim/simulation.js`): 1 tick = 1 hora de jogo. A ordem é incidentes → energia → térmica → custos e uptime → ciclos diários (faturamento, despesas fixas, ofertas) → ciclo mensal (SLA, fechamento).
+- **Ações do jogador** (comprar, posicionar, instalar, aceitar contrato, reparar...) ficam nos módulos de `src/game/sim/`. Elas validam espaço, compatibilidade e capacidade, e retornam `{ ok, msg }`.
+- **DCIM/IPAM** (`src/game/sim/dcim.js`, catálogo em `src/game/data/dcim.js`): interfaces por modelo, cabos, circuitos, PDUs A/B, topologia (busca em largura a partir do roteador de borda, com carga por cabo) e endereçamento IP.
+- **Terminal** (`src/game/terminal/`): `core.js` (sessões em pilha, pipes, resolução de nomes/IPs, alcance pela topologia, ping/traceroute e o shell do NOC), `linux.js`, `bmc.js` e `netos.js` (Cisco, RouterOS, Junos). Saídas determinísticas (MACs e números de série derivados do id do equipamento). As VMs dos clientes ficam em `src/game/sim/vms.js`.
+- **React** assina o evento `changed` do motor via `useSyncExternalStore`, com no máximo cerca de 10 renderizações por segundo.
+
+### Regras principais
+
+| Sistema | Regra |
+|---|---|
+| Hardware | Peças precisam ser compatíveis: soquete da CPU (LGA1200, LGA4677, SP5), tipo de memória (DDR4 UDIMM, DDR5 RDIMM), slots por CPU instalada, interfaces das baias (SATA, SAS, NVMe), mínimos de cada RAID e fonte capaz de sustentar o consumo máximo sozinha. vCPU = threads; o consumo varia de ~45% (ocioso) a 100% do máximo conforme a CPU alocada. |
+| Energia | A sala tem 25 kW de entrada (+60 kW por quadro de distribuição). Cada rack tem a PDU do modelo (7 ou 15 kW). A instalação é bloqueada se exceder a capacidade. |
+| Quedas | A UPS segura a carga durante a partida do gerador (transferência transparente). Sem gerador, a bateria dura minutos e só cobre parte da hora; depois vem o blackout. Sem UPS, os servidores caem até o gerador assumir na hora seguinte. O gerador pode não partir. |
+| Térmica | A sala tende ao equilíbrio entre o calor gerado e a capacidade de refrigeração. Cada rack tem um ponto quente que depende da própria carga, dos vizinhos e da distância dos aparelhos de ar. Acima de 35 °C há throttling; acima de 45 °C, desligamento. |
+| Rede (DCIM) | Cada modelo tem suas interfaces reais (ex.: CRS326 = 24× 1GE RJ45 + 2× 10GE SFP+ de uplink; R660 = iDRAC + 2× 1GE + 2× 25GE SFP28). Um servidor está online se houver caminho físico, com cabos íntegros e equipamentos ligados, até o roteador onde o circuito da operadora está terminado. RJ45 só liga com RJ45 (Cat6); SFP/QSFP usam DAC (até ~5 m) ou fibra com transceivers. A velocidade de cada link é a da porta mais lenta, e o tráfego dos contratos satura portas, uplinks, a porta de terminação, a vazão do roteador e o circuito. Dois cabos em switches diferentes dão redundância. O BMC (iDRAC/iLO/XCC) na rede de gerência acelera reparos em 25%. |
+| Circuitos | O circuito principal e o redundante terminam em portas de roteador. Uma porta de 1GE limita um circuito de 10G; os dois circuitos no mesmo roteador criam um ponto único de falha. |
+| Energia A/B | Cada rack tem PDU-A e PDU-B. Cada fonte de cada equipamento vai numa PDU. Disjuntores podem desarmar (mais com carga alta): só fica de pé quem tem fonte íntegra na outra PDU. Switches de fonte única são pontos únicos de falha. |
+| IPAM | O link traz um bloco /29 (1 endereço é o gateway). Cada contrato exige IPv4 públicos; sem endereços livres, contrate blocos /29, /28 ou /27 (aluguel mensal). Gerência em 10.0.0.0/24 (VLAN 10), servidores em 10.0.1.0/24 (VLAN 20), tenants em VLANs a partir de 100 com redes 172.16.x.0/24. |
+| Incidentes | Falhas por componente (também cabo/transceiver com defeito e disjuntor de PDU) com taxa anual (AFR) real, acelerada pelo jogo e agravada por calor e idade: disco (RAID degradado → troca → rebuild; falhas além da tolerância perdem o array e os dados), fonte (com 1+1 o servidor segue no ar), memória ECC, ventoinha (+8 °C), placa-mãe (RMA ou técnico on-site), rede, ar-condicionado, UPS e gerador. Também há rompimento de fibra e queda da concessionária. |
+| Economia | Energia R$ 0,85/kWh, aluguel, link e manutenção (1% do valor instalado ao mês). Compras contam como investimento, separado do resultado operacional. |
+
+Os valores de balanceamento estão em `src/game/data/` (`config.js`, `hardware.js`, `equipment.js`, `dcim.js`, `clients.js`). Preços são aproximações de mercado em R$, não cotações.
+
+### Imagens dos equipamentos
+
+As ilustrações são SVG próprias (`src/components/EquipmentArt.jsx`), sem logotipos, e refletem a configuração e o estado de cada equipamento. Para usar fotos, coloque as imagens em `public/images/equipment/` e registre-as em `manifest.json` (veja o `LEIA-ME.md` da pasta).

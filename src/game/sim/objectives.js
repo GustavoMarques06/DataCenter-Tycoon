@@ -1,0 +1,39 @@
+/**
+ * Objetivos de campanha. Guiam o início do jogo e dão bônus ao serem cumpridos.
+ * Cada verificação lê apenas o estado real da simulação.
+ */
+globalThis.DCT = globalThis.DCT || {};
+DCT.sim = DCT.sim || {};
+
+DCT.sim.objectives = (function () {
+  const infra = () => DCT.sim.infra;
+
+  const LIST = [
+    { id: 'rack', text: 'Posicione o primeiro rack na planta', reward: 1000, check: (s) => infra().racks(s).length > 0 },
+    { id: 'network', text: 'Instale um roteador e um switch em um rack', reward: 2000, check: (s) => infra().devicesOf(s, 'router').length > 0 && infra().devicesOf(s, 'switch').length > 0 },
+    { id: 'isp', text: 'Contrate um link de internet (Loja › Serviços)', reward: 1000, check: (s) => s.isp.plan !== 'none' },
+    { id: 'server_online', text: 'Coloque um servidor online', reward: 3000, check: (s, snap) => snap.serversOnline > 0 },
+    { id: 'first_contract', text: 'Assine o primeiro contrato', reward: 2000, check: (s) => s.contracts.length > 0 || s.stats.contractsCompleted > 0 },
+    { id: 'cooling', text: 'Instale refrigeração (split ou ar de precisão)', reward: 2000, check: (s) => infra().floorOf(s, 'cooling').length > 0 },
+    { id: 'oob', text: 'Ligue o BMC de um servidor à rede de gerência (DCIM › Cabos)', reward: 1500, check: (s) => infra().servers(s).some((d) => DCT.sim.dcim.oobReachable(s, d)) },
+    { id: 'ups', text: 'Proteja a carga de TI com uma UPS', reward: 3000, check: (s) => infra().floorOf(s, 'ups').length > 0 },
+    { id: 'profit_month', text: 'Feche um mês com resultado operacional positivo', reward: 5000, check: (s) => s.finance.history.some((m) => m.profit > 0) },
+    { id: 'contracts_5', text: 'Tenha 5 contratos ativos', reward: 5000, check: (s) => s.contracts.length >= 5 },
+    { id: 'mrr_20k', text: 'Alcance R$ 20.000 de receita mensal recorrente', reward: 10000, check: (s) => DCT.sim.customers.mrr(s) >= 20000 },
+    { id: 'racks_5', text: 'Opere 5 racks', reward: 10000, check: (s) => infra().racks(s).length >= 5 },
+    { id: 'rep_70', text: 'Alcance reputação 70 (libera bancos)', reward: 15000, check: (s) => s.reputation >= 70 },
+  ];
+
+  return {
+    LIST,
+    check(state, snap) {
+      for (const o of LIST) {
+        if (state.objectives.done.includes(o.id)) continue;
+        if (!o.check(state, snap)) continue;
+        state.objectives.done.push(o.id);
+        if (o.reward) DCT.sim.economy.revenue(state, 'Bônus de objetivos', o.reward, { bonus: true });
+        DCT.log(state, 'success', 'Objetivo concluído: ' + o.text + (o.reward ? ' (+' + DCT.util.fmtMoney(o.reward) + ')' : '') + '.');
+      }
+    },
+  };
+})();

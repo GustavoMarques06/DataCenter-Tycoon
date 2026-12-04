@@ -1,0 +1,122 @@
+/**
+ * Componente raiz: layout, estado da interface, atalhos de teclado,
+ * salvar/carregar e diálogos.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DCT from './game';
+import { UIContext } from './ui/UIContext';
+import { play } from './ui/sound';
+import TopBar from './components/TopBar';
+import Sidebar from './components/Sidebar';
+import EventLog from './components/EventLog';
+import DetailsPanel from './components/DetailsPanel';
+import { Toasts, WelcomeModal, GameOverModal, ConfirmModal } from './components/Overlays';
+import Dashboard from './views/Dashboard';
+import FloorPlan from './views/FloorPlan';
+import Shop from './views/Shop';
+import Contracts from './views/Contracts';
+import Incidents from './views/Incidents';
+import Finance from './views/Finance';
+import Dcim from './views/Dcim';
+import Terminal, { queueTerminal } from './views/Terminal';
+
+const VIEW_COMPONENTS = { dashboard: Dashboard, floor: FloorPlan, shop: Shop, contracts: Contracts, incidents: Incidents, finance: Finance, dcim: Dcim, terminal: Terminal };
+
+export default function App({ isNew }) {
+  const [view, setView] = useState('floor');
+  const [dcimTab, setDcimTab] = useState('devices');
+  const [cableDraft, setCableDraft] = useState(null);
+  const [selection, select] = useState(null);
+  const [buildModel, setBuildModel] = useState(null);
+  const [heatmap, setHeatmap] = useState(false);
+  const [toasts, setToasts] = useState([]);
+  const [modal, setModal] = useState(() => (DCT.engine.state.gameOver ? { type: 'gameover' } : isNew ? { type: 'welcome' } : null));
+  const toastSeq = useRef(0);
+
+  const toast = useCallback((msg, level = 'info') => {
+    const id = ++toastSeq.current;
+    setToasts((t) => [...t.slice(-2), { id, msg, level }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2800);
+  }, []);
+
+  const resetUI = () => { select(null); setBuildModel(null); };
+
+  const newGame = useCallback(() => {
+    DCT.engine.setState(DCT.sim.newGame());
+    DCT.save.save(DCT.engine.state);
+    resetUI();
+    setView('floor');
+    setModal({ type: 'welcome' });
+  }, []);
+
+  const loadGame = useCallback(() => {
+    const r = DCT.save.load();
+    if (!r.ok) { play('error'); toast(r.msg, 'error'); return; }
+    play('success');
+    DCT.engine.setState(r.state);
+    resetUI();
+    setModal(r.state.gameOver ? { type: 'gameover' } : null);
+    toast(r.msg, 'success');
+  }, [toast]);
+
+  const saveGame = useCallback(() => {
+    const r = DCT.save.save(DCT.engine.state);
+    play(r.ok ? 'success' : 'error');
+    toast(r.msg, r.ok ? 'success' : 'error');
+  }, [toast]);
+
+  const confirm = useCallback((opts) => setModal({ type: 'confirm', ...opts }), []);
+  const confirmNewGame = useCallback(() => confirm({
+    title: 'Novo jogo', text: 'O progresso atual será substituído pelo novo jogo. Continuar?',
+    confirmLabel: 'Começar do zero', danger: true, onConfirm: newGame,
+  }), [confirm, newGame]);
+
+  // Falência
+  useEffect(() => DCT.bus.on('gameover', () => setModal({ type: 'gameover' })), []);
+
+  // Salva ao fechar a aba
+  useEffect(() => {
+    const onUnload = () => DCT.save.save(DCT.engine.state);
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, []);
+
+  // Atalhos de teclado
+  useEffect(() => {
+    const onKey = (e) => {
+      // Não intercepta digitação em campos de texto/listas (checkbox continua liberando atalhos).
+      if (e.target.closest('select, textarea, input:not([type=checkbox]):not([type=radio])')) return;
+      if (e.code === 'Space') { e.preventDefault(); play('toggle'); DCT.engine.togglePause(); }
+      else if (e.key === '1' || e.key === '2' || e.key === '3') { play('toggle'); DCT.engine.setSpeed(Number(e.key) - 1); }
+      else if (e.key === 'Escape') { setBuildModel(null); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const ui = useMemo(() => ({
+    view, setView, selection, select, buildModel, setBuildModel, heatmap, setHeatmap,
+    dcimTab, setDcimTab, cableDraft, setCableDraft,
+    openTerminal: (cmds) => { queueTerminal(cmds || []); setView('terminal'); },
+    toast, confirm, newGame, loadGame, saveGame, confirmNewGame,
+  }), [view, selection, buildModel, heatmap, dcimTab, cableDraft, toast, confirm, newGame, loadGame, saveGame, confirmNewGame]);
+
+  const View = VIEW_COMPONENTS[view];
+  const closeModal = () => setModal(null);
+
+  return (
+    <UIContext.Provider value={ui}>
+      <div className="app">
+        <TopBar />
+        <Sidebar />
+        <main className="main"><View /></main>
+        <DetailsPanel />
+        <EventLog />
+      </div>
+      <Toasts toasts={toasts} />
+      {modal?.type === 'welcome' && <WelcomeModal onClose={closeModal} />}
+      {modal?.type === 'gameover' && <GameOverModal onNewGame={newGame} onLoad={loadGame} />}
+      {modal?.type === 'confirm' && <ConfirmModal {...modal} onClose={closeModal} />}
+    </UIContext.Provider>
+  );
+}

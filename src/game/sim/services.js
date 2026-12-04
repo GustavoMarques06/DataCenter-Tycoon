@@ -1,0 +1,134 @@
+/**
+ * Snapshot: consolida todos os valores derivados do estado em um único objeto.
+ * A interface e os indicadores leem SOMENTE daqui (e do estado), nunca de
+ * números fixos — todo indicador reflete a simulação real.
+ */
+globalThis.DCT = globalThis.DCT || {};
+DCT.sim = DCT.sim || {};
+
+DCT.sim.snapshot = function (state) {
+  const EQ = DCT.data.equipment;
+  const U = DCT.util;
+  const cfg = DCT.config;
+  const infra = DCT.sim.infra;
+  const P = DCT.sim.power;
+  const C = DCT.sim.cooling;
+
+  // ---------- Energia ----------
+  const itKW = P.itLoadKW(state);
+  const coolingKW = P.coolingLoadKW(state);
+  const lossesKW = itKW * P.LOSS_FACTOR;
+  const totalKW = itKW + coolingKW + lossesKW;
+  const supplyKW = infra.supplyKW(state);
+  const nominalKW = infra.nominalLoadKW(state);
+  const pue = itKW > 0 ? totalKW / itKW : null;
+
+  // ---------- Térmica ----------
+  const tctx = C.context(state);
+  const rackInlet = C.rackInlets(state, tctx);
+
+  // ---------- Rede ----------
+  const net = DCT.sim.network.compute(state);
+
+  // ---------- Servidores ----------
+  const servers = {};
+  let serversOnline = 0;
+  for (const s of infra.servers(state)) {
+    const m = DCT.sim.hw.specs(s);
+    const used = DCT.sim.customers.serverUsage(state, s.id);
+    const sn = net.serverNet[s.id] || { connected: false, reason: 'Fora de rack' };
+    let reason = '';
+    if (s.adminOff) reason = 'Desligado pelo operador (BMC)';
+    else if (s.status === 'failed') reason = 'Falha de hardware';
+    else if (s.status === 'repairing') reason = 'Em reparo';
+    else if (!state.power.itPowered) reason = 'Sem energia';
+    else if (s.thermal === 'shutdown') reason = 'Desligado por superaquecimento';
+    else if (!DCT.sim.dcim.powerFeedOk(state, s)) reason = 'Sem energia nas fontes (PDU desarmada)';
+    else if (s.bootUntil > state.time.hour) reason = 'Reiniciando (POST e boot do sistema)';
+    else if (!sn.connected) reason = sn.reason;
+    const online = !reason;
+    if (online) serversOnline++;
+    servers[s.id] = {
+      online, reason, used, netFactor: online ? sn.factor : 0, linkMbps: sn.mbps, links: sn.links,
+      free: { vcpu: m.vcpu - used.vcpu, ramGB: m.ramGB - used.ramGB, storageGB: m.storageGB - used.storageGB },
+      inlet: rackInlet[s.rackId],
+    };
+  }
+
+  // ---------- Contratos ----------
+  const contracts = {};
+  let demandMbps = 0;
+  for (const c of state.contracts) {
+    if (servers[c.serverId] && servers[c.serverId].online) demandMbps += c.req.mbps;
+  }
+  const congestion = net.internetUp && net.linkMbps > 0 ? demandMbps / net.linkMbps : 0;
+  const bwFactor = congestion > 1 ? 1 / congestion : 1;
+  const vmCrashed = new Set(), vmPaused = new Set();
+  for (const i of state.incidents) {
+    if (i.status === 'resolved') continue;
+    if (i.kind === 'vm_crash') vmCrashed.add(i.contract);
+    if (i.kind === 'disk_full') for (const id of i.paused) vmPaused.add(id);
+  }
+  for (const c of state.contracts) {
+    const srv = infra.deviceById(state, c.serverId);
+    const si = servers[c.serverId];
+    let up = 0, label = 'Fora do ar', level = 'error';
+    if (si && si.online && (vmCrashed.has(c.id) || vmPaused.has(c.id) || state.vmOff[c.id])) {
+      label = vmCrashed.has(c.id) ? 'VM do cliente travada' : vmPaused.has(c.id) ? 'VM pausada (disco do host cheio)' : state.vmOff[c.id] === 'paused' ? 'VM pausada pelo operador' : 'VM desligada pelo operador';
+    } else if (si && si.online) {
+      up = bwFactor * si.netFactor * state.power.itFraction;
+      if (srv.thermal === 'throttled') up *= cfg.THROTTLE_UPTIME;
+      if (up >= 0.999) { label = 'Online'; level = 'ok'; }
+      else { label = congestion > 1 ? 'Rede congestionada' : si.netFactor < 1 ? 'Uplink/porta saturados' : state.power.itFraction < 1 ? 'Bateria da UPS esgotando' : 'Desempenho reduzido'; level = 'warn'; }
+    } else if (si) {
+      label = si.reason;
+    }
+    const monthAvail = c.hoursTotal > 0 ? (100 * c.hoursUp) / c.hoursTotal : 100;
+    contracts[c.id] = { up, label, level, monthAvail };
+  }
+  const hoursUp = U.sum(state.contracts, (c) => c.hoursUp);
+  const hoursTotal = U.sum(state.contracts, (c) => c.hoursTotal);
+  const availability = hoursTotal > 0 ? (100 * hoursUp) / hoursTotal : 100;
+
+  const openIncidents = state.incidents.filter((i) => i.status !== 'resolved');
+
+  // ---------- Alertas ativos (derivados) ----------
+  const alerts = [];
+  const add = (level, msg) => alerts.push({ level, msg });
+  if (state.power.mode === 'blackout' && infra.servers(state).length) add('error', 'Blackout: TI sem energia.');
+  else if (state.power.mode === 'ups') add('warn', 'Operando na UPS: ' + U.fmtNum(P.upsChargeKWh(state), 1) + ' kWh restantes.');
+  else if (state.power.mode === 'generator') add('warn', 'Operando no gerador.');
+  if (nominalKW > supplyKW * 0.9) add('warn', 'Carga elétrica acima de 90% da capacidade.');
+  if (state.thermal.roomTemp >= cfg.THROTTLE_C) add('error', 'Temperatura da sala crítica: ' + U.fmtNum(state.thermal.roomTemp, 1) + ' °C.');
+  else if (state.thermal.roomTemp >= 28) add('warn', 'Temperatura da sala elevada: ' + U.fmtNum(state.thermal.roomTemp, 1) + ' °C.');
+  const hotRacks = infra.racks(state).filter((r) => rackInlet[r.id] >= cfg.THROTTLE_C);
+  if (hotRacks.length) add('warn', 'Racks com ponto quente: ' + hotRacks.map((r) => r.name).join(', ') + '.');
+  const offline = infra.servers(state).filter((s) => !servers[s.id].online);
+  if (offline.length) add('error', offline.length + ' servidor(es) fora do ar.');
+  const saturated = Object.keys(net.cableLoad).filter((id) => {
+    const c = state.cables.find((x) => x.id === id);
+    return c && net.cableLoad[id] > DCT.sim.dcim.cableMbps(state, c) * 0.9;
+  });
+  if (saturated.length) add('warn', saturated.length + ' cabo(s) com mais de 90% de uso (veja DCIM › Cabos).');
+  if (net.internetUp && net.portMbps < net.planMbps) add('warn', 'A porta de terminação do circuito (' + DCT.sim.dcim.fmtMbps(net.portMbps) + ') limita o link de ' + DCT.sim.dcim.fmtMbps(net.planMbps) + '.');
+  if (net.activeCircuit === 'redundant') add('warn', 'Operando pelo circuito redundante (failover).');
+  for (const r of infra.racks(state)) {
+    const t = DCT.sim.dcim.trippedFeeds(state, r.id);
+    if (t.length) add('error', r.name + ': PDU-' + t.join('/') + ' desarmada.');
+  }
+  if (congestion > 1) add('warn', 'Link de internet congestionado (' + U.fmtNum(congestion * 100) + '% de uso).');
+  else if (congestion > 0.85) add('warn', 'Link de internet com ' + U.fmtNum(congestion * 100) + '% de uso.');
+  if (state.money < 0) add('error', 'Saldo negativo há ' + state.finance.negativeDays + ' dia(s).');
+  for (const i of openIncidents) if (i.status === 'open' && !DCT.sim.incidents.KINDS[i.kind].auto) add('error', 'Incidente aguardando ação: ' + DCT.sim.incidents.title(state, i) + '.');
+
+  return {
+    itKW, coolingKW, lossesKW, totalKW, supplyKW, nominalKW, pue,
+    roomTemp: state.thermal.roomTemp,
+    heatKW: tctx.heatKW, coolingCapKW: tctx.capKW, rackKW: tctx.rackKW, rackInlet, thermalCtx: tctx,
+    net, servers, serversOnline, serversTotal: infra.servers(state).length,
+    contracts, demandMbps, congestion, availability,
+    openIncidents, alerts,
+    upsChargeKWh: P.upsChargeKWh(state), upsMaxKWh: P.upsMaxKWh(state), upsCapacityKW: P.upsCapacityKW(state),
+    upsAutonomyHours: P.upsAutonomyHours(state), generatorKW: P.generatorCapacityKW(state),
+  };
+};
