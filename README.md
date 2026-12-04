@@ -1,6 +1,20 @@
 # Data Center Tycoon
 
-Jogo 2D de simulação e gerenciamento: comece com uma sala vazia e R$ 100.000 e transforme-a em um datacenter lucrativo. O documento de conceito completo está em [data_center_tycoon.md](data_center_tycoon.md).
+Jogo de simulação e gerenciamento no navegador: comece com uma sala vazia e R$ 100.000 e transforme-a em um data center hyperscale. Tudo é baseado no mundo real: equipamentos de fabricantes reais com suas configurações, falhas com taxas reais, cabeamento porta a porta no estilo NetBox, um terminal com os comandos de cada sistema (Linux, iDRAC/iLO/XCC, Cisco, RouterOS, Junos) e clusters de virtualização com live migration, Ceph e HA.
+
+![Planta isométrica do data center](docs/screenshots/construcao.jpg)
+
+O documento de conceito completo está em [data_center_tycoon.md](data_center_tycoon.md).
+
+## Telas
+
+| | |
+|---|---|
+| ![Dashboard](docs/screenshots/dashboard.jpg) **Dashboard (NOC)**: saúde da operação, saldo, receita, energia, refrigeração, temperatura, UPS e mapa de racks. | ![Compras](docs/screenshots/dcnet-loja.jpg) **Compras (DCNet)**: um navegador dentro do jogo, com os sites dos fabricantes, distribuidora, marketplace de usados, loja de peças e operadora. |
+| ![DCIM](docs/screenshots/dcim.jpg) **DCIM / IPAM**: topologia ao vivo, cabeamento pelas portas, energia A/B, circuitos, mapa de IPs e tenants. | ![Virtualização](docs/screenshots/virtualizacao.jpg) **Virtualização**: arraste VMs entre hosts e hosts entre clusters; o jogo mostra antes se a migração vai ser live, a frio ou impossível. |
+| ![Contratos](docs/screenshots/contratos.jpg) **Contratos**: ofertas com os servidores que cabem cada pedido, SLA e orçamento de indisponibilidade de cada cliente. | ![Incidentes](docs/screenshots/incidentes.jpg) **Incidentes**: linha do tempo, gravidade, o que mais falha e as ações de reparo. |
+| ![Financeiro](docs/screenshots/financeiro.jpg) **Financeiro**: cascata do resultado projetado, receita x despesas por mês e saldo diário. | ![Empresa](docs/screenshots/empresa.jpg) **Empresa**: caminho de expansão ilustrado, escala semanal da equipe e objetivos. |
+| ![Terminal](docs/screenshots/terminal.jpg) **Terminal**: sessões ssh e BMC em abas, com comandos reais; o que se muda aqui muda o jogo. | ![DCNet](docs/screenshots/dcnet.jpg) **Página inicial da DCNet**: busca de produtos e atalhos para todos os sites. |
 
 ## Como rodar
 
@@ -15,13 +29,14 @@ npm run build    # gera a versão final em dist/
 
 ## Como jogar
 
-1. **Loja**: compre um rack, um roteador, um switch e um servidor. Em **Serviços**, contrate um link de internet. Os equipamentos são modelos reais (Dell, HPE, Lenovo, Supermicro, Cisco, MikroTik, Juniper, APC, Vertiv...). Servidores vêm com presets ou são montados no configurador: processador, quantidade de CPUs, memória, discos, RAID e fontes.
-2. **Construção**: posicione o rack na planta (botão *Posicionar* na Loja ou na barra de ferramentas). Clique no rack e instale os equipamentos pelo painel à direita. A elevação do rack, no estilo de um DCIM como o NetBox, mostra a frente (discos) e a traseira (fontes, placas de rede) de cada equipamento, com LEDs e falhas visíveis.
+1. **Compras (DCNet)**: é a internet do jogo, com abas, barra de endereço, favoritos e carrinho. Compre racks, refrigeração e energia na distribuidora **InfraMax** (APC, Vertiv, Schneider, Stemac, Cummins), servidores nos sites da **Dell**, **HPE**, **Lenovo** e **Supermicro** e equipamentos de rede na **Cisco**, **MikroTik** e **Juniper**. Servidores vêm com presets ou são montados no configurador: processador, quantidade de CPUs, memória, discos, RAID e fontes. O **ServerBazar** vende usados mais baratos, com laudo e risco de defeito; a **PeçaCerta** vende CPU, memória, discos e fontes para upgrade; a operadora **FibraNet** vende o link de internet e blocos IPv4. A **Intranet** mostra o estoque já comprado.
+2. **Construção**: posicione o rack na planta isométrica (gire com `Q`/`E`, roda do mouse dá zoom e o botão *Calor* mostra o mapa térmico). Clique no rack e instale os equipamentos pelo painel à direita. A elevação do rack mostra a frente (discos) e a traseira (fontes, placas de rede) de cada equipamento, com LEDs e falhas visíveis. Pelo painel de detalhes de um servidor dá para fazer upgrade de hardware com as peças compradas.
 3. **Contratos**: aceite ofertas escolhendo em qual servidor cada cliente será hospedado. Cada cliente vira um *tenant* com VLAN, rede privada e IPv4 públicos próprios.
-4. **DCIM / IPAM** (inspirado no NetBox): dispositivos, cabos (interface a interface), circuitos da operadora, alimentação A/B das PDUs, prefixos, IPs, VLANs e tenants. Com o cabeamento automático ligado, cada equipamento instalado já sai conectado; dá para refazer tudo à mão.
+4. **DCIM / IPAM** (inspirado no NetBox): topologia, dispositivos, cabos (interface a interface), circuitos da operadora, alimentação A/B das PDUs, prefixos, IPs, VLANs e tenants. Com o cabeamento automático ligado, cada equipamento instalado já sai conectado; dá para refazer tudo à mão.
 5. **Terminal**: acesse os equipamentos por ssh a partir do jump host do NOC, com os comandos reais de cada sistema (veja abaixo). Problemas de software se resolvem de graça por aqui, ou pagando suporte.
-6. **Empresa**: contrate a equipe e expanda a instalação quando cumprir os requisitos (veja abaixo).
-7. Mantenha a operação: refrigeração (ar de precisão perto dos racks), energia (UPS e gerador para quedas da concessionária), capacidade do link e reparo de incidentes.
+6. **Virtualização**: agrupe servidores em clusters, ative Ceph e HA e migre VMs entre hosts (veja abaixo).
+7. **Empresa**: contrate a equipe e expanda a instalação quando cumprir os requisitos (veja abaixo).
+8. Mantenha a operação: refrigeração (ar de precisão perto dos racks), energia (UPS e gerador para quedas da concessionária), capacidade do link e reparo de incidentes.
 
 A disponibilidade de cada contrato é apurada no fechamento do mês. Ficar abaixo do SLA gera multa e perda de reputação; reputação alta atrai clientes maiores, como hospitais, bancos e governo. Com 30 dias seguidos de saldo negativo, a empresa vai à falência.
 
@@ -31,7 +46,7 @@ O jogo salva sozinho a cada dia de jogo e ao fechar a aba (LocalStorage). Saves 
 
 ## Terminal simulado
 
-O jump host do NOC (`noc-jump01`, 10.0.0.250) fica na rede de gerência. `hosts` lista os equipamentos; `ssh <host>` entra em um deles e `bmc <servidor>` abre o BMC. Tab completa, ↑/↓ percorre o histórico, `Ctrl+L` limpa a tela e os pipes `| grep`, `| head`, `| tail`, `| wc -l` (Cisco: `| include`; Junos: `| match`) funcionam.
+O jump host do NOC (`noc-jump01`, 10.0.0.250) fica na rede de gerência. `hosts` lista os equipamentos; `ssh <host>` entra em um deles e `bmc <servidor>` abre o BMC. Cada sessão fica numa aba (até 8), e o explorador de hosts ao lado, agrupado por rack, abre ssh ou BMC com um clique. A trilha acima da saída mostra a pilha de sessões (NOC › servidor › console) e volta a qualquer ponto dela. Tab completa, → aceita a sugestão vinda do histórico, ↑/↓ percorre o histórico, `Ctrl+L` limpa a tela e os pipes `| grep`, `| head`, `| tail`, `| wc -l` (Cisco: `| include`; Junos: `| match`) funcionam.
 
 | Sistema | Equipamentos | Comandos |
 |---|---|---|
@@ -80,7 +95,7 @@ A tela **Virtualização** é um quadro interativo no estilo vCenter/Proxmox. Ar
 ```
 src/game/   simulação em JavaScript puro (sem DOM nem React), testável em Node
 src/ui/     ponte React ↔ simulação (useGame), contexto de UI, helpers e renderizador da planta (Canvas 2D)
-src/components/, src/views/   interface React
+src/components/, src/views/   interface React (src/views/shop/ = sites da DCNet, src/views/dcim/ = abas do DCIM)
 ```
 
 - **Estado** (`src/game/core/state.js`): um objeto JSON puro, salvo diretamente no LocalStorage. Guarda equipamentos de piso, equipamentos de rack, estoque, contratos, ofertas, incidentes, finanças, amostras e log.
@@ -110,6 +125,14 @@ src/components/, src/views/   interface React
 
 Os valores de balanceamento estão em `src/game/data/` (`config.js`, `hardware.js`, `equipment.js`, `dcim.js`, `clients.js`). Preços são aproximações de mercado em R$, não cotações.
 
-### Imagens dos equipamentos
+### Imagens e marcas
 
-As ilustrações são SVG próprias (`src/components/EquipmentArt.jsx`), sem logotipos, e refletem a configuração e o estado de cada equipamento. Para usar fotos, coloque as imagens em `public/images/equipment/` e registre-as em `manifest.json` (veja o `LEIA-ME.md` da pasta).
+As ilustrações de equipamentos (`src/components/EquipmentArt.jsx`), peças avulsas (`src/components/PartArt.jsx`) e prédios de cada nível (`src/components/BuildingArt.jsx`) são SVG próprios, desenhados para o projeto, e refletem a configuração e o estado de cada equipamento.
+
+Nos sites da DCNet, os fabricantes reais aparecem com o símbolo da marca, extraído do [Simple Icons](https://simpleicons.org) (dados SVG sob CC0). As marcas pertencem aos seus donos e são usadas apenas para identificar os produtos; o projeto não tem relação com essas empresas. A distribuidora, o marketplace, a loja de peças e a operadora são fictícios, e os endereços usam o esquema `dcnet://`, que não existe fora do jogo.
+
+Para usar fotos de equipamentos, coloque as imagens em `public/images/equipment/` e registre-as em `manifest.json` (veja o `LEIA-ME.md` da pasta).
+
+## Créditos
+
+Sons, ícones, fontes e marcas: veja [CREDITS.md](CREDITS.md).
