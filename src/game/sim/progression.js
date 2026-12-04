@@ -78,6 +78,8 @@ DCT.sim.progression = (function () {
         req('Receita recorrente ≥ ' + U.fmtMoney(500000), mrr >= 500000, U.fmtMoney(mrr));
         req('60 servidores instalados', srv >= 60, srv + '/60');
         req('PUE ≤ 1,6', snap.pue != null && snap.pue <= 1.6, snap.pue != null ? snap.pue.toFixed(2) : '—');
+        const haVms = state.contracts.filter((c) => { const cl = DCT.sim.virt.clusterOf(state, c.serverId); return cl && cl.ha && cl.storage === 'ceph'; }).length;
+        req('80% das VMs em clusters com HA', n > 0 && haVms >= n * 0.8, n ? Math.round((100 * haVms) / n) + '%' : '—');
       }
       return R;
     },
@@ -121,6 +123,7 @@ DCT.sim.staff = (function () {
     disk_failure: (c) => c - INC().LABOR,
     psu_failure: (c) => c - INC().LABOR,
     memory_failure: (c) => c - INC().LABOR,
+    memory_ce: (c) => c - INC().LABOR,
     fan_failure: (c) => c - INC().LABOR,
     cable_failure: (c) => c - 150,
     net_failure: (c) => c * 0.5,
@@ -207,6 +210,17 @@ DCT.sim.staff = (function () {
         free.sort((a, b) => SD.seniority[a.seniority].speed - SD.seniority[b.seniority].speed);
         const post = free[0];
         const k = KINDS[inc.kind];
+        // Troca planejada de DIMM: só com o host vazio. No cluster, a equipe põe o host
+        // em manutenção (as VMs migram a quente); fora dele, a parada é decisão sua.
+        if (inc.kind === 'memory_ce' && !DCT.sim.virt.evacuated(state, inc.targetId)) {
+          const dev = DCT.sim.infra.deviceById(state, inc.targetId);
+          if (DCT.sim.virt.clusterOf(state, dev.id) && !dev.maint) {
+            DCT.sim.virt.setMaint(state, dev.id, true);
+            inc.autoMaint = true;
+            DCT.log(state, 'info', SD.roles[post.role].short + ': ' + dev.name + ' em manutenção para a troca do DIMM ' + inc.dimm + '.');
+          }
+          continue;
+        }
         const action = k.actions[0];
         const cost = Math.max(0, U.round(PARTS[inc.kind](action.cost(state, inc)), 10));
         const hours = k.effect === 'soft' ? 1 : Math.max(1, Math.round(action.hours * SD.seniority[post.seniority].speed));

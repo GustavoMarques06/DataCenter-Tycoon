@@ -46,7 +46,9 @@ DCT.state = {
       settings: { autoCable: true },
       ifDown: {},
       syslog: {},   // eventos recentes por equipamento (lidos pelo terminal)
-      vmOff: {},    // VMs de clientes desligadas pelo operador (virsh destroy/shutdown)
+      vmOff: {},
+      clusters: [],   // clusters de virtualização (DCT.sim.virt)
+      migrations: [], // migrações de VM em andamento    // VMs de clientes desligadas pelo operador (virsh destroy/shutdown)
       power: { utilityUp: true, mode: 'utility', outageHours: 0, itPowered: true, coolingPowered: true, itFraction: 1 },
       thermal: { roomTemp: cfg.AMBIENT_C },
       contracts: [],

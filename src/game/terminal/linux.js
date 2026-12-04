@@ -135,6 +135,10 @@
         k('EXT4-fs error (device dm-0): ext4_journal_check_start:84: comm systemd-journal: Detected aborted journal', 'crit');
         k('EXT4-fs (dm-0): Remounting filesystem read-only', 'crit');
         break;
+      case 'hw:memory_ce':
+        for (let i = 0; i < 3; i++) k('EDAC MC0: ' + (40 + i * 17) + ' CE memory read error on CPU_SrcID#0_MC#0_Chan#1_DIMM#0 (channel:1 slot:0 page:0x' + ((hash(ev.h) + i * 7) % 0xfffff).toString(16) + ' offset:0x0 grain:32 syndrome:0x0 - err_code:0x0000:0x009f)', 'warning');
+        u('rasdaemon[1102]', 'Corrected memory errors on DIMM ' + (ev.info || 'A1') + ' exceeded threshold (per-page offlining enabled)', 'warning');
+        break;
       case 'hw:memory_failure':
         k('mce: [Hardware Error]: Machine check events logged', 'emerg');
         k('EDAC MC0: 1 UE memory read error on CPU_SrcID#0_MC#0_Chan#1_DIMM#0 (channel:1 slot:0 page:0x' + (hash(ev.h) % 0xfffff).toString(16) + ' syndrome:0x0 - err_code:0x0000:0x0090)', 'emerg');
@@ -227,7 +231,7 @@
   // ---------------- Comandos ----------------
   const CMDS = ['help', 'hostname', 'uname', 'uptime', 'whoami', 'id', 'date', 'pwd', 'cd', 'ls', 'cat', 'lscpu', 'nproc', 'free', 'df', 'du', 'lsblk',
     'ip', 'ethtool', 'ping', 'traceroute', 'ssh', 'sensors', 'ipmitool', 'dmesg', 'journalctl', 'smartctl', 'storcli', 'storcli64', 'perccli', 'perccli64',
-    'virsh', 'systemctl', 'top', 'rm', 'reboot', 'shutdown', 'poweroff', 'exit', 'logout', 'clear', 'history', 'ifconfig', 'lspci'];
+    'virsh', 'ceph', 'pcs', 'crm_mon', 'systemctl', 'top', 'rm', 'reboot', 'shutdown', 'poweroff', 'exit', 'logout', 'clear', 'history', 'ifconfig', 'lspci'];
 
   function help(env) {
     env.hl('Servidor Ubuntu 24.04 LTS com KVM/libvirt. Comandos úteis:');
@@ -238,6 +242,8 @@
       '  Rede        ip -br a · ip a · ip route · ethtool <iface> · ping <host> · traceroute <host>',
       '  Logs        dmesg -T | tail · journalctl -p err · journalctl --disk-usage · journalctl --vacuum-size=500M',
       '  VMs         virsh list --all · virsh dominfo <vm> · virsh start|reset|destroy|resume|shutdown <vm>',
+      '  Migração    virsh migrate --live [--copy-storage-all] <vm> qemu+ssh://<host>/system · virsh domjobinfo <vm>',
+      '  Cluster     pcs status · pcs node standby|unstandby <host> · ceph -s · ceph health detail · ceph osd tree · ceph df',
       '  Hardware    ipmitool sdr · ipmitool sel list · ipmitool chassis status',
       '  Sessão      ssh <host> · reboot · exit',
       'Pipes: | grep [-i|-v] · | head -n N · | tail -n N · | wc -l',
@@ -657,16 +663,19 @@
   function cmdVirsh(env, argv) {
     const { state, dev } = sh(env);
     const sub = argv[1];
-    const list = vms().ofHost(state, dev.id);
+    const incoming = T.cluster.incoming(state, dev.id);
+    const list = vms().ofHost(state, dev.id).concat(incoming);
     const ids = {};
     let next = 1;
     for (const c of list) if (vms().state(state, c) !== 'shut off') ids[c.id] = next++;
     if (!sub || sub === 'help') {
-      return env.lines(['Uso: virsh <comando> [args]', '  list [--all]          lista as VMs', '  dominfo <vm>          detalhes da VM', '  start <vm>            liga', '  shutdown <vm>         desliga (ACPI)', '  destroy <vm>          desliga à força', '  reset <vm>            reinicia à força (útil para VM travada)', '  suspend|resume <vm>   pausa / retoma', '  console <vm>          console serial da VM']);
+      return env.lines(['Uso: virsh <comando> [args]', '  list [--all]          lista as VMs', '  dominfo <vm>          detalhes da VM', '  start <vm>            liga', '  shutdown <vm>         desliga (ACPI)', '  destroy <vm>          desliga à força', '  reset <vm>            reinicia à força (útil para VM travada)', '  suspend|resume <vm>   pausa / retoma', '  console <vm>          console serial da VM', '  migrate --live [--copy-storage-all] <vm> qemu+ssh://<host>/system', '  domjobinfo <vm>       progresso da migração']);
     }
     if (sub === 'list') {
       const all = argv.includes('--all');
-      const rows = list.filter((c) => all || vms().state(state, c) !== 'shut off').map((c) => [ids[c.id] ? String(ids[c.id]) : '-', vms().name(state, c), vms().state(state, c)]);
+      // No destino de uma live migration, o libvirt mostra a VM pausada até o switchover.
+      const stOf = (c) => (incoming.includes(c) ? 'paused' : vms().state(state, c));
+      const rows = list.filter((c) => all || stOf(c) !== 'shut off').map((c) => [ids[c.id] ? String(ids[c.id]) : '-', vms().name(state, c), stOf(c)]);
       const lines = table(['Id', 'Name', 'State'], rows, null, 3).map((l) => ' ' + l);
       env.out(lines[0]);
       env.out('-'.repeat(Math.max(lines[0].length, 30)));
@@ -674,11 +683,14 @@
       env.out('');
       return;
     }
-    const q = argv[2];
+    const q = sub === 'migrate' ? argv.slice(2).find((a) => !a.startsWith('-')) : argv[2];
     if (!q) return env.err('error: command \'' + sub + '\' requires <domain> option');
-    const c = vms().find(state, dev.id, q) || list.find((x) => String(ids[x.id]) === q);
+    const c = vms().find(state, dev.id, q) || list.find((x) => vms().name(state, x) === String(q).toLowerCase() || String(ids[x.id]) === q);
     if (!c) return env.err("error: failed to get domain '" + q + "'");
     const name = vms().name(state, c);
+    if (sub === 'domjobinfo') return T.cluster.domjobinfo(env, c);
+    if (incoming.includes(c)) return env.err("error: Requested operation is not valid: domain '" + name + "' has an incoming migration job");
+    if (sub === 'migrate') return T.cluster.migrate(env, argv, c);
     const act = { start: vms().start, reset: vms().reset, destroy: vms().destroy, shutdown: vms().shutdown, suspend: vms().suspend, resume: vms().resume }[sub];
     if (act) {
       const r = act(state, c);
@@ -909,6 +921,8 @@
           return cmdStorcli(env, argv);
         }
         case 'virsh': return cmdVirsh(env, argv);
+        case 'ceph': return T.cluster.ceph(env, argv);
+        case 'pcs': case 'crm_mon': return T.cluster.pcs(env, argv);
         case 'systemctl': return cmdSystemctl(env, argv);
         case 'top': case 'htop': return cmdTop(env);
         case 'rm': {
@@ -961,8 +975,19 @@
       if (parts.length <= 1) return CMDS;
       const c0 = parts[0];
       if (c0 === 'virsh') {
-        if (parts.length === 2) return ['list', 'dominfo', 'start', 'shutdown', 'destroy', 'reset', 'suspend', 'resume', 'console'];
-        return vms().ofHost(state, dev.id).map((c) => vms().name(state, c)).concat(parts[1] === 'list' ? ['--all'] : []);
+        if (parts.length === 2) return ['list', 'dominfo', 'start', 'shutdown', 'destroy', 'reset', 'suspend', 'resume', 'console', 'migrate', 'domjobinfo'];
+        const names = vms().ofHost(state, dev.id).map((c) => vms().name(state, c));
+        if (parts[1] === 'migrate') {
+          const peers = (DCT.sim.virt.clusterOf(state, dev.id) || { hosts: [] }).hosts.filter((id) => id !== dev.id).map((id) => 'qemu+ssh://' + T.hostName(DCT.sim.infra.deviceById(state, id)) + '/system');
+          return ['--live', '--copy-storage-all', '--persistent', '--undefinesource', '--verbose'].concat(names, peers);
+        }
+        return names.concat(parts[1] === 'list' ? ['--all'] : []);
+      }
+      if (c0 === 'ceph') return parts.length === 2 ? ['-s', 'status', 'health', 'osd', 'df'] : ['detail', 'tree', 'stat'];
+      if (c0 === 'pcs') {
+        if (parts.length === 2) return ['status', 'node', 'stonith'];
+        if (parts.length === 3) return ['standby', 'unstandby'];
+        return ((DCT.sim.virt.clusterOf(state, dev.id) || { hosts: [] }).hosts).map((id) => T.hostName(DCT.sim.infra.deviceById(state, id)));
       }
       if (c0 === 'ethtool' || (c0 === 'ip' && parts.length > 3)) return dataIfaces(dev).map((i) => i.name);
       if (c0 === 'ip') return ['address', 'link', 'route', 'neigh', '-br'];

@@ -55,6 +55,11 @@ DCT.sim.incidents = (function () {
       effect: 'down',
       actions: [{ id: 'replace', label: 'Substituir módulo DIMM', hours: 2, cost: (s, i) => HW.memory[cfgOf(s, i).mem].price + LABOR }],
     },
+    memory_ce: {
+      title: 'Alerta preditivo: erros ECC corrigíveis em DIMM', impact: 'Servidor no ar, mas o módulo tende a evoluir para erro não corrigível (kernel panic). A troca exige desligar o host: evacue as VMs antes',
+      effect: 'dynamic',
+      actions: [{ id: 'replace', label: 'Trocar DIMM (desliga o servidor)', hours: 2, cost: (s, i) => HW.memory[cfgOf(s, i).mem].price + LABOR }],
+    },
     fan_failure: {
       title: 'Falha de ventoinha', impact: 'Servidor no ar, mas com fluxo de ar reduzido (+8 °C internos)',
       effect: 'degraded',
@@ -146,6 +151,8 @@ DCT.sim.incidents = (function () {
         return (ent.type === 'mmf' ? 'Transceiver óptico com falha' : 'Cabo com defeito') + ' — ' + ent.name + ' (' + DCT.sim.dcim.cableLabel(state, ent) + ')';
       }
       if (inc.kind === 'pdu_trip') t = 'Disjuntor da PDU-' + inc.feed + ' desarmou';
+      if (inc.kind === 'memory_ce') t = 'Alerta preditivo: erros ECC corrigíveis no DIMM ' + (inc.dimm || 'A1');
+      if (inc.kind === 'disk_failure' && inc.osd) t = 'Falha de disco (OSD do Ceph)';
       if (inc.kind === 'vm_crash') {
         const c = state.contracts.find((x) => x.id === inc.contract);
         t = 'VM de ' + (c ? c.client : 'cliente') + ' travou';
@@ -165,6 +172,8 @@ DCT.sim.incidents = (function () {
     effectOf(state, inc) {
       const k = KINDS[inc.kind];
       if (k.effect !== 'dynamic') return k.effect;
+      // DIMM com erros corrigíveis: só derruba durante a troca (host desligado).
+      if (inc.kind === 'memory_ce') return inc.status === 'repairing' ? 'down' : 'degraded';
       // Fonte: cai só se todas as fontes estiverem com falha.
       const c = cfgOf(state, inc);
       const failed = api.activeOn(state, inc.targetId, 'psu_failure').length;
@@ -202,7 +211,8 @@ DCT.sim.incidents = (function () {
       state.incidents.unshift(inc);
       if (targetId) api.refreshEntity(state, targetId);
       DCT.sim.dcim.onIncident(state, inc, 'open');
-      DCT.log(state, k.auto ? 'warn' : 'error', 'INCIDENTE: ' + api.title(state, inc) + '. ' + k.impact + '.');
+      const impact = inc.osd ? 'OSD fora: o Ceph recria as réplicas nos outros hosts; os clientes não são afetados' : k.impact;
+      DCT.log(state, k.auto ? 'warn' : 'error', 'INCIDENTE: ' + api.title(state, inc) + '. ' + impact + '.');
       return inc;
     },
 
@@ -213,6 +223,7 @@ DCT.sim.incidents = (function () {
       if (ent && !api.activeOn(state, ent.id).length) ent.ageHours = Math.floor(ent.ageHours / 2);
       if (inc.kind === 'isp_outage') state.isp.up = true;
       if (inc.kind === 'power_outage') state.power.utilityUp = true;
+      if (inc.autoMaint) { const d = DCT.sim.infra.deviceById(state, inc.targetId); if (d && d.maint) { delete d.maint; DCT.log(state, 'info', d.name + ' saiu do modo de manutenção após o reparo.'); } }
       if (inc.targetId) api.refreshEntity(state, inc.targetId);
       DCT.sim.dcim.onIncident(state, inc, 'resolve');
       state.stats.incidentsResolved++;
@@ -293,6 +304,8 @@ DCT.sim.incidents = (function () {
 
     /** Disco falhou: degrada o array ou, se exceder a tolerância, perde o array. */
     diskFails(state, dev) {
+      // Ceph: cada disco é um OSD e as réplicas estão em outros hosts — não há array a perder.
+      if (DCT.sim.virt.cephOf(state, dev.id)) { api.open(state, 'disk_failure', dev.id, { osd: true }); return; }
       const tol = HW.raid[dev.config.raid].tolerance;
       const degraded = api.activeOn(state, dev.id, 'disk_failure').length;
       if (api.activeOn(state, dev.id, 'array_failure').length) return;
@@ -330,7 +343,7 @@ DCT.sim.incidents = (function () {
             inc.status = 'rebuilding';
             inc.rebuildStartedAt = h;
             inc.rebuildEndsAt = h + DCT.sim.hw.rebuildHours(dev.config);
-            DCT.log(state, 'info', 'Disco substituído em ' + dev.name + '. Rebuild do RAID em andamento (' + U.fmtDuration(inc.rebuildEndsAt - h) + ').');
+            DCT.log(state, 'info', 'Disco substituído em ' + dev.name + '. ' + (inc.osd ? 'OSD recriado; o Ceph faz o backfill' : 'Rebuild do RAID em andamento') + ' (' + U.fmtDuration(inc.rebuildEndsAt - h) + ').');
           } else {
             api.resolve(state, inc, 'Reparo concluído: ' + api.title(state, inc) + '.');
           }
@@ -360,7 +373,18 @@ DCT.sim.incidents = (function () {
         if (U.chance(hourlyP(drv.afr, workingDisks) * f * (degraded ? 3 : 1))) { api.diskFails(state, d); continue; }
         const workingPsus = c.psuCount - api.activeOn(state, d.id, 'psu_failure').length;
         if (workingPsus > 0 && U.chance(hourlyP(HW.psus[c.psu].afr, workingPsus) * f)) { api.open(state, 'psu_failure', d.id); continue; }
-        if (U.chance(hourlyP(HW.memory[c.mem].afr, c.memCount) * f)) { api.open(state, 'memory_failure', d.id); continue; }
+        // Memória: a maioria das falhas é precedida por erros corrigíveis (alerta preditivo).
+        const ce = api.activeOn(state, d.id, 'memory_ce')[0];
+        if (ce && ce.status === 'open' && U.chance(1 / (24 * 6))) {
+          ce.outcome = 'ue'; api.resolve(state, ce, false);
+          api.open(state, 'memory_failure', d.id);
+          continue;
+        }
+        if (U.chance(hourlyP(HW.memory[c.mem].afr, c.memCount) * f)) {
+          if (!ce && U.chance(0.6)) api.open(state, 'memory_ce', d.id, { dimm: 'ABCD'[U.randInt(0, 3)] + U.randInt(1, Math.max(1, Math.floor(c.memCount / 2))) });
+          else api.open(state, 'memory_failure', d.id);
+          continue;
+        }
         if (U.chance(hourlyP(FAN_AFR, m.units) * f)) { api.open(state, 'fan_failure', d.id); continue; }
         if (U.chance(hourlyP(BOARD_AFR, 1) * f)) api.open(state, 'board_failure', d.id);
       }
@@ -398,7 +422,8 @@ DCT.sim.incidents = (function () {
       }
       for (const srv of infra.servers(state)) {
         const hosted = state.contracts.filter((c) => c.serverId === srv.id);
-        if (!hosted.length || !P.deviceRunning(state, srv) || api.activeOn(state, srv.id, 'disk_full').length) continue;
+        // Com Ceph os discos das VMs são RBD: encher o /var do host não pausa as VMs.
+        if (!hosted.length || !P.deviceRunning(state, srv) || api.activeOn(state, srv.id, 'disk_full').length || DCT.sim.virt.cephOf(state, srv.id)) continue;
         if (U.chance(1 / (24 * 420))) api.open(state, 'disk_full', srv.id, { paused: hosted.map((c) => c.id), freed: false });
       }
       for (const sw of infra.devicesOf(state, 'switch')) {

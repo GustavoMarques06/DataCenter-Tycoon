@@ -38,7 +38,8 @@ DCT.sim.tick = function (state) {
   S.power.tick(state);
   S.cooling.tick(state);
 
-  const snap = S.snapshot(state);
+  let snap = S.snapshot(state);
+  if (S.virt.tick(state, snap)) snap = S.snapshot(state);
   S.economy.hourly(state, snap);
   S.customers.hourly(state, snap);
 

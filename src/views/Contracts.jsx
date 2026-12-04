@@ -74,7 +74,8 @@ function ContractRow({ state, snap, c }) {
   const act = useAct();
   const info = snap.contracts[c.id];
   const srv = DCT.sim.infra.deviceById(state, c.serverId);
-  const targets = DCT.sim.customers.eligibleServers(state, c.req, c.id).filter((s) => s.id !== c.serverId);
+  const targets = DCT.sim.customers.eligibleServers(state, c.req, c.id).filter((s) => s.id !== c.serverId && snap.servers[s.id].online);
+  const mig = DCT.sim.virt.migrationOf(state, c.id);
   const [target, setTarget] = useServerChoice(targets);
   const availTone = info.monthAvail < c.sla ? 'red' : info.monthAvail < 100 ? 'amber' : 'green';
 
@@ -89,10 +90,10 @@ function ContractRow({ state, snap, c }) {
       <td>{c.monthsLeft}</td>
       <td>{U.fmtMoney(c.monthly)}</td>
       <td className="row-actions">
-        {targets.length > 0 && (
+        {mig ? <span className="muted small">migrando → {DCT.sim.infra.deviceById(state, mig.to).name} ({Math.round(DCT.sim.virt.progress(state, mig) * 100)}%)</span> : targets.length > 0 && (
           <>
             <select value={target} onChange={(e) => setTarget(e.target.value)}>
-              {targets.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              {targets.map((s) => <option key={s.id} value={s.id}>{s.name}{DCT.sim.virt.sameCluster(state, c.serverId, s.id) ? ' (live)' : ' (a frio, com parada)'}</option>)}
             </select>
             <button className="btn small" onClick={() => act(DCT.sim.customers.migrate(state, c.id, target))}>Migrar</button>
           </>

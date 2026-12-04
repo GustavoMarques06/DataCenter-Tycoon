@@ -26,7 +26,8 @@ DCT.sim.vms = (function () {
     /** 'running' | 'paused' | 'crashed' | 'shut off' */
     state(state, c) {
       const crash = crashOf(state, c);
-      if (state.vmOff[c.id] === 'shutoff' || (crash && crash.destroyed)) return 'shut off';
+      const mig = DCT.sim.virt && DCT.sim.virt.migrationOf(state, c.id);
+      if (state.vmOff[c.id] === 'shutoff' || (crash && crash.destroyed) || (mig && mig.mode === 'cold')) return 'shut off';
       if (crash) return 'crashed';
       const df = diskFullOf(state, c.serverId);
       if (state.vmOff[c.id] === 'paused' || (df && df.paused.includes(c.id))) return 'paused';
@@ -45,6 +46,7 @@ DCT.sim.vms = (function () {
     start(state, c) {
       const n = api.name(state, c);
       if (api.state(state, c) !== 'shut off') return fail("error: Failed to start domain '" + n + "'\nerror: Requested operation is not valid: domain is already running");
+      if (DCT.sim.virt.migrationOf(state, c.id)) return fail("error: Failed to start domain '" + n + "'\nerror: Requested operation is not valid: domain has active job (migration out)");
       const df = diskFullOf(state, c.serverId);
       if (df && !df.freed) return fail("error: Failed to start domain '" + n + "'\nerror: internal error: process exited while connecting to monitor: Could not open '/var/lib/libvirt/images/" + n + ".qcow2': No space left on device");
       delete state.vmOff[c.id];

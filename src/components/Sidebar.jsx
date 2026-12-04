@@ -2,13 +2,14 @@ import DCT from '../game';
 import { useGame } from '../ui/useGame';
 import { useUI } from '../ui/UIContext';
 import { play } from '../ui/sound';
-import { LayoutDashboard, LayoutGrid, ShoppingCart, FileText, TriangleAlert, Wallet, Cable, SquareTerminal, Building2 } from 'lucide-react';
+import { LayoutDashboard, LayoutGrid, ShoppingCart, FileText, TriangleAlert, Wallet, Cable, SquareTerminal, Building2, Boxes } from 'lucide-react';
 
 export const VIEWS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'floor', label: 'Construção', icon: LayoutGrid },
   { id: 'shop', label: 'Loja', icon: ShoppingCart },
   { id: 'dcim', label: 'DCIM / IPAM', icon: Cable },
+  { id: 'virt', label: 'Virtualização', icon: Boxes },
   { id: 'terminal', label: 'Terminal', icon: SquareTerminal },
   { id: 'contracts', label: 'Contratos', icon: FileText },
   { id: 'incidents', label: 'Incidentes', icon: TriangleAlert },
@@ -21,7 +22,7 @@ export default function Sidebar() {
   const ui = useUI();
   const pendingIncidents = state.incidents.filter((i) => i.status === 'open' && !DCT.sim.incidents.KINDS[i.kind].auto).length;
   const canUp = DCT.sim.progression.next(state) && DCT.sim.progression.requirements(state).every((r) => r.ok);
-  const badges = { contracts: state.offers.length || null, incidents: pendingIncidents || null, company: canUp ? '↑' : null };
+  const badges = { contracts: state.offers.length || null, incidents: pendingIncidents || null, company: canUp ? '↑' : null, virt: state.migrations.length || null };
 
   return (
     <nav className="sidebar">

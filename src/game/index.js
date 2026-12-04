@@ -27,6 +27,7 @@ import './sim/cooling.js';
 import './sim/customers.js';
 import './sim/incidents.js';
 import './sim/vms.js';
+import './sim/virt.js';
 import './sim/services.js';
 import './sim/progression.js';
 import './sim/objectives.js';
@@ -38,6 +39,7 @@ import './terminal/core.js';
 import './terminal/linux.js';
 import './terminal/bmc.js';
 import './terminal/netos.js';
+import './terminal/cluster.js';
 import './core/engine.js';
 
 const DCT = globalThis.DCT;

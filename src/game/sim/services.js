@@ -48,12 +48,17 @@ DCT.sim.snapshot = function (state) {
     else if (!sn.connected) reason = sn.reason;
     const online = !reason;
     if (online) serversOnline++;
+    const ceph = DCT.sim.virt.cephOf(state, s.id);
     servers[s.id] = {
       online, reason, used, netFactor: online ? sn.factor : 0, linkMbps: sn.mbps, links: sn.links,
-      free: { vcpu: m.vcpu - used.vcpu, ramGB: m.ramGB - used.ramGB, storageGB: m.storageGB - used.storageGB },
-      inlet: rackInlet[s.rackId],
+      free: { vcpu: m.vcpu - used.vcpu, ramGB: m.ramGB - used.ramGB, storageGB: ceph ? DCT.sim.virt.poolFree(state, ceph) : m.storageGB - used.storageGB },
+      inlet: rackInlet[s.rackId], maint: !!s.maint, cluster: (DCT.sim.virt.clusterOf(state, s.id) || {}).id || null,
     };
   }
+
+  // ---------- Clusters de virtualização ----------
+  const clusters = {};
+  for (const cl of state.clusters) clusters[cl.id] = DCT.sim.virt.health(state, cl, servers);
 
   // ---------- Contratos ----------
   const contracts = {};
@@ -69,16 +74,26 @@ DCT.sim.snapshot = function (state) {
     if (i.kind === 'vm_crash') vmCrashed.add(i.contract);
     if (i.kind === 'disk_full') for (const id of i.paused) vmPaused.add(id);
   }
+  const h = state.time.hour;
   for (const c of state.contracts) {
     const srv = infra.deviceById(state, c.serverId);
     const si = servers[c.serverId];
+    const mig = DCT.sim.virt.migrationOf(state, c.id);
+    const pool = DCT.sim.virt.storageCluster(state, c);
     let up = 0, label = 'Fora do ar', level = 'error';
-    if (si && si.online && (vmCrashed.has(c.id) || vmPaused.has(c.id) || state.vmOff[c.id])) {
+    if (mig && mig.mode === 'cold') {
+      label = 'Migração a frio (VM desligada)';
+    } else if (pool && clusters[pool.id] && clusters[pool.id].blocked) {
+      label = 'Ceph: I/O bloqueado (PGs inativos)';
+    } else if (si && si.online && (vmCrashed.has(c.id) || vmPaused.has(c.id) || state.vmOff[c.id])) {
       label = vmCrashed.has(c.id) ? 'VM do cliente travada' : vmPaused.has(c.id) ? 'VM pausada (disco do host cheio)' : state.vmOff[c.id] === 'paused' ? 'VM pausada pelo operador' : 'VM desligada pelo operador';
     } else if (si && si.online) {
       up = bwFactor * si.netFactor * state.power.itFraction;
       if (srv.thermal === 'throttled') up *= cfg.THROTTLE_UPTIME;
-      if (up >= 0.999) { label = 'Online'; level = 'ok'; }
+      if (c.blip && c.blip.h === h) up *= c.blip.f;
+      if (c.blip && c.blip.h === h) { label = c.blip.label; level = 'warn'; }
+      else if (mig && up >= 0.999) { label = 'Migrando a quente → ' + infra.deviceById(state, mig.to).name; level = 'ok'; }
+      else if (up >= 0.999) { label = 'Online'; level = 'ok'; }
       else { label = congestion > 1 ? 'Rede congestionada' : si.netFactor < 1 ? 'Uplink/porta saturados' : state.power.itFraction < 1 ? 'Bateria da UPS esgotando' : 'Desempenho reduzido'; level = 'warn'; }
     } else if (si) {
       label = si.reason;
@@ -118,6 +133,10 @@ DCT.sim.snapshot = function (state) {
   }
   if (congestion > 1) add('warn', 'Link de internet congestionado (' + U.fmtNum(congestion * 100) + '% de uso).');
   else if (congestion > 0.85) add('warn', 'Link de internet com ' + U.fmtNum(congestion * 100) + '% de uso.');
+  for (const cl of state.clusters) {
+    const hl = clusters[cl.id];
+    if (hl.level) add(hl.level === 2 ? 'error' : 'warn', 'Cluster ' + cl.name + ': ' + hl.msgs[0]);
+  }
   if (state.money < 0) add('error', 'Saldo negativo há ' + state.finance.negativeDays + ' dia(s).');
   for (const i of openIncidents) if (i.status === 'open' && !DCT.sim.incidents.KINDS[i.kind].auto) add('error', 'Incidente aguardando ação: ' + DCT.sim.incidents.title(state, i) + '.');
 
@@ -126,7 +145,7 @@ DCT.sim.snapshot = function (state) {
     roomTemp: state.thermal.roomTemp,
     heatKW: tctx.heatKW, coolingCapKW: tctx.capKW, rackKW: tctx.rackKW, rackInlet, thermalCtx: tctx,
     net, servers, serversOnline, serversTotal: infra.servers(state).length,
-    contracts, demandMbps, congestion, availability,
+    contracts, demandMbps, congestion, availability, clusters,
     openIncidents, alerts,
     upsChargeKWh: P.upsChargeKWh(state), upsMaxKWh: P.upsMaxKWh(state), upsCapacityKW: P.upsCapacityKW(state),
     upsAutonomyHours: P.upsAutonomyHours(state), generatorKW: P.generatorCapacityKW(state),

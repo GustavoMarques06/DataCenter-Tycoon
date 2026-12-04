@@ -25,13 +25,28 @@ DCT.sim.customers = (function () {
         used.ramGB += c.req.ramGB;
         used.storageGB += c.req.storageGB;
       }
+      // Migrações chegando: o destino já reserva CPU e RAM (e o disco, sem Ceph).
+      const ceph = DCT.sim.virt.cephOf(state, serverId);
+      for (const m of state.migrations) {
+        if (m.to !== serverId || m.contract === excludeContractId) continue;
+        const c = state.contracts.find((x) => x.id === m.contract);
+        if (!c) continue;
+        used.vcpu += c.req.vcpu;
+        used.ramGB += c.req.ramGB;
+        if (!ceph) used.storageGB += c.req.storageGB;
+      }
       return used;
     },
 
     fits(state, server, req, excludeContractId) {
       const s = DCT.sim.hw.specs(server);
+      if (server.maint) return false; // host em manutenção não recebe VMs
       const u = api.serverUsage(state, server.id, excludeContractId);
-      return u.vcpu + req.vcpu <= s.vcpu && u.ramGB + req.ramGB <= s.ramGB && u.storageGB + req.storageGB <= s.storageGB;
+      if (u.vcpu + req.vcpu > s.vcpu || u.ramGB + req.ramGB > s.ramGB) return false;
+      // Com Ceph, o disco da VM vai para o pool do cluster, não para o host.
+      const ceph = DCT.sim.virt.cephOf(state, server.id);
+      if (ceph) return DCT.sim.virt.poolFree(state, ceph, excludeContractId) >= req.storageGB;
+      return u.storageGB + req.storageGB <= s.storageGB;
     },
 
     eligibleServers(state, req, excludeContractId) {
@@ -87,6 +102,7 @@ DCT.sim.customers = (function () {
       if (!o) return fail('Oferta não encontrada ou expirada.');
       const srv = DCT.sim.infra.deviceById(state, serverId);
       if (!srv || EQ[srv.model].category !== 'server') return fail('Selecione um servidor.');
+      if (srv.maint) return fail(srv.name + ' está em modo de manutenção.');
       if (!api.fits(state, srv, o.req)) return fail(srv.name + ' não tem recursos livres suficientes.');
       const ipOk = DCT.sim.dcim.canAssignTenant(state, o.req);
       if (!ipOk.ok) return ipOk;
@@ -110,19 +126,9 @@ DCT.sim.customers = (function () {
       return ok('Oferta de ' + o.client + ' recusada.');
     },
 
-    migrate(state, contractId, serverId) {
-      const c = state.contracts.find((x) => x.id === contractId);
-      if (!c) return fail('Contrato não encontrado.');
-      if (c.serverId === serverId) return fail('O contrato já está neste servidor.');
-      const srv = DCT.sim.infra.deviceById(state, serverId);
-      if (!srv || EQ[srv.model].category !== 'server') return fail('Selecione um servidor.');
-      if (!api.fits(state, srv, c.req, c.id)) return fail(srv.name + ' não tem recursos livres suficientes.');
-      const from = DCT.sim.infra.deviceById(state, c.serverId);
-      c.serverId = serverId;
-      DCT.sim.dcim.moveTenant(state, c);
-      DCT.sim.incidents.forgetContract(state, c.id); // a VM sobe de novo no host de destino
-      DCT.log(state, 'info', 'Serviço de ' + c.client + ' migrado de ' + (from ? from.name : '?') + ' para ' + srv.name + '.');
-      return ok('Migração concluída.');
+    /** Migra a VM: a quente dentro de um cluster, a frio (com parada) fora dele. */
+    migrate(state, contractId, serverId, opts) {
+      return DCT.sim.virt.migrate(state, contractId, serverId, opts);
     },
 
     cancel(state, contractId) {
@@ -140,6 +146,7 @@ DCT.sim.customers = (function () {
     removeContract(state, c) {
       const i = state.contracts.indexOf(c);
       if (i >= 0) state.contracts.splice(i, 1);
+      state.migrations = state.migrations.filter((m) => m.contract !== c.id);
       DCT.sim.dcim.releaseTenant(state, c.id);
       DCT.sim.incidents.forgetContract(state, c.id);
     },

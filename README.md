@@ -64,6 +64,17 @@ Hospitais só fecham a partir do nível 2; bancos e governo, a partir do 3. Rack
 
 **Equipe.** Cada posto é uma função (técnico de data center, analista de redes, sysadmin Linux, técnico de facilities), com senioridade (júnior, pleno, sênior: muda custo e velocidade de reparo) e cobertura (horário comercial seg–sex 8h–18h com 1 pessoa, ou plantão 24×7 em escala 12×36 com 5 pessoas). O custo inclui encargos CLT (≈ 1,8× o salário); contratar custa meio mês de recrutamento e desligar, 1,3 mês de rescisão. Durante o turno, o posto assume sozinho os incidentes da sua função e paga só as peças. Fora do turno, o incidente espera (ou você resolve).
 
+## Virtualização
+
+A tela **Virtualização** é um quadro interativo no estilo vCenter/Proxmox. Arraste uma VM para outro host para migrá-la: antes de soltar, cada host mostra se a migração vai ser *live*, *a frio* (com parada) ou impossível, e o motivo. Os hosts também se arrastam entre clusters.
+
+- **Cluster** (Pacemaker/Corosync): pelo menos 2 hosts, sem misturar Intel e AMD. As VMs usam o modelo de CPU da geração mais antiga do cluster.
+- **Live migration** (`virsh migrate --live`): dentro do cluster, a VM muda de host sem parar. Com disco local, o disco é copiado junto (`--copy-storage-all`) e o tempo depende do link. Com Ceph, só a RAM trafega. Fora do cluster, a migração é a frio, com a VM desligada.
+- **Ceph** (réplica 3, min_size 2): exige pelo menos 3 hosts e rede de 10 Gbps. Os discos viram OSDs e as VMs usam o pool `rbd`. O Ceph tolera 1 host fora; com 2 fora, os PGs ficam inativos e o I/O de todas as VMs para. Disco com falha não derruba array.
+- **HA**: exige Ceph, quorum e fencing (STONITH) pelo BMC via IPMI. Quando um host cai, as VMs religam em outro em poucos minutos. Sem BMC na rede de gerência, o cluster não religa nada, para evitar split-brain.
+- **Modo de manutenção** (`pcs node standby`): evacua o host com live migrations. Um alerta preditivo de memória (erros ECC corrigíveis) avisa antes de o DIMM falhar. A troca desliga o host, então evacue antes; o técnico da equipe faz isso sozinho quando o host está num cluster.
+- **Terminal**: `virsh migrate`, `virsh domjobinfo`, `ceph -s`, `ceph health detail`, `ceph osd tree`, `ceph df`, `pcs status`, `pcs node standby|unstandby`.
+
 ## Arquitetura
 
 ```
@@ -79,6 +90,7 @@ src/components/, src/views/   interface React
 - **DCIM/IPAM** (`src/game/sim/dcim.js`, catálogo em `src/game/data/dcim.js`): interfaces por modelo, cabos, circuitos, PDUs A/B, topologia (busca em largura a partir do roteador de borda, com carga por cabo) e endereçamento IP.
 - **Terminal** (`src/game/terminal/`): `core.js` (sessões em pilha, pipes, resolução de nomes/IPs, alcance pela topologia, ping/traceroute e o shell do NOC), `linux.js`, `bmc.js` e `netos.js` (Cisco, RouterOS, Junos). Saídas determinísticas (MACs e números de série derivados do id do equipamento). As VMs dos clientes ficam em `src/game/sim/vms.js`.
 - **Progressão e equipe** (`src/game/sim/progression.js`, dados em `src/game/data/progression.js`): requisitos de cada nível, obra de expansão, travas de equipamentos/links/clientes, folha de pagamento e a atribuição automática de incidentes aos postos de plantão.
+- **Virtualização** (`src/game/sim/virt.js`, terminal em `src/game/terminal/cluster.js`): clusters, pool Ceph, plano e execução de migrações, saúde do cluster, evacuação e HA com fencing.
 - **React** assina o evento `changed` do motor via `useSyncExternalStore`, com no máximo cerca de 10 renderizações por segundo.
 
 ### Regras principais

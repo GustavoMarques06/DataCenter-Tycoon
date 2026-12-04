@@ -67,6 +67,13 @@
           add(e.h, s, 'Critical', 'Uncorrectable ECC', 'Memory #0x' + z2(0x30 + (hash(e.h) % 6)), 'Uncorrectable ECC');
           add(e.h, s + 2, 'Critical', 'OS Critical Stop', 'OS Critical Stop #0x46', 'Run-time critical stop');
           break;
+        case 'hw:memory_ce': {
+          const d = e.info || dimm;
+          if (v === 'Dell') add(e.h, s, 'Warning', 'MEM0701: Correctable memory error rate exceeded for DIMM_' + d + '.');
+          else if (v === 'HPE') add(e.h, s, 'Caution', 'Corrected Memory Error threshold exceeded (Processor 1, Memory Module ' + d.replace(/\D/g, '') + ')');
+          add(e.h, s, 'Warning', 'Correctable ECC logging limit reached', 'Memory #0x' + z2(0x30 + (hash(d) % 6)), 'Correctable ECC logging limit reached');
+          break;
+        }
         case 'hw:fan_failure':
           if (v === 'Dell') add(e.h, s, 'Critical', 'FAN0001: Fan ' + fan + ' RPM is less than the lower critical threshold.');
           else if (v === 'HPE') add(e.h, s, 'Critical', 'System Fan Failure (Fan ' + fan + ', Location System)');

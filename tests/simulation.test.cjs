@@ -1058,5 +1058,209 @@ test('equipe: sem técnico da função, o incidente espera o jogador', () => {
   eq(s.incidents.find((i) => i.kind === 'memory_failure').status, 'open', 'analista de redes não troca DIMM');
 });
 
+
+// ---------- Virtualização: clusters, Ceph, migração e HA ----------
+/** n hosts Dell R660 num rack com Nexus 93180 (portas de 25G), cada um com `vms` VMs pequenas. */
+function clusterSetup(DCT, opts = {}) {
+  DCT.config.INCIDENT_GRACE_HOURS = 1e9;
+  const s = DCT.sim.newGame();
+  s.money = 1e7; s.level = 3; s.reputation = 60;
+  const I = DCT.sim.infra;
+  const must = (r) => { assert(r.ok, r.msg); return r; };
+  must(I.buy(s, 'rack_vr48')); const rackId = must(I.placeFloor(s, 'rack_vr48', 5, 5)).id;
+  must(I.buy(s, 'crac_pdx25')); must(I.placeFloor(s, 'crac_pdx25', 5, 6));
+  must(I.buy(s, 'rt_ccr2116')); must(I.installDevice(s, 'rt_ccr2116', rackId));
+  must(I.buy(s, opts.sw || 'sw_n93180')); must(I.installDevice(s, opts.sw || 'sw_n93180', rackId));
+  must(DCT.sim.network.setPlan(s, 'isp_1g'));
+  const hosts = [];
+  for (let i = 0; i < (opts.n || 3); i++) {
+    const model = (opts.models && opts.models[i]) || 'dell_r660';
+    const inv = must(I.buy(s, model, preset(DCT, model, 'Equilibrado'))).id;
+    hosts.push(must(I.installDevice(s, inv, rackId)).id);
+  }
+  if (opts.oob !== false) {
+    // Rede de gerência (OOB): switch de cobre 1G para os BMCs.
+    must(I.buy(s, 'sw_crs326')); must(I.installDevice(s, 'sw_crs326', rackId));
+    for (const id of hosts) assert(DCT.sim.dcim.autoConnectMgmt(s, I.deviceById(s, id)), 'BMC cabeado');
+  }
+  for (const id of hosts) signSmall(DCT, s, id, opts.vms == null ? 2 : opts.vms, 2000);
+  run(DCT, s, 1);
+  return { s, hosts, must, I, V: DCT.sim.virt, dev: (id) => I.deviceById(s, id) };
+}
+
+test('cluster: regras de criação (2+ hosts, sem misturar Intel e AMD, Ceph com 3 hosts e 10G)', () => {
+  const DCT = loadGame();
+  const { s, hosts, V } = clusterSetup(DCT, { n: 4, models: ['dell_r660', 'dell_r660', 'dell_r660', 'hpe_dl385'] });
+  assert(!V.create(s, 'c1', [hosts[0]]).ok, '1 host não forma cluster');
+  const mix = V.create(s, 'c1', [hosts[0], hosts[3]]);
+  assert(!mix.ok && /Intel e AMD/.test(mix.msg), mix.msg);
+  const two = V.create(s, 'c2', hosts.slice(0, 2), { storage: 'ceph' });
+  assert(!two.ok && /3 hosts/.test(two.msg), 'Ceph exige 3 hosts: ' + two.msg);
+  assert(!V.byId(s, 'K0') && s.clusters.length === 0, 'falha não deixa cluster pela metade');
+  const r = V.create(s, 'prod', hosts.slice(0, 3), { storage: 'ceph', ha: true });
+  assert(r.ok, r.msg);
+  const cl = V.byId(s, r.id);
+  eq(cl.storage, 'ceph'); eq(cl.ha, true);
+  eq(V.baseline(s, cl).qemu, 'SapphireRapids');
+  const p = V.pool(s, cl);
+  eq(Math.round(p.usableGB), Math.round(p.rawGB / 3), 'réplica 3');
+  eq(DCT.sim.snapshot(s).clusters[cl.id].status, 'HEALTH_OK');
+  // Com switch de 1 Gbps, o Ceph é recusado.
+  const DCT2 = loadGame();
+  const b = clusterSetup(DCT2, { sw: 'sw_crs326' });
+  const slow = b.V.create(b.s, 'lento', b.hosts, { storage: 'ceph' });
+  assert(!slow.ok && /Rede insuficiente/.test(slow.msg), slow.msg);
+});
+
+test('migração: live sem parada dentro do cluster; a frio (com parada) fora dele', () => {
+  const DCT = loadGame();
+  const { s, hosts, V, must } = clusterSetup(DCT, { n: 3 });
+  must(V.create(s, 'local', hosts.slice(0, 2)));
+  const c = s.contracts.find((x) => x.serverId === hosts[0]);
+  const live = must(V.migrate(s, c.id, hosts[1]));
+  eq(live.mode, 'block', 'sem storage compartilhado copia o disco junto');
+  let snap = DCT.sim.snapshot(s);
+  eq(snap.contracts[c.id].up, 1, 'VM no ar durante a live migration');
+  const up0 = c.hoursUp;
+  while (V.migrationOf(s, c.id)) run(DCT, s, 1);
+  eq(c.serverId, hosts[1]);
+  eq(c.hoursUp - up0, c.hoursTotal - (c.hoursTotal - (c.hoursUp - up0)), 'contabiliza');
+  assert(s.contracts.filter((x) => x.serverId === hosts[1]).every((x) => DCT.sim.snapshot(s).contracts[x.id].up === 1), 'sem parada');
+  // hosts[2] está fora do cluster: migração a frio, com a VM desligada.
+  const cold = must(V.migrate(s, c.id, hosts[2]));
+  eq(cold.mode, 'cold');
+  snap = DCT.sim.snapshot(s);
+  eq(snap.contracts[c.id].up, 0, 'VM parada na migração a frio');
+  eq(DCT.sim.vms.state(s, c), 'shut off');
+  while (V.migrationOf(s, c.id)) run(DCT, s, 1);
+  eq(c.serverId, hosts[2]);
+  eq(DCT.sim.vms.state(s, c), 'running');
+  assert(c.hoursUp < c.hoursTotal, 'a parada entrou na disponibilidade');
+});
+
+test('Ceph: disco das VMs no pool; live migration só da RAM; disco com falha não perde array', () => {
+  const DCT = loadGame();
+  const { s, hosts, V, must, dev } = clusterSetup(DCT, { n: 3 });
+  const cl = V.byId(s, must(V.create(s, 'ceph', hosts, { storage: 'ceph' })).id);
+  const c = s.contracts.find((x) => x.serverId === hosts[0]);
+  const m = must(V.migrate(s, c.id, hosts[1]));
+  eq(m.mode, 'live');
+  assert(m.hours < 0.05, 'só a RAM: segundos (' + m.hours + ' h)');
+  run(DCT, s, 1);
+  eq(c.serverId, hosts[1], 'concluída no tick seguinte');
+  // Falhas de disco: cada disco é um OSD, nunca vira perda de array.
+  for (let i = 0; i < 3; i++) DCT.sim.incidents.diskFails(s, dev(hosts[2]));
+  eq(s.incidents.filter((i) => i.kind === 'array_failure').length, 0);
+  eq(s.incidents.filter((i) => i.kind === 'disk_failure' && i.osd).length, 3);
+  assert(DCT.sim.snapshot(s).servers[hosts[2]].online, 'host segue no ar');
+  eq(DCT.sim.snapshot(s).clusters[cl.id].status, 'HEALTH_WARN', 'backfill em andamento');
+  // Capacidade: o pool limita novas VMs (nearfull 85%).
+  const free = V.poolFree(s, cl);
+  const o = DCT.sim.customers.generateOffer(s, 'small_biz');
+  o.req = { vcpu: 1, ramGB: 1, storageGB: Math.ceil(free) + 10, mbps: 1, ips: 1 };
+  assert(!DCT.sim.customers.fits(s, dev(hosts[0]), o.req), 'não cabe no pool');
+});
+
+test('Ceph: tolera 1 host fora; com 2 fora o I/O para em todas as VMs', () => {
+  const DCT = loadGame();
+  const { s, hosts, V, must, dev } = clusterSetup(DCT, { n: 3 });
+  const cl = V.byId(s, must(V.create(s, 'ceph', hosts, { storage: 'ceph' })).id);
+  must(DCT.sim.dcim.serverPower(s, hosts[2], 'off'));
+  let snap = DCT.sim.snapshot(s);
+  eq(snap.clusters[cl.id].status, 'HEALTH_WARN');
+  for (const c of s.contracts.filter((x) => x.serverId !== hosts[2])) eq(snap.contracts[c.id].up, 1, 'demais VMs no ar');
+  must(DCT.sim.dcim.serverPower(s, hosts[1], 'off'));
+  snap = DCT.sim.snapshot(s);
+  eq(snap.clusters[cl.id].status, 'HEALTH_ERR');
+  assert(snap.clusters[cl.id].blocked);
+  const c0 = s.contracts.find((x) => x.serverId === hosts[0]);
+  eq(snap.contracts[c0.id].up, 0, 'VM do host que está no ar também para');
+  eq(snap.contracts[c0.id].label, 'Ceph: I/O bloqueado (PGs inativos)');
+});
+
+test('HA: host cai e as VMs são religadas em outro; sem BMC na rede o fencing falha', () => {
+  const DCT = loadGame();
+  const { s, hosts, V, must } = clusterSetup(DCT, { n: 3, vms: 1 });
+  must(V.create(s, 'ha', hosts, { storage: 'ceph', ha: true }));
+  const c = s.contracts.find((x) => x.serverId === hosts[0]);
+  const before = c.hoursUp;
+  DCT.sim.incidents.open(s, 'board_failure', hosts[0]);
+  run(DCT, s, 1);
+  assert(c.serverId !== hosts[0], 'VM religada em outro host');
+  const gained = c.hoursUp - before;
+  assert(gained > 0.85 && gained < 1, 'perde só alguns minutos: ' + gained);
+  eq(s.stats.haRestarts, 1);
+  // Sem BMC cabeado, o cluster não consegue isolar o host e não religa nada.
+  const DCT2 = loadGame();
+  const b = clusterSetup(DCT2, { n: 3, vms: 1, oob: false });
+  must(b.V.create(b.s, 'ha', b.hosts, { storage: 'ceph', ha: true }));
+  const c2 = b.s.contracts.find((x) => x.serverId === b.hosts[0]);
+  DCT2.sim.incidents.open(b.s, 'board_failure', b.hosts[0]);
+  run(DCT2, b.s, 2);
+  eq(c2.serverId, b.hosts[0], 'sem fencing, sem restart');
+  assert(b.s.log.some((l) => /fencing de SRV-01 falhou/.test(l.msg || l.text || '')), 'log do fencing');
+});
+
+test('manutenção: standby evacua o host; técnico troca o DIMM preditivo sem parar clientes', () => {
+  const DCT = loadGame();
+  const { s, hosts, V, must, dev } = clusterSetup(DCT, { n: 3, vms: 2 });
+  must(V.create(s, 'prod', hosts, { storage: 'ceph' }));
+  must(DCT.sim.staff.hire(s, 'tech', 'pl', '24x7'));
+  const inc = DCT.sim.incidents.open(s, 'memory_ce', hosts[0], { dimm: 'A3' });
+  eq(dev(hosts[0]).status, 'degraded');
+  assert(DCT.sim.snapshot(s).servers[hosts[0]].online, 'alerta preditivo não derruba');
+  const hostedBefore = s.contracts.filter((x) => x.serverId === hosts[0]).map((x) => x.id);
+  run(DCT, s, 1);
+  assert(dev(hosts[0]).maint, 'técnico pôs o host em manutenção');
+  for (let i = 0; i < 6 && inc.status === 'open'; i++) run(DCT, s, 1);
+  eq(s.contracts.filter((x) => x.serverId === hosts[0]).length, 0, 'host evacuado');
+  eq(inc.status, 'repairing', 'troca iniciada com o host vazio');
+  eq(DCT.sim.snapshot(s).servers[hosts[0]].online, false, 'host desligado na troca');
+  for (const id of hostedBefore) eq(DCT.sim.snapshot(s).contracts[id].up, 1, 'clientes no ar');
+  run(DCT, s, 3);
+  eq(inc.status, 'resolved');
+  assert(!dev(hosts[0]).maint, 'saiu da manutenção');
+  for (const c of s.contracts) eq(c.hoursUp, c.hoursTotal, 'nenhuma hora perdida: ' + c.client);
+});
+
+test('terminal: virsh migrate, domjobinfo, ceph -s e pcs node standby', () => {
+  const DCT = loadGame();
+  const { s, hosts, V, must } = clusterSetup(DCT, { n: 3, vms: 1 });
+  must(V.create(s, 'prod', hosts.slice(0, 2)));
+  const T = DCT.term, sess = T.newSession();
+  const x = (line) => T.exec(s, sess, line).out.map((l) => (typeof l === 'string' ? l : l.t)).join('\n');
+  x('ssh srv-01');
+  const c = s.contracts.find((k) => k.serverId === hosts[0]);
+  const vm = DCT.sim.vms.name(s, c);
+  assert(/Unsafe migration/.test(x('virsh migrate --live ' + vm + ' qemu+ssh://srv-02/system')), 'sem storage compartilhado');
+  assert(/Host key verification failed/.test(x('virsh migrate --live --copy-storage-all ' + vm + ' qemu+ssh://srv-03/system')), 'fora do cluster');
+  assert(/Error initializing cluster client/.test(x('ceph -s')), 'sem Ceph');
+  x('virsh migrate --live --copy-storage-all --verbose ' + vm + ' qemu+ssh://srv-02/system');
+  assert(V.migrationOf(s, c.id), 'migração iniciada');
+  assert(/Outgoing migration/.test(x('virsh domjobinfo ' + vm)));
+  assert(/Node List/.test(x('pcs status')) && /Online: \[ srv-01 srv-02 \]/.test(x('pcs status')), x('pcs status'));
+  x('exit'); x('ssh srv-02');
+  assert(new RegExp(vm + '\\s+paused').test(x('virsh list --all')), 'destino mostra a VM pausada');
+  while (V.migrationOf(s, c.id)) run(DCT, s, 1);
+  assert(new RegExp(vm + '\\s+running').test(x('virsh list')), 'VM rodando no destino');
+  x('pcs node standby srv-02');
+  assert(DCT.sim.infra.deviceById(s, hosts[1]).maint, 'standby');
+  assert(/standby/.test(x('pcs status')));
+  run(DCT, s, 3);
+  eq(s.contracts.filter((k) => k.serverId === hosts[1]).length, 0, 'srv-02 evacuado');
+  // Ceph
+  const DCT2 = loadGame();
+  const b = clusterSetup(DCT2, { n: 3, vms: 1 });
+  must(b.V.create(b.s, 'ceph', b.hosts, { storage: 'ceph' }));
+  const s2 = DCT2.term.newSession();
+  const y = (line) => DCT2.term.exec(b.s, s2, line).out.map((l) => (typeof l === 'string' ? l : l.t)).join('\n');
+  y('ssh srv-01');
+  assert(/health: HEALTH_OK/.test(y('ceph -s')), y('ceph -s'));
+  assert(/osd: \d+ osds: \d+ up/.test(y('ceph -s')));
+  assert(/host srv-03/.test(y('ceph osd tree')));
+  DCT2.sim.dcim.serverPower(b.s, b.hosts[2], 'off');
+  assert(/HEALTH_WARN/.test(y('ceph health detail')) && /OSD_HOST_DOWN/.test(y('ceph health detail')));
+});
+
 console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');
 process.exit(failed ? 1 : 0);

@@ -51,7 +51,7 @@ DCT.data.staff = {
     tech: {
       label: 'Técnico de data center', short: 'Técnico DC', salary: 4200,
       desc: 'Remote hands: troca discos, fontes, ventoinhas, memória e cabos.',
-      handles: ['disk_failure', 'psu_failure', 'fan_failure', 'memory_failure', 'cable_failure'],
+      handles: ['disk_failure', 'psu_failure', 'fan_failure', 'memory_failure', 'memory_ce', 'cable_failure'],
     },
     net: {
       label: 'Analista de redes', short: 'Redes', salary: 8500,

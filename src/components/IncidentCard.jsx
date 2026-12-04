@@ -58,8 +58,26 @@ export default function IncidentCard({ state, inc, compact }) {
       {!compact && <div className="muted small">Aberto em {U.fmtDate(inc.openedAt)} · há {U.fmtDuration(h - inc.openedAt)} · {k.impact}.</div>}
       {compact && inc.status === 'open' && <div className="muted small">{k.impact}.</div>}
       {statusEl}
+      {inc.status === 'open' && inc.kind === 'memory_ce' && <MaintHint state={state} inc={inc} act={act} />}
       {inc.status === 'open' && <StaffHint state={state} inc={inc} />}
       {inc.status === 'open' && <TerminalHint state={state} inc={inc} k={k} ui={ui} />}
+    </div>
+  );
+}
+
+/** Troca planejada de DIMM: o host desliga — evacue as VMs antes. */
+function MaintHint({ state, inc, act }) {
+  const V = DCT.sim.virt;
+  const dev = DCT.sim.infra.deviceById(state, inc.targetId);
+  if (!dev) return null;
+  const vms = state.contracts.filter((c) => c.serverId === dev.id).length;
+  if (!vms) return <div className="inc-staff c-green small">{dev.name} está sem VMs: a troca não afeta clientes.</div>;
+  if (!V.clusterOf(state, dev.id)) return <div className="inc-staff c-amber small">A troca desliga {dev.name} por ~2 h e derruba {vms} VM(s). Fora de um cluster, só dá para migrá-las a frio (com parada).</div>;
+  return (
+    <div className="inc-staff small">
+      <span className="c-amber">A troca desliga {dev.name} e {vms} VM(s) estão nele. </span>
+      {dev.maint ? <span className="muted">Evacuando (modo de manutenção)…</span>
+        : <button className="btn tiny" onClick={() => act(V.setMaint(state, dev.id, true))}>Pôr em manutenção (live migration)</button>}
     </div>
   );
 }

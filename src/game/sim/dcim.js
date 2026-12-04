@@ -94,7 +94,7 @@ DCT.sim.dcim = (function () {
         for (const d of infra().devicesInRack(state, inc.targetId)) {
           (d.feeds || api.feedsOf(d)).forEach((f, idx) => { if (f === inc.feed) api.syslog(state, d.id, (opening ? 'hw:' : 'ok:') + 'psu_input', { info: String(idx) }); });
         }
-      } else if (['disk_failure', 'array_failure', 'psu_failure', 'memory_failure', 'fan_failure', 'board_failure', 'net_failure', 'vm_crash', 'disk_full'].includes(inc.kind)) {
+      } else if (['disk_failure', 'array_failure', 'psu_failure', 'memory_failure', 'memory_ce', 'fan_failure', 'board_failure', 'net_failure', 'vm_crash', 'disk_full'].includes(inc.kind)) {
         if (inc.kind === 'disk_failure' && opening && inc.slot == null) {
           // Baia do disco: a primeira ainda íntegra (mesma usada pela arte e pelo storcli).
           const dev = infra().deviceById(state, inc.targetId);
@@ -103,7 +103,7 @@ DCT.sim.dcim = (function () {
           while (used.has(s) && s < dev.config.driveCount - 1) s++;
           inc.slot = s;
         }
-        api.syslog(state, inc.targetId, (opening ? 'hw:' : 'ok:') + inc.kind, { info: inc.psu != null ? String(inc.psu) : inc.contract || '', slot: inc.slot });
+        api.syslog(state, inc.targetId, (opening ? 'hw:' : 'ok:') + inc.kind, { info: inc.psu != null ? String(inc.psu) : inc.dimm || inc.contract || '', slot: inc.slot });
       }
     },
 
@@ -702,6 +702,13 @@ DCT.sim.dcim = (function () {
       if (state.settings.autoCable) api.autoConnect(state, dev);
     },
     onUninstall(state, dev) {
+      const cl = DCT.sim.virt.clusterOf(state, dev.id);
+      if (cl) {
+        cl.hosts = cl.hosts.filter((x) => x !== dev.id);
+        if (cl.hosts.length < 2) state.clusters = state.clusters.filter((c) => c !== cl);
+        DCT.log(state, 'warn', dev.name + ' removido do cluster ' + cl.name + ' (desinstalado).');
+      }
+      delete dev.maint;
       for (const c of api.cablesOf(state, dev.id)) api.disconnect(state, c.id, { quiet: true });
       delete state.ifDown[dev.id];
       delete state.syslog[dev.id];
