@@ -942,8 +942,8 @@ test('progressão: requisitos do nível 2 bloqueiam a obra até serem cumpridos'
   assert(r.ok, r.msg);
   eq(s.level, 2);
   eq(s.room.width, 26); eq(s.room.height, 15); eq(s.room.baseSupplyKW, 100);
-  eq(s.money, money - 250000, 'obra cobrada');
-  eq(s.finance.month.capex - capex, 250000, 'obra entra como investimento');
+  eq(s.money, money - DCT.data.levels[1].cost, 'obra cobrada');
+  eq(s.finance.month.capex - capex, DCT.data.levels[1].cost, 'obra entra como investimento');
   eq(DCT.sim.snapshot(s).supplyKW >= 100, true);
   eq(DCT.sim.economy.estimateMonthly(s, DCT.sim.snapshot(s)).rent, 9000);
 });
