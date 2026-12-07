@@ -2234,5 +2234,39 @@ test('empresa: fundação, validação, renomear vira notícia e a sede trava de
   eq(DCT.save.slots().find((x) => x.id === 'auto').meta.company.name, 'Prisma Cloud');
 });
 
+// ---------- Mapa de sites ----------
+test('sites: distância e latência reais, free cooling pelo clima e escolha do próximo site', () => {
+  const DCT = loadGame();
+  const S = DCT.sim.sites;
+  const km = S.distanceKm('sao_paulo', 'rio');
+  assert(km > 340 && km < 380, 'SP–Rio ~360 km: ' + km);
+  assert(Math.abs(S.distanceKm('fortaleza', 'lisboa') - 5600) < 300, 'Fortaleza–Lisboa ~5.600 km');
+  eq(S.latencyMs('sao_paulo', 'sao_paulo'), 0);
+  assert(S.latencyMs('sao_paulo', 'rio') < 10 && S.latencyMs('sao_paulo', 'frankfurt') > 120, 'latência cresce com a distância');
+  assert(S.freeCooling('frankfurt') > S.freeCooling('curitiba') && S.freeCooling('curitiba') > S.freeCooling('fortaleza'), 'clima frio, mais free cooling');
+  eq(S.freeCooling('fortaleza'), 0);
+  assert(S.traits('fortaleza').some((t) => t.text === 'Hub de conectividade' && t.good));
+  for (const [id, c] of Object.entries(DCT.data.cities)) assert(Math.abs(c.lat) <= 90 && Math.abs(c.lon) <= 180 && c.note, id + ' com coordenadas e descrição');
+  for (const id of Object.keys(DCT.data.cities)) {
+    assert(S.REGIONS[S.region(id)], id + ' tem região');
+    for (const t of Object.keys(DCT.data.cities[id].demand || {})) assert(DCT.data.clientTypes[t], id + ': cliente ' + t + ' existe');
+  }
+  assert(Object.keys(S.REGIONS).every((r) => Object.keys(DCT.data.cities).some((id) => S.region(id) === r)), 'toda região tem cidade');
+  assert(S.latencyMs('sao_paulo', 'toquio') > 200 && S.freeCooling('estocolmo') === 0.95, 'Tóquio longe, Estocolmo fria');
+  eq(Object.keys(DCT.data.company.cities).every((id) => DCT.data.cities[id].country === 'BR'), true, 'sede só no Brasil');
+  const s = DCT.sim.newGame();
+  assert(!S.plan(s, 'sao_paulo').ok, 'não planeja na própria sede');
+  assert(!S.plan(s, 'atlantida').ok);
+  assert(S.plan(s, 'fortaleza').ok);
+  eq(S.planned(s), 'fortaleza');
+  assert(!S.unlocked(s), 'obra só no nível 3');
+  s.level = 3;
+  assert(S.unlocked(s));
+  assert(S.unplan(s).ok);
+  eq(S.planned(s), null);
+  const raw = JSON.parse(JSON.stringify(s)); delete raw.expansion;
+  eq(DCT.save.parse(JSON.stringify(raw)).state.expansion.planned, null, 'save antigo');
+});
+
 console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');
 process.exit(failed ? 1 : 0);

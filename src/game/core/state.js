@@ -68,6 +68,7 @@ DCT.state = {
       },
       samples: { hourly: [], daily: [] },
       objectives: { done: [] },
+      expansion: { planned: null }, // cidade do próximo site (DCT.sim.sites)
       // identidade da empresa (DCT.sim.company)
       company: { name: 'Minha Data Center', founder: '', slogan: '', city: 'sao_paulo', logo: 'server', color: DCT.data.company.colors[0], founded: 0, renamed: 0 },
       tutorial: { active: false, step: 0, done: false }, // tutorial guiado (DCT.sim.tutorial)

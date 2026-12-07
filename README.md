@@ -19,7 +19,7 @@ O documento de conceito completo está em [data_center_tycoon.md](data_center_ty
 | ![Terminal](docs/screenshots/terminal.jpg) **Terminal**: sessões ssh e BMC em abas, com comandos reais; o que se muda aqui muda o jogo. | ![DCNet](docs/screenshots/dcnet.jpg) **Página inicial da DCNet**: busca de produtos e atalhos para todos os sites. |
 | ![Mercado](docs/screenshots/mercado.jpg) **Mercado**: fatia de cada empresa na receita da região, os concorrentes (preço, reputação, foco, apagões e promoções) e as notícias do setor. | ![Tecnologia](docs/screenshots/tecnologia.jpg) **Tecnologia**: árvore de projetos de refrigeração, energia, operação e comercial, com pré-requisitos e efeitos. |
 | ![Eventos](docs/screenshots/eventos.jpg) **Eventos e campanhas**: linha do tempo dos próximos 30 dias, decisões de cada evento, auditorias com checklist e campanhas de marketing. | ![Tutorial](docs/screenshots/tutorial.jpg) **Tutorial guiado**: o passo atual num cartão, com o lugar certo destacado na tela; o passo conclui sozinho quando a ação é feita. |
-| ![Segurança](docs/screenshots/seguranca.jpg) **Segurança**: ataques DDoS em andamento com o NetFlow e as defesas, blackholes, planos Anti-DDoS, gerência do roteador de borda e boletins de segurança dos hosts. | |
+| ![Segurança](docs/screenshots/seguranca.jpg) **Segurança**: ataques DDoS em andamento com o NetFlow e as defesas, blackholes, planos Anti-DDoS, gerência do roteador de borda e boletins de segurança dos hosts. | ![Mapa de sites](docs/screenshots/mapa.jpg) **Mapa de sites**: globo para girar e dar zoom, com 41 cidades dos principais polos de data centers do mundo; cada uma mostra latência até a sede, clima, energia, terreno e demanda. |
 
 ## Como rodar
 
@@ -146,6 +146,18 @@ A tela **Segurança** reúne três frentes, todas com a saída paga (operadora o
 - **Roteador de borda**: vem com telnet, ftp, web, API e Winbox abertos para a internet. Fechar custa R$ 400 com o técnico remoto ou é de graça pelo terminal (`/ip service disable ...` ou uma regra de input drop na WAN; `no ip http server`; `delete system services ...` + `commit`). Exposto, ele acaba numa botnet: dispara ataques, ocupa 60% do link e, depois de 12 h, a operadora suspende o circuito por abuso. A limpeza é reinstalar ou, no RouterOS, remover o agendador e o usuário do invasor e fechar a gerência.
 - **Boletins de segurança**: a cada 40 a 70 dias sai uma falha no OpenSSH, no kernel ou no libvirt dos hosts. A exploração começa em poucos dias; host sem a correção pode ser invadido por um minerador de criptomoeda (`kdevtmpfsi`), que rouba CPU das VMs (uptime × 0,6). Atualize pelo suporte (R$ 150 por host, grátis com a tecnologia de Automação) ou pelo terminal (`apt update` → `apt upgrade`). A correção do kernel só vale depois do reboot. Para limpar uma invasão pelo terminal: `kill -9 <pid>` **e** `crontab -r`; só o kill, o minerador volta em 1 h.
 
+## Mapa de sites
+
+A tela **Mapa de sites** é um globo terrestre: arraste para girar, use a roda do mouse para zoom e clique numa cidade. A faixa escura mostra onde é noite na hora do jogo. São 41 cidades com coordenadas reais: 12 no Brasil (onde fica a sede) e os principais polos de data centers do mundo, como Ashburn, Nova York, Santa Clara, Londres, Frankfurt, Amsterdã, Estocolmo, Singapura, Tóquio, Mumbai, Joanesburgo e Dubai.
+
+- **Latência** até a sede: a luz anda ~200 km/ms na fibra e a rota real é ~1,5× a distância em linha reta, mais ~2 ms de equipamentos. São Paulo–Rio dá ~7 ms; São Paulo–Tóquio, ~280 ms.
+- **Free cooling**: quanto mais fria a cidade, mais horas por ano o ar de fora resfria a sala (Estocolmo 95%, Curitiba 50%, Fortaleza 0%).
+- **Energia, terreno, conectividade e rede elétrica**: Ashburn e Dallas têm energia barata; Londres, Frankfurt e Singapura são caras; Joanesburgo tem cortes programados.
+- **Demanda**: Brasília atrai governo, Nova York e Londres atraem bancos, Ashburn e Santa Clara atraem treinamento de IA.
+- **Riscos** reais de cada região: terremotos, furacões, enchentes, restrições a novos data centers.
+
+Dá para marcar a cidade do segundo data center desde o começo; a obra libera no nível 3.
+
 ## IA e GPUs
 
 Os clientes de IA pagam bem, mas exigem hardware caro e uma sala preparada para o calor.
@@ -193,6 +205,7 @@ src/components/, src/views/   interface React (src/views/shop/ = sites da DCNet,
 - **Tutorial** (`src/game/sim/tutorial.js`, cartão em `src/components/Tutorial.jsx`): passos com verificação sobre o estado real, progresso salvo em `state.tutorial`; a interface destaca os elementos marcados com `data-tut`.
 - **Eventos e campanhas** (`src/game/sim/events.js`, dados em `src/game/data/events.js`): agenda, início e fim de cada evento, ações do jogador, auditoria e campanhas. `DCT.sim.mods` junta os efeitos de tecnologias, eventos e campanhas.
 - **Empresa** (`src/game/sim/company.js`, dados em `src/game/data/company.js`): identidade do jogador em `state.company` (nome, fundador, slogan, sede, logo e cor), validação, sugestões e as cidades com coordenadas reais.
+- **Sites** (`src/game/sim/sites.js`, cidades em `src/game/data/cities.js`, globo em `src/components/Globe.jsx`): distância (haversine), latência, free cooling e a cidade planejada em `state.expansion`. O globo usa projeção ortográfica do d3-geo sobre o mapa do Natural Earth (world-atlas) desenhado em Canvas 2D, com o mapa detalhado carregado sob demanda.
 - **Segurança** (`src/game/sim/security.js`, dados em `src/game/data/security.js`): ataques DDoS e a mitigação de cada um (`mitigation`), tráfego hostil somado ao link no snapshot, blackholes, planos Anti-DDoS, estado da gerência de cada roteador de borda e boletins por host. Os comandos ficam em `terminal/netos.js` e `terminal/linux.js`.
 - **Tecnologia** (`src/game/sim/research.js`, dados em `src/game/data/research.js`): projeto em andamento e os efeitos (`mult`, `add`, `flag`, `bidBonus`) que energia, refrigeração, incidentes, ofertas e disputas consultam.
 - **Virtualização** (`src/game/sim/virt.js`, terminal em `src/game/terminal/cluster.js`): clusters, pool Ceph, plano e execução de migrações, saúde do cluster, evacuação e HA com fencing.

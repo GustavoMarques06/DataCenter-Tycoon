@@ -1,0 +1,152 @@
+/**
+ * Cidades onde dá para ter um data center: a sede (só no Brasil) e os
+ * próximos sites (Brasil e exterior). Coordenadas e clima são reais
+ * (temperatura média anual aproximada). Os demais números são aproximações
+ * para o jogo:
+ *
+ *  tempC   temperatura média anual (°C): define as horas de free cooling
+ *  power   preço da energia relativo ao da sede inicial (1 = R$ 0,85/kWh)
+ *  rent    custo do terreno/aluguel relativo
+ *  conn    conectividade de 1 a 5 (pontos de troca de tráfego, cabos submarinos, rotas de fibra)
+ *  grid    confiabilidade da rede elétrica de 1 a 5
+ *  demand  peso de cada segmento de cliente na região (1 = média)
+ *  region  região do mundo (am, eu, as, af), só para as cidades fora do Brasil
+ *  risks   riscos conhecidos da região
+ */
+globalThis.DCT = globalThis.DCT || {};
+DCT.data = DCT.data || {};
+
+DCT.data.cities = {
+  // ---------------- Brasil ----------------
+  sao_paulo: { name: 'São Paulo', uf: 'SP', country: 'BR', lat: -23.55, lon: -46.63, tempC: 19.6, power: 1, rent: 1.3, conn: 5, grid: 4,
+    demand: { bank: 1.6, corporate: 1.4, ecommerce: 1.3 }, risks: [],
+    note: 'Maior mercado de data centers da América Latina, com o maior ponto de troca de tráfego do país (IX.br São Paulo).' },
+  barueri: { name: 'Barueri', uf: 'SP', country: 'BR', lat: -23.51, lon: -46.88, tempC: 20, power: 1, rent: 1.2, conn: 5, grid: 4,
+    demand: { corporate: 1.3, bank: 1.3 }, risks: [],
+    note: 'Polo de data centers em Alphaville e Tamboré, a poucos quilômetros da capital paulista.' },
+  campinas: { name: 'Campinas', uf: 'SP', country: 'BR', lat: -22.91, lon: -47.06, tempC: 21.4, power: 0.98, rent: 1, conn: 4, grid: 4,
+    demand: { ai_training: 1.3, ai_vision: 1.2, startup: 1.2 }, risks: [],
+    note: 'Corredor de fibra entre a capital e o interior, com universidades e centros de pesquisa por perto.' },
+  rio: { name: 'Rio de Janeiro', uf: 'RJ', country: 'BR', lat: -22.91, lon: -43.17, tempC: 23.8, power: 1.12, rent: 1.2, conn: 4, grid: 3,
+    demand: { corporate: 1.3, government: 1.2 }, risks: ['Energia mais cara que a média'],
+    note: 'Segundo maior mercado do país, com chegada de cabos submarinos e sedes de grandes empresas de energia.' },
+  fortaleza: { name: 'Fortaleza', uf: 'CE', country: 'BR', lat: -3.73, lon: -38.53, tempC: 27, power: 0.95, rent: 0.8, conn: 5, grid: 4,
+    demand: { ecommerce: 1.1 }, risks: [],
+    note: 'Principal ponto de chegada de cabos submarinos do Brasil, com ligações diretas para a América do Norte, a Europa (EllaLink) e a África.' },
+  porto_alegre: { name: 'Porto Alegre', uf: 'RS', country: 'BR', lat: -30.03, lon: -51.23, tempC: 19.5, power: 0.97, rent: 0.85, conn: 3, grid: 4,
+    demand: { corporate: 1.1, small_biz: 1.1 }, risks: ['Enchentes (como as de maio de 2024)'],
+    note: 'Inverno frio que favorece o free cooling e proximidade com Argentina e Uruguai.' },
+  curitiba: { name: 'Curitiba', uf: 'PR', country: 'BR', lat: -25.43, lon: -49.27, tempC: 17, power: 0.93, rent: 0.9, conn: 3, grid: 4,
+    demand: { corporate: 1.1, startup: 1.1 }, risks: [],
+    note: 'A capital mais fria do país: boa parte do ano dá para resfriar com o ar de fora.' },
+  belo_horizonte: { name: 'Belo Horizonte', uf: 'MG', country: 'BR', lat: -19.92, lon: -43.94, tempC: 21.5, power: 1, rent: 0.9, conn: 3, grid: 4,
+    demand: { corporate: 1.1, startup: 1.1 }, risks: [],
+    note: 'Centro de Minas Gerais, a meio caminho entre o Sudeste e o Nordeste.' },
+  brasilia: { name: 'Brasília', uf: 'DF', country: 'BR', lat: -15.79, lon: -47.88, tempC: 21.2, power: 0.95, rent: 1, conn: 3, grid: 4,
+    demand: { government: 2.5, bank: 1.2 }, risks: [],
+    note: 'Sede do governo federal: os órgãos públicos preferem dados perto de casa.' },
+  recife: { name: 'Recife', uf: 'PE', country: 'BR', lat: -8.05, lon: -34.88, tempC: 25.8, power: 0.98, rent: 0.8, conn: 3, grid: 4,
+    demand: { startup: 1.4 }, risks: [],
+    note: 'Polo de tecnologia do Porto Digital, no Nordeste.' },
+  salvador: { name: 'Salvador', uf: 'BA', country: 'BR', lat: -12.97, lon: -38.5, tempC: 25.3, power: 0.97, rent: 0.8, conn: 3, grid: 4,
+    demand: { small_biz: 1.1, ecommerce: 1.1 }, risks: [],
+    note: 'Maior cidade do Nordeste, com chegada de cabo submarino.' },
+  florianopolis: { name: 'Florianópolis', uf: 'SC', country: 'BR', lat: -27.6, lon: -48.55, tempC: 20.8, power: 0.92, rent: 1, conn: 3, grid: 4,
+    demand: { startup: 1.6, ai_inference: 1.2 }, risks: [],
+    note: 'Polo de empresas de software do Sul, com energia mais barata que a média.' },
+
+  // ---------------- Américas ----------------
+  buenos_aires: { name: 'Buenos Aires', uf: 'Argentina', country: 'AR', region: 'am', lat: -34.6, lon: -58.38, tempC: 18, power: 0.7, rent: 0.9, conn: 4, grid: 3,
+    demand: { ecommerce: 1.2, startup: 1.2 }, risks: ['Inflação e câmbio instáveis'],
+    note: 'Principal mercado de data centers da Argentina, ligado ao Brasil por fibra terrestre e cabos submarinos.' },
+  santiago: { name: 'Santiago', uf: 'Chile', country: 'CL', region: 'am', lat: -33.45, lon: -70.67, tempC: 14.6, power: 1.05, rent: 1.1, conn: 4, grid: 4,
+    demand: { corporate: 1.2, ai_inference: 1.2 }, risks: ['Terremotos'],
+    note: 'Hub da costa do Pacífico na América do Sul, com clima seco e ameno que favorece o free cooling.' },
+  bogota: { name: 'Bogotá', uf: 'Colômbia', country: 'CO', region: 'am', lat: 4.71, lon: -74.07, tempC: 13.5, power: 0.9, rent: 0.9, conn: 3, grid: 3,
+    demand: { ecommerce: 1.1, corporate: 1.1 }, risks: [],
+    note: 'A 2.600 m de altitude, o ar fresco o ano inteiro reduz o gasto com refrigeração.' },
+  queretaro: { name: 'Querétaro', uf: 'México', country: 'MX', region: 'am', lat: 20.59, lon: -100.39, tempC: 18.7, power: 0.85, rent: 0.8, conn: 3, grid: 3,
+    demand: { ecommerce: 1.3, ai_inference: 1.2 }, risks: ['Escassez de água'],
+    note: 'O polo de data centers que mais cresce no México, no centro do país.' },
+  miami: { name: 'Miami', uf: 'EUA', country: 'US', region: 'am', lat: 25.76, lon: -80.19, tempC: 25.2, power: 0.62, rent: 1.8, conn: 5, grid: 4,
+    demand: { ecommerce: 1.4, corporate: 1.2, bank: 1.2 }, risks: ['Furacões'],
+    note: 'Porta de entrada da América Latina nos EUA: quase todos os cabos submarinos da região chegam ao NAP of the Americas.' },
+  ashburn: { name: 'Ashburn', uf: 'EUA', country: 'US', region: 'am', lat: 39.04, lon: -77.49, tempC: 13, power: 0.55, rent: 1.6, conn: 5, grid: 5,
+    demand: { ai_training: 1.8, ai_inference: 1.5, corporate: 1.2 }, risks: ['Fila longa para ligar energia nova'],
+    note: 'O "Data Center Alley" na Virgínia: a maior concentração de data centers do mundo.' },
+  nova_york: { name: 'Nova York', uf: 'EUA', country: 'US', region: 'am', lat: 40.71, lon: -74.01, tempC: 13, power: 1.1, rent: 2.2, conn: 5, grid: 4,
+    demand: { bank: 1.8, corporate: 1.4, ecommerce: 1.2 }, risks: ['Furacões (como o Sandy, em 2012)'],
+    note: 'Wall Street e os data centers de Nova Jersey (Secaucus, Carteret), onde as bolsas negociam em microssegundos.' },
+  chicago: { name: 'Chicago', uf: 'EUA', country: 'US', region: 'am', lat: 41.88, lon: -87.63, tempC: 10.5, power: 0.65, rent: 1.3, conn: 5, grid: 5,
+    demand: { bank: 1.6, corporate: 1.2 }, risks: [],
+    note: 'Sede da CME, a maior bolsa de derivativos do mundo, e um dos principais entroncamentos de fibra dos EUA.' },
+  dallas: { name: 'Dallas', uf: 'EUA', country: 'US', region: 'am', lat: 32.78, lon: -96.8, tempC: 19.3, power: 0.55, rent: 1.1, conn: 4, grid: 3,
+    demand: { corporate: 1.3, ai_training: 1.4 }, risks: ['Rede isolada do Texas (apagão de fevereiro de 2021)'],
+    note: 'Terreno e energia baratos no centro dos EUA, um dos mercados de data centers que mais crescem no país.' },
+  santa_clara: { name: 'Santa Clara', uf: 'EUA', country: 'US', region: 'am', lat: 37.35, lon: -121.95, tempC: 15.5, power: 1.15, rent: 2.1, conn: 5, grid: 4,
+    demand: { startup: 1.7, ai_training: 1.6, ai_inference: 1.5 }, risks: ['Terremotos'],
+    note: 'No Vale do Silício, perto das sedes das maiores empresas de tecnologia e de IA do mundo.' },
+  toronto: { name: 'Toronto', uf: 'Canadá', country: 'CA', region: 'am', lat: 43.65, lon: -79.38, tempC: 9.4, power: 0.6, rent: 1.3, conn: 4, grid: 5,
+    demand: { bank: 1.4, corporate: 1.2, ai_inference: 1.2 }, risks: [],
+    note: 'Centro financeiro do Canadá, com clima frio e energia limpa e barata da rede de Ontário.' },
+
+  // ---------------- Europa ----------------
+  lisboa: { name: 'Lisboa', uf: 'Portugal', country: 'PT', region: 'eu', lat: 38.72, lon: -9.14, tempC: 17.4, power: 1.2, rent: 1.3, conn: 4, grid: 5,
+    demand: { corporate: 1.2, startup: 1.2 }, risks: ['Apagão ibérico de abril de 2025'],
+    note: 'Ligada a Fortaleza pelo cabo EllaLink, que chega em Sines: a rota mais curta entre o Brasil e a Europa.' },
+  madri: { name: 'Madri', uf: 'Espanha', country: 'ES', region: 'eu', lat: 40.42, lon: -3.7, tempC: 15, power: 1.1, rent: 1.1, conn: 4, grid: 4,
+    demand: { corporate: 1.2, ecommerce: 1.2 }, risks: ['Apagão ibérico de abril de 2025'],
+    note: 'Ponte natural entre a Europa e a América Latina, com o mercado de data centers que mais cresce no sul da Europa.' },
+  marselha: { name: 'Marselha', uf: 'França', country: 'FR', region: 'eu', lat: 43.3, lon: 5.37, tempC: 15.8, power: 1.1, rent: 1.2, conn: 5, grid: 5,
+    demand: { ecommerce: 1.1, corporate: 1.1 }, risks: [],
+    note: 'Cerca de 18 cabos submarinos chegam aqui: a porta da Europa para a África, o Oriente Médio e a Ásia.' },
+  paris: { name: 'Paris', uf: 'França', country: 'FR', region: 'eu', lat: 48.86, lon: 2.35, tempC: 12.3, power: 1.1, rent: 1.6, conn: 5, grid: 5,
+    demand: { corporate: 1.3, ai_training: 1.3, government: 1.1 }, risks: [],
+    note: 'Energia nuclear de baixa emissão, o France-IX e um polo de laboratórios de IA.' },
+  londres: { name: 'Londres', uf: 'Reino Unido', country: 'GB', region: 'eu', lat: 51.51, lon: -0.13, tempC: 11.3, power: 1.7, rent: 2.2, conn: 5, grid: 4,
+    demand: { bank: 1.8, corporate: 1.4 }, risks: ['Falta de capacidade elétrica no oeste da cidade'],
+    note: 'Maior mercado de data centers da Europa, com o LINX e a City de Londres, um dos maiores centros financeiros do mundo.' },
+  amsterda: { name: 'Amsterdã', uf: 'Holanda', country: 'NL', region: 'eu', lat: 52.37, lon: 4.9, tempC: 10.5, power: 1.5, rent: 1.7, conn: 5, grid: 5,
+    demand: { ecommerce: 1.3, corporate: 1.3 }, risks: ['Restrições a novos data centers'],
+    note: 'Sede do AMS-IX, um dos maiores pontos de troca de tráfego do mundo, no "FLAP" com Frankfurt, Londres e Paris.' },
+  frankfurt: { name: 'Frankfurt', uf: 'Alemanha', country: 'DE', region: 'eu', lat: 50.11, lon: 8.68, tempC: 10.6, power: 1.75, rent: 1.9, conn: 5, grid: 5,
+    demand: { bank: 1.5, corporate: 1.4, ai_training: 1.2 }, risks: [],
+    note: 'Sede do DE-CIX, um dos maiores pontos de troca de tráfego do mundo, e o maior mercado de data centers da Europa continental.' },
+  dublin: { name: 'Dublin', uf: 'Irlanda', country: 'IE', region: 'eu', lat: 53.35, lon: -6.26, tempC: 9.8, power: 1.6, rent: 1.5, conn: 4, grid: 3,
+    demand: { corporate: 1.5 }, risks: ['Novas ligações de energia suspensas na região'],
+    note: 'Sede europeia das grandes empresas de tecnologia, com clima frio e úmido ideal para o free cooling.' },
+  estocolmo: { name: 'Estocolmo', uf: 'Suécia', country: 'SE', region: 'eu', lat: 59.33, lon: 18.07, tempC: 7.5, power: 0.6, rent: 1, conn: 4, grid: 5,
+    demand: { ai_training: 1.4, corporate: 1.1 }, risks: [],
+    note: 'Energia hidrelétrica barata, frio o ano todo e o calor dos servidores reaproveitado no aquecimento da cidade.' },
+
+  // ---------------- Ásia e Oceania ----------------
+  mumbai: { name: 'Mumbai', uf: 'Índia', country: 'IN', region: 'as', lat: 19.08, lon: 72.88, tempC: 27.2, power: 0.9, rent: 1, conn: 5, grid: 3,
+    demand: { ecommerce: 1.5, startup: 1.3, bank: 1.2 }, risks: ['Monções e alagamentos'],
+    note: 'Principal mercado de data centers da Índia, onde chega a maior parte dos cabos submarinos do país.' },
+  singapura: { name: 'Singapura', uf: 'Singapura', country: 'SG', region: 'as', lat: 1.35, lon: 103.82, tempC: 27.5, power: 1.6, rent: 2.5, conn: 5, grid: 5,
+    demand: { bank: 1.6, ecommerce: 1.4, ai_inference: 1.3 }, risks: ['Novas licenças de data center são raras'],
+    note: 'O hub do Sudeste Asiático: dezenas de cabos submarinos e as sedes regionais de bancos e empresas de nuvem.' },
+  hong_kong: { name: 'Hong Kong', uf: 'China', country: 'HK', region: 'as', lat: 22.32, lon: 114.17, tempC: 23.5, power: 1.3, rent: 2.4, conn: 5, grid: 5,
+    demand: { bank: 1.7, corporate: 1.3 }, risks: ['Tufões'],
+    note: 'Centro financeiro e porta de entrada para a China, com um dos maiores pontos de troca de tráfego da Ásia.' },
+  seul: { name: 'Seul', uf: 'Coreia do Sul', country: 'KR', region: 'as', lat: 37.57, lon: 126.98, tempC: 12.8, power: 0.95, rent: 1.6, conn: 4, grid: 5,
+    demand: { ai_training: 1.3, ecommerce: 1.3, corporate: 1.2 }, risks: [],
+    note: 'Uma das redes de banda larga mais rápidas do mundo e grandes fabricantes de memória e chips por perto.' },
+  toquio: { name: 'Tóquio', uf: 'Japão', country: 'JP', region: 'as', lat: 35.68, lon: 139.69, tempC: 15.8, power: 1.4, rent: 2.2, conn: 5, grid: 5,
+    demand: { corporate: 1.5, ai_inference: 1.3, bank: 1.2 }, risks: ['Terremotos'],
+    note: 'Maior mercado de data centers da Ásia fora da China, com prédios preparados para terremotos.' },
+  sydney: { name: 'Sydney', uf: 'Austrália', country: 'AU', region: 'as', lat: -33.87, lon: 151.21, tempC: 18, power: 1.3, rent: 1.6, conn: 4, grid: 4,
+    demand: { corporate: 1.3, government: 1.2 }, risks: [],
+    note: 'Principal hub da Oceania, onde chegam os cabos que ligam a Austrália à Ásia e aos EUA.' },
+
+  // ---------------- África e Oriente Médio ----------------
+  luanda: { name: 'Luanda', uf: 'Angola', country: 'AO', region: 'af', lat: -8.84, lon: 13.23, tempC: 25.8, power: 0.45, rent: 0.9, conn: 3, grid: 2,
+    demand: { corporate: 1.1, small_biz: 1.1 }, risks: [],
+    note: 'Do outro lado do cabo SACS, que liga Fortaleza a Angola: a ponte entre o Brasil e a África.' },
+  joanesburgo: { name: 'Joanesburgo', uf: 'África do Sul', country: 'ZA', region: 'af', lat: -26.2, lon: 28.05, tempC: 16, power: 0.7, rent: 0.8, conn: 4, grid: 1,
+    demand: { bank: 1.3, corporate: 1.2 }, risks: ['Cortes de energia programados (load shedding)'],
+    note: 'Maior mercado de data centers da África, a 1.750 m de altitude, com o ar fresco a favor da refrigeração.' },
+  dubai: { name: 'Dubai', uf: 'Emirados Árabes', country: 'AE', region: 'af', lat: 25.2, lon: 55.27, tempC: 28.2, power: 0.75, rent: 1.4, conn: 4, grid: 4,
+    demand: { corporate: 1.3, government: 1.2, ai_training: 1.2 }, risks: [],
+    note: 'Hub do Oriente Médio entre a Europa e a Ásia, com grandes investimentos em IA.' },
+};

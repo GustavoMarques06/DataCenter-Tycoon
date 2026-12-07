@@ -2,7 +2,7 @@ import DCT from '../game';
 import { useGame } from '../ui/useGame';
 import { useUI } from '../ui/UIContext';
 import { play } from '../ui/sound';
-import { LayoutDashboard, LayoutGrid, ShoppingCart, FileText, TriangleAlert, Wallet, Cable, SquareTerminal, Building2, Boxes, Globe, Swords, FlaskConical, CalendarDays, GraduationCap, ShieldAlert } from 'lucide-react';
+import { LayoutDashboard, LayoutGrid, ShoppingCart, FileText, TriangleAlert, Wallet, Cable, SquareTerminal, Building2, Boxes, Globe, Swords, FlaskConical, CalendarDays, GraduationCap, ShieldAlert, Earth } from 'lucide-react';
 
 export const VIEWS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -19,6 +19,7 @@ export const VIEWS = [
   { id: 'finance', label: 'Financeiro', icon: Wallet },
   { id: 'research', label: 'Tecnologia', icon: FlaskConical },
   { id: 'company', label: 'Empresa', icon: Building2 },
+  { id: 'sites', label: 'Mapa de sites', icon: Earth },
 ];
 
 export default function Sidebar() {

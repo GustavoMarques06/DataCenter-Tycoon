@@ -27,8 +27,9 @@ import Market from './views/Market';
 import Research from './views/Research';
 import Events from './views/Events';
 import Security from './views/Security';
+import Sites from './views/Sites';
 
-const VIEW_COMPONENTS = { dashboard: Dashboard, floor: FloorPlan, shop: Shop, contracts: Contracts, incidents: Incidents, finance: Finance, dcim: Dcim, terminal: Terminal, company: Company, virt: Virtualization, market: Market, research: Research, events: Events, security: Security };
+const VIEW_COMPONENTS = { dashboard: Dashboard, floor: FloorPlan, shop: Shop, contracts: Contracts, incidents: Incidents, finance: Finance, dcim: Dcim, terminal: Terminal, company: Company, virt: Virtualization, market: Market, research: Research, events: Events, security: Security, sites: Sites };
 
 export default function App({ isNew }) {
   const [view, setView] = useState('floor');
