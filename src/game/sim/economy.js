@@ -59,6 +59,8 @@ DCT.sim.economy = (function () {
       const payroll = DCT.sim.staff.payroll(state);
       if (payroll) api.expense(state, 'Folha de pagamento', payroll / days);
       api.expense(state, 'Internet', DCT.sim.network.monthlyCost(state) / days);
+      const ddos = DCT.sim.security.monthlyCost(state);
+      if (ddos) api.expense(state, 'Proteção Anti-DDoS', ddos / days);
       const ipCost = DCT.sim.dcim.monthlyIpCost(state);
       if (ipCost) api.expense(state, 'Blocos IPv4', ipCost / days);
       api.expense(state, 'Manutenção', (DCT.sim.infra.installedValue(state) * cfg.MAINTENANCE_RATE) / days);
@@ -87,7 +89,7 @@ DCT.sim.economy = (function () {
       const energy = snap.totalKW * hours * api.kwhPrice(state);
       const rent = DCT.sim.progression.rent(state);
       const payroll = DCT.sim.staff.payroll(state);
-      const internet = DCT.sim.network.monthlyCost(state) + DCT.sim.dcim.monthlyIpCost(state);
+      const internet = DCT.sim.network.monthlyCost(state) + DCT.sim.dcim.monthlyIpCost(state) + DCT.sim.security.monthlyCost(state);
       const maintenance = DCT.sim.infra.installedValue(state) * cfg.MAINTENANCE_RATE;
       const expenses = energy + rent + internet + maintenance + payroll;
       return { revenue, energy, rent, internet, maintenance, payroll, expenses, profit: revenue - expenses };

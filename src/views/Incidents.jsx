@@ -11,17 +11,18 @@ import { U } from '../ui/helpers';
 import { Panel, Empty } from '../components/common';
 import { useWidth, SERIES, STATUS } from '../components/charts';
 import IncidentCard from '../components/IncidentCard';
-import { AlertOctagon, Wrench, Timer, Wallet, Activity, Cpu, Network, Zap, Snowflake, Code } from 'lucide-react';
+import { AlertOctagon, Wrench, Timer, Wallet, Activity, Cpu, Network, Zap, Snowflake, Code, ShieldAlert } from 'lucide-react';
 
 export const INC_CAT = {
   disk_failure: 'hw', array_failure: 'hw', psu_failure: 'hw', memory_failure: 'hw', memory_ce: 'hw', gpu_failure: 'hw', fan_failure: 'hw', board_failure: 'hw',
   net_failure: 'net', cable_failure: 'net', port_errdisable: 'net', isp_outage: 'net',
   crac_failure: 'cool', ups_failure: 'power', gen_failure: 'power', pdu_trip: 'power', power_outage: 'power',
   vm_crash: 'sw', disk_full: 'sw',
+  ddos: 'sec', router_botnet: 'sec', host_compromise: 'sec',
 };
 export const CATS = {
   hw: { label: 'Hardware', icon: Cpu }, net: { label: 'Rede', icon: Network }, power: { label: 'Energia', icon: Zap },
-  cool: { label: 'Refrigeração', icon: Snowflake }, sw: { label: 'Software', icon: Code },
+  cool: { label: 'Refrigeração', icon: Snowflake }, sw: { label: 'Software', icon: Code }, sec: { label: 'Segurança', icon: ShieldAlert },
 };
 /** Gravidade pelo efeito: derruba serviço / degrada / só software. */
 export function severity(kind) {
@@ -202,7 +203,7 @@ export default function Incidents() {
                     <td>{DCT.sim.incidents.title(state, i)}</td>
                     <td className="mono small">{U.fmtDate(i.openedAt)}</td>
                     <td className="mono">{U.fmtDuration(i.resolvedAt - i.openedAt)}</td>
-                    <td>{i.outcome === 'array' ? <span className="c-red">Perdido junto com o array</span> : i.kind === 'array_failure' ? <span className="c-red">Array recriado (dados perdidos)</span> : K[i.kind].auto ? 'Normalizado' : i.kind === 'disk_failure' ? 'Disco trocado + rebuild' : 'Reparado'}</td>
+                    <td>{i.outcome === 'array' ? <span className="c-red">Perdido junto com o array</span> : i.kind === 'array_failure' ? <span className="c-red">Array recriado (dados perdidos)</span> : i.kind === 'ddos' ? (i.mitigated && i.mitigated !== 'partial' ? 'Mitigado' : <span className="c-amber">Chegou ao link</span>) : (i.kind === 'router_botnet' || i.kind === 'host_compromise') && !i.cost ? 'Limpo pelo terminal' : K[i.kind].auto ? 'Normalizado' : i.kind === 'disk_failure' ? 'Disco trocado + rebuild' : 'Reparado'}</td>
                     <td className="mono">{i.cost ? U.fmtMoney(i.cost) : '—'}</td>
                   </tr>
                 ))}

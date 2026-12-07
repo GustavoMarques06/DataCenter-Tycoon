@@ -44,6 +44,7 @@ DCT.sim.tick = function (state) {
   S.economy.hourly(state, snap);
   S.customers.hourly(state, snap);
   S.events.hourly(state, snap);
+  S.security.hourly(state, snap);
 
   // Amostras horárias para gráficos
   state.samples.hourly.push({ h, temp: state.thermal.roomTemp, itKW: snap.itKW, totalKW: snap.totalKW });

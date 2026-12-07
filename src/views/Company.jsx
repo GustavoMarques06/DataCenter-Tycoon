@@ -440,6 +440,7 @@ const CHAPTERS = [
   { title: 'Mercado', ids: ['rival_win', 'share_5', 'top_3'] },
   { title: 'Eventos', ids: ['campaign', 'urgent_ok', 'audit_ok', 'bf_ok'] },
   { title: 'Tecnologia', ids: ['tech_first', 'pue_15', 'tech_6'] },
+  { title: 'Segurança', ids: ['edge_hardened', 'patch_all', 'ddos_mitigated'] },
   { title: 'IA e GPUs', ids: ['gpu_first', 'ai_client', 'liquid'] },
   { title: 'Expansão', ids: ['level_2', 'level_3', 'level_4'] },
 ];
@@ -450,6 +451,7 @@ const GO = {
   gpu_first: 'shop', ai_client: 'contracts', liquid: 'research',
   campaign: 'events', urgent_ok: 'contracts', audit_ok: 'events', bf_ok: 'events',
   tech_first: 'research', pue_15: 'research', tech_6: 'research',
+  edge_hardened: 'security', patch_all: 'security', ddos_mitigated: 'security',
   profit_month: 'finance', contracts_5: 'contracts', mrr_20k: 'contracts', racks_5: 'floor', rep_70: 'contracts',
 };
 

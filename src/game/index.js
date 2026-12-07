@@ -15,6 +15,7 @@ import './data/progression.js';
 import './data/rivals.js';
 import './data/research.js';
 import './data/events.js';
+import './data/security.js';
 // Núcleo
 import './core/utils.js';
 import './core/state.js';
@@ -31,6 +32,7 @@ import './sim/customers.js';
 import './sim/rivals.js';
 import './sim/research.js';
 import './sim/events.js';
+import './sim/security.js';
 import './sim/incidents.js';
 import './sim/vms.js';
 import './sim/virt.js';

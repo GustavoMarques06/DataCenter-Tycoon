@@ -230,6 +230,7 @@ DCT.sim.infra = (function () {
       DCT.sim.market.onInstall(state, item, dev);
       state.devices.push(dev);
       DCT.sim.dcim.onInstall(state, dev);
+      if (m.category === 'server') DCT.sim.security.onInstall(state, dev.id);
       DCT.log(state, 'info', m.name + ' ' + dev.name + ' instalado em ' + rack.name + ' (U' + dev.u + ').');
       return ok(dev.name + ' instalado em ' + rack.name + '.', { id: dev.id });
     },

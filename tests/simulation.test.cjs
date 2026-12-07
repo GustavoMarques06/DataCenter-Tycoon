@@ -1967,5 +1967,238 @@ test('saves: o save de exemplo (Hyperscale completo) carrega e roda', () => {
   assert(!r.state.gameOver);
 });
 
+// ---------- Segurança: DDoS, borda e boletins ----------
+/** Dois clientes pequenos no mesmo servidor, cada um com o seu IP público. */
+function secSetup(DCT) {
+  const b = basicSetup(DCT);
+  const C = DCT.sim.customers;
+  const ids = [];
+  for (const t of ['ecommerce', 'startup']) {
+    const o = C.generateOffer(b.s, t);
+    o.req = { vcpu: 2, ramGB: 2, storageGB: 20, mbps: 5, ips: 1 };
+    b.s.offers.push(o);
+    if (DCT.sim.dcim.publicFree(b.s) < 1) assert(DCT.sim.dcim.buyBlock(b.s, 'b27').ok);
+    const r = C.accept(b.s, o.id, b.serverId);
+    assert(r.ok, r.msg);
+    ids.push(b.s.contracts[b.s.contracts.length - 1].id);
+  }
+  run(DCT, b.s, 2);
+  const [c1, c2] = ids.map((id) => b.s.contracts.find((c) => c.id === id));
+  const SEC = DCT.sim.security;
+  return Object.assign(b, { c1, c2, SEC, ip1: SEC.contractIp(b.s, c1), ip2: SEC.contractIp(b.s, c2) });
+}
+const termOf = (DCT, s) => { const sess = DCT.term.newSession(); return (l) => DCT.term.exec(s, sess, l).out.map((o) => (typeof o === 'string' ? o : o.t)).join('\n'); };
+
+test('DDoS: o ataque enche o link e derruba o desempenho de todos os clientes', () => {
+  const DCT = loadGame();
+  const { s, c1, c2, SEC, ip1 } = secSetup(DCT);
+  eq(DCT.sim.snapshot(s).contracts[c2.id].label, 'Online');
+  const a = SEC.startAttack(s, c1, 'dns_amp', { gbps: 3, hours: 5 });
+  eq(a.ip, ip1);
+  const snap = DCT.sim.snapshot(s);
+  assert(snap.hostileMbps === 3000, 'ataque inteiro chega ao link: ' + snap.hostileMbps);
+  assert(snap.congestion > 25, 'link de 100 Mbps com 3 Gbps de ataque');
+  for (const c of [c1, c2]) {
+    eq(snap.contracts[c.id].label, 'Link saturado por ataque');
+    assert(snap.contracts[c.id].up < 0.05, 'cliente quase sem banda');
+  }
+  assert(snap.alerts.some((x) => /DDoS de 3,0 Gbps/.test(x.text || x.msg || x)), 'alerta do ataque');
+  eq(SEC.mitigation(s, a).kind, 'none');
+});
+
+test('DDoS: blackhole pelo roteador derruba só a vítima; o resto volta na hora', () => {
+  const DCT = loadGame();
+  const { s, c1, c2, SEC, ip1 } = secSetup(DCT);
+  SEC.startAttack(s, c1, 'syn', { gbps: 2, hours: 6 });
+  const x = termOf(DCT, s);
+  x('ssh RT-01');
+  x('/ip route add dst-address=' + ip1 + '/32 blackhole');
+  assert(SEC.blackholed(s, ip1), 'blackhole valendo na hora');
+  assert(/blackhole/.test(x('/ip route print')), 'rota aparece no print');
+  const snap = DCT.sim.snapshot(s);
+  eq(snap.hostileMbps, 0);
+  assert(/blackhole/.test(snap.contracts[c1.id].label), snap.contracts[c1.id].label);
+  eq(snap.contracts[c1.id].up, 0);
+  eq(snap.contracts[c2.id].label, 'Online');
+  // O blackhole do roteador fica até ser removido, mesmo depois do ataque.
+  run(DCT, s, 8);
+  assert(SEC.blackholed(s, ip1), 'continua depois do fim do ataque');
+  x('/ip route remove [find dst-address=' + ip1 + '/32]');
+  assert(!SEC.blackhole(s, ip1), 'removido pelo terminal');
+  eq(DCT.sim.snapshot(s).contracts[c1.id].label, 'Online');
+});
+
+test('DDoS: blackhole do portal leva 1 h e sai sozinho no fim do ataque', () => {
+  const DCT = loadGame();
+  const { s, c1, SEC, ip1 } = secSetup(DCT);
+  const a = SEC.startAttack(s, c1, 'ntp_amp', { gbps: 1, hours: 3 });
+  assert(SEC.addBlackhole(s, ip1, 'portal').ok);
+  eq(SEC.mitigation(s, a).kind, 'pending', 'ainda não entrou');
+  run(DCT, s, 1);
+  eq(SEC.mitigation(s, a).kind, 'rtbh');
+  run(DCT, s, 4);
+  eq(a.status, 'resolved', 'ataque acabou');
+  eq(s.security.blackholes.length, 0, 'operadora retirou o blackhole');
+  eq(s.security.stats.mitigated, 1);
+  DCT.sim.objectives.check(s, DCT.sim.snapshot(s));
+  assert(s.objectives.done.includes('ddos_mitigated'), 'objetivo do DDoS');
+  eq(DCT.sim.snapshot(s).contracts[c1.id].label, 'Online');
+});
+
+test('DDoS: plano filtra até o limite; acima dele o excesso passa; scrubbing avulso cobra', () => {
+  const DCT = loadGame();
+  const { s, c1, c2, SEC } = secSetup(DCT);
+  assert(SEC.setPlan(s, 'basic').ok);
+  const a = SEC.startAttack(s, c1, 'cldap', { gbps: 14, hours: 6 });
+  eq(SEC.mitigation(s, a).kind, 'none', 'plano sob demanda leva 1 h');
+  run(DCT, s, 1);
+  const m = SEC.mitigation(s, a);
+  eq(m.kind, 'partial');
+  eq(m.residualGbps, 4);
+  assert(SEC.setPlan(s, 'pro').ok);
+  eq(SEC.mitigation(s, a).kind, 'plan', 'always-on até 100 Gbps');
+  eq(DCT.sim.snapshot(s).contracts[c2.id].label, 'Online');
+  const est = DCT.sim.economy.estimateMonthly(s, DCT.sim.snapshot(s));
+  assert(est.internet >= 7500, 'plano entra na estimativa mensal');
+  // Scrubbing avulso, sem plano
+  assert(SEC.setPlan(s, 'none').ok);
+  const money = s.money;
+  assert(SEC.scrubOnce(s, a.id).ok);
+  eq(s.money, money - DCT.data.security.SCRUB_ONCE);
+  assert(!SEC.scrubOnce(s, a.id).ok, 'não contrata duas vezes');
+  run(DCT, s, 1);
+  eq(SEC.mitigation(s, a).kind, 'scrub');
+});
+
+test('borda: RouterOS fecha a gerência por serviço ou por firewall de input na WAN', () => {
+  const DCT = loadGame();
+  const { s } = basicSetup(DCT);
+  const SEC = DCT.sim.security;
+  const rt = s.devices.find((d) => d.name === 'RT-01');
+  assert(SEC.edges(s).some((d) => d.id === rt.id), 'RT-01 é a borda');
+  assert(!SEC.isHardened(s, rt) && SEC.rosExposed(s, rt).includes('winbox'), 'vem exposto');
+  const x = termOf(DCT, s);
+  x('ssh RT-01');
+  assert(/telnet/.test(x('/ip service print')));
+  x('/ip service disable telnet,ftp,www,api,api-ssl,winbox');
+  assert(SEC.isHardened(s, rt), 'serviços desligados');
+  x('/ip service enable telnet');
+  assert(!SEC.isHardened(s, rt), 'telnet religado expõe de novo');
+  const wan = s.isp.term.iface;
+  x('/ip firewall filter add chain=input in-interface=' + wan + ' action=drop');
+  assert(SEC.isHardened(s, rt), 'input drop na WAN fecha tudo');
+  assert(new RegExp('in-interface=' + wan).test(x('/ip firewall filter print')));
+  DCT.sim.objectives.check(s, DCT.sim.snapshot(s));
+  assert(s.objectives.done.includes('edge_hardened'), 'objetivo da borda');
+});
+
+test('borda: Cisco IOS XE (no ip http) e Junos (delete system services + commit)', () => {
+  for (const [model, plan, cmds] of [
+    ['rt_asr1001x', 'isp_1g', ['configure terminal', 'no ip http server', 'no ip http secure-server', 'end']],
+    ['rt_mx204', 'isp_1g', ['configure', 'delete system services web-management', 'delete system services telnet', 'commit']],
+  ]) {
+    const DCT = loadGame();
+    const s = DCT.sim.newGame();
+    const I = DCT.sim.infra;
+    const must = (r) => { assert(r.ok, r.msg); return r; };
+    s.money = 1e6; s.level = 3;
+    must(I.buy(s, 'rack_sx42')); must(I.buy(s, model));
+    const rackId = must(I.placeFloor(s, 'rack_sx42', 5, 5)).id;
+    const rt = I.deviceById(s, must(I.installDevice(s, model, rackId)).id);
+    must(DCT.sim.network.setPlan(s, plan));
+    const SEC = DCT.sim.security;
+    assert(!SEC.isHardened(s, rt), model + ' vem exposto');
+    const x = termOf(DCT, s);
+    x('ssh RT-01');
+    for (const c of cmds.slice(0, -1)) x(c);
+    if (model === 'rt_mx204') assert(!SEC.isHardened(s, rt), 'Junos só aplica no commit');
+    x(cmds[cmds.length - 1]);
+    assert(SEC.isHardened(s, rt), model + ' fechado pelo terminal');
+  }
+});
+
+test('borda: roteador na botnet; operadora suspende após 12 h; limpeza pelo terminal reativa', () => {
+  const DCT = loadGame();
+  const { s, c1, c2, SEC } = secSetup(DCT);
+  const rt = s.devices.find((d) => d.name === 'RT-01');
+  const inc = DCT.sim.incidents.open(s, 'router_botnet', rt.id);
+  assert(SEC.hostileMbps(s) > 0, 'botnet consome o link');
+  assert(DCT.sim.snapshot(s).net.internetUp, 'ainda no ar');
+  run(DCT, s, SEC.SUSPEND_AFTER);
+  eq(s.security.suspended, inc.id, 'circuito suspenso');
+  const snap = DCT.sim.snapshot(s);
+  assert(!snap.net.internetUp, 'sem internet');
+  assert(!snap.contracts[c2.id].up, 'clientes fora do ar');
+  const x = termOf(DCT, s);
+  x('ssh RT-01');
+  assert(/198\.51\.100\.77/.test(x('/system scheduler print')), 'agendador do invasor');
+  assert(/system1/.test(x('/user print')), 'usuário do invasor');
+  x('/system scheduler remove 0');
+  x('/user remove system1');
+  eq(inc.status, 'open', 'sem fechar a gerência ainda não resolve');
+  x('/ip service disable telnet,ftp,www,api,api-ssl,winbox');
+  eq(inc.status, 'resolved', 'limpo pelo terminal');
+  run(DCT, s, 1);
+  eq(s.security.suspended, null);
+  assert(DCT.sim.snapshot(s).net.internetUp, 'internet voltou');
+  void c1;
+});
+
+test('hosts: minerador some com kill + crontab -r; só o kill, ele volta em 1 h', () => {
+  const DCT = loadGame();
+  const { s, srv, serverId } = termSetup(DCT);
+  const SEC = DCT.sim.security;
+  const inc = DCT.sim.incidents.open(s, 'host_compromise', serverId, { killed: null, cron: false, pid: 4242 });
+  const c = s.contracts.find((k) => k.serverId === serverId);
+  const snap = DCT.sim.snapshot(s);
+  assert(snap.contracts[c.id].up <= 0.6 + 1e-9, 'CPU roubada');
+  eq(snap.contracts[c.id].label, 'Host invadido: minerador roubando CPU');
+  const x = termOf(DCT, s);
+  x('ssh ' + DCT.term.hostName(srv));
+  assert(/kdevtmpfsi/.test(x('ps aux')) && /kdevtmpfsi/.test(x('top')), 'processo visível');
+  x('kill -9 4242');
+  assert(!/kdevtmpfsi/.test(x('ps aux')), 'processo morto');
+  run(DCT, s, 1);
+  assert(/kdevtmpfsi/.test(x('ps aux')), 'cron relançou o minerador');
+  eq(inc.status, 'open');
+  assert(/ldr\.sh/.test(x('crontab -l')));
+  x('crontab -r');
+  eq(inc.status, 'open', 'só o crontab não basta');
+  x('pkill kdevtmpfsi');
+  eq(inc.status, 'resolved');
+  assert(/no crontab/.test(x('crontab -l')));
+  void SEC;
+});
+
+test('hosts: patch do kernel só vale depois do reboot; OpenSSH vale na hora', () => {
+  const DCT = loadGame();
+  const { s, srv } = termSetup(DCT);
+  const SEC = DCT.sim.security;
+  const k = SEC.publish(s, 'kernel');
+  const o = SEC.publish(s, 'openssh');
+  eq(SEC.pendingCount(s), 2);
+  const x = termOf(DCT, s);
+  const host = DCT.term.hostName(srv);
+  x('ssh ' + host);
+  assert(/2 packages can be upgraded/.test(x('apt update')));
+  assert(/linux-image-generic/.test(x('apt list --upgradable')));
+  assert(/Pending kernel upgrade/.test(x('apt upgrade')));
+  eq(SEC.hostStatus(s, o, srv.id), 'patched', 'OpenSSH sem reboot');
+  eq(SEC.hostStatus(s, k, srv.id), 'reboot', 'kernel aguardando reboot');
+  assert(/restart required/.test(x('cat /var/run/reboot-required')));
+  x('reboot');
+  x(host); // molly-guard
+  eq(SEC.hostStatus(s, k, srv.id), 'patched', 'kernel novo após o boot');
+  eq(SEC.pendingCount(s), 0);
+  DCT.sim.objectives.check(s, DCT.sim.snapshot(s));
+  assert(s.objectives.done.includes('patch_all'), 'objetivo dos boletins');
+  // Exploração começa: host sem patch fica exposto; novo host já vem corrigido
+  const k2 = SEC.publish(s, 'libvirt');
+  s.time.hour = k2.exploitAt;
+  eq(SEC.openFor(s, srv.id).length, 1);
+  assert(SEC.patch(s, k2.id, srv.id, 'support').ok);
+  eq(SEC.openFor(s, srv.id).length, 0);
+});
+
 console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');
 process.exit(failed ? 1 : 0);

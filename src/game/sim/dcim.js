@@ -124,6 +124,7 @@ DCT.sim.dcim = (function () {
         dev.adminOff = false;
         dev.bootAt = h;
         dev.bootUntil = h + 1; // POST + boot do SO + autostart das VMs
+        DCT.sim.security.onBoot(state, devId); // kernel atualizado passa a valer
         api.syslog(state, devId, action === 'on' ? 'power-on' : 'reboot');
         // VMs com autostart sobem de novo: travamentos e VMs desligadas são limpos.
         for (const c of state.contracts.filter((x) => x.serverId === devId)) {
@@ -465,12 +466,14 @@ DCT.sim.dcim = (function () {
       const coreUp = routers.some((x) => running[x.id]);
       let active = null, internetReason = '';
       const usable = (term) => term && byId[term.dev] && running[term.dev] && api.ifaceState(state, term.dev, term.iface) === 'up';
+      const suspended = !!(state.security && state.security.suspended); // operadora cortou por abuso (botnet)
       if (!plan.mbps) internetReason = 'Sem link de internet';
-      else if (state.isp.up && usable(t)) active = { term: t, role: 'primary' };
+      else if (state.isp.up && !suspended && usable(t)) active = { term: t, role: 'primary' };
       else if (state.isp.redundant && usable(r)) active = { term: r, role: 'redundant' };
       else if (!routers.length) internetReason = 'Sem roteador funcionando';
       else if (!t) internetReason = 'Circuito da operadora não terminado em um roteador';
       else if (!state.isp.up) internetReason = 'Link de internet fora do ar';
+      else if (suspended) internetReason = 'Circuito suspenso pela operadora (abuso)';
       else internetReason = 'Roteador de borda inoperante';
 
       const source = active ? byId[active.term.dev] : null;

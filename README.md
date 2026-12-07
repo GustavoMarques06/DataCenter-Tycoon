@@ -19,6 +19,7 @@ O documento de conceito completo está em [data_center_tycoon.md](data_center_ty
 | ![Terminal](docs/screenshots/terminal.jpg) **Terminal**: sessões ssh e BMC em abas, com comandos reais; o que se muda aqui muda o jogo. | ![DCNet](docs/screenshots/dcnet.jpg) **Página inicial da DCNet**: busca de produtos e atalhos para todos os sites. |
 | ![Mercado](docs/screenshots/mercado.jpg) **Mercado**: fatia de cada empresa na receita da região, os concorrentes (preço, reputação, foco, apagões e promoções) e as notícias do setor. | ![Tecnologia](docs/screenshots/tecnologia.jpg) **Tecnologia**: árvore de projetos de refrigeração, energia, operação e comercial, com pré-requisitos e efeitos. |
 | ![Eventos](docs/screenshots/eventos.jpg) **Eventos e campanhas**: linha do tempo dos próximos 30 dias, decisões de cada evento, auditorias com checklist e campanhas de marketing. | ![Tutorial](docs/screenshots/tutorial.jpg) **Tutorial guiado**: o passo atual num cartão, com o lugar certo destacado na tela; o passo conclui sozinho quando a ação é feita. |
+| ![Segurança](docs/screenshots/seguranca.jpg) **Segurança**: ataques DDoS em andamento com o NetFlow e as defesas, blackholes, planos Anti-DDoS, gerência do roteador de borda e boletins de segurança dos hosts. | |
 
 ## Como rodar
 
@@ -131,6 +132,18 @@ Aprovado na auditoria, o cliente renova com mais facilidade; reprovado, perde-se
 
 **Campanhas de marketing**: anúncios segmentados (+40% de ofertas, a maioria do segmento escolhido), patrocínio de evento do setor (+3 de reputação e mais ofertas de empresas grandes) e programa de indicação (+6% de renovação).
 
+## Segurança
+
+A tela **Segurança** reúne três frentes, todas com a saída paga (operadora ou técnico) e a saída de graça pelo terminal:
+
+- **Ataques DDoS**: depois do primeiro mês, ataques volumétricos reais (amplificação DNS, NTP monlist, reflexão CLDAP, SYN flood e, do nível 2 em diante, memcached) chegam contra o IP público de um cliente. Lojas, bancos e governo são os alvos favoritos, e a banda cresce com o tamanho da instalação. O tráfego do ataque divide o link com todos os clientes, então poucos Gbps derrubam a sala inteira num link de 100 Mbps. Defesas:
+  - **Blackhole (RTBH)** pelo portal da operadora: grátis, entra em ~1 h e sai sozinho no fim do ataque. A sala volta, mas o cliente atacado fica fora enquanto isso.
+  - **Blackhole pelo roteador de borda**: na hora, e fica até ser removido (`/ip route add dst-address=<IP>/32 blackhole` no RouterOS, `ip route <IP> 255.255.255.255 Null0` no IOS XE, `set routing-options static route <IP>/32 discard` no Junos).
+  - **Scrubbing avulso** (R$ 9.000): a operadora limpa o tráfego e o cliente segue no ar.
+  - **Planos Anti-DDoS**: sob demanda (R$ 2.400/mês, até 10 Gbps, ~1 h para entrar) ou always-on (R$ 7.500/mês, até 100 Gbps, desde o primeiro minuto). Acima do limite, o excesso passa.
+- **Roteador de borda**: vem com telnet, ftp, web, API e Winbox abertos para a internet. Fechar custa R$ 400 com o técnico remoto ou é de graça pelo terminal (`/ip service disable ...` ou uma regra de input drop na WAN; `no ip http server`; `delete system services ...` + `commit`). Exposto, ele acaba numa botnet: dispara ataques, ocupa 60% do link e, depois de 12 h, a operadora suspende o circuito por abuso. A limpeza é reinstalar ou, no RouterOS, remover o agendador e o usuário do invasor e fechar a gerência.
+- **Boletins de segurança**: a cada 40 a 70 dias sai uma falha no OpenSSH, no kernel ou no libvirt dos hosts. A exploração começa em poucos dias; host sem a correção pode ser invadido por um minerador de criptomoeda (`kdevtmpfsi`), que rouba CPU das VMs (uptime × 0,6). Atualize pelo suporte (R$ 150 por host, grátis com a tecnologia de Automação) ou pelo terminal (`apt update` → `apt upgrade`). A correção do kernel só vale depois do reboot. Para limpar uma invasão pelo terminal: `kill -9 <pid>` **e** `crontab -r`; só o kill, o minerador volta em 1 h.
+
 ## IA e GPUs
 
 Os clientes de IA pagam bem, mas exigem hardware caro e uma sala preparada para o calor.
@@ -177,6 +190,7 @@ src/components/, src/views/   interface React (src/views/shop/ = sites da DCNet,
 - **Progressão e equipe** (`src/game/sim/progression.js`, dados em `src/game/data/progression.js`): requisitos de cada nível, obra de expansão, travas de equipamentos/links/clientes, folha de pagamento e a atribuição automática de incidentes aos postos de plantão.
 - **Tutorial** (`src/game/sim/tutorial.js`, cartão em `src/components/Tutorial.jsx`): passos com verificação sobre o estado real, progresso salvo em `state.tutorial`; a interface destaca os elementos marcados com `data-tut`.
 - **Eventos e campanhas** (`src/game/sim/events.js`, dados em `src/game/data/events.js`): agenda, início e fim de cada evento, ações do jogador, auditoria e campanhas. `DCT.sim.mods` junta os efeitos de tecnologias, eventos e campanhas.
+- **Segurança** (`src/game/sim/security.js`, dados em `src/game/data/security.js`): ataques DDoS e a mitigação de cada um (`mitigation`), tráfego hostil somado ao link no snapshot, blackholes, planos Anti-DDoS, estado da gerência de cada roteador de borda e boletins por host. Os comandos ficam em `terminal/netos.js` e `terminal/linux.js`.
 - **Tecnologia** (`src/game/sim/research.js`, dados em `src/game/data/research.js`): projeto em andamento e os efeitos (`mult`, `add`, `flag`, `bidBonus`) que energia, refrigeração, incidentes, ofertas e disputas consultam.
 - **Virtualização** (`src/game/sim/virt.js`, terminal em `src/game/terminal/cluster.js`): clusters, pool Ceph, plano e execução de migrações, saúde do cluster, evacuação e HA com fencing.
 - **React** assina o evento `changed` do motor via `useSyncExternalStore`, com no máximo cerca de 10 renderizações por segundo.
@@ -193,7 +207,7 @@ src/components/, src/views/   interface React (src/views/shop/ = sites da DCNet,
 | Circuitos | O circuito principal e o redundante terminam em portas de roteador. Uma porta de 1GE limita um circuito de 10G; os dois circuitos no mesmo roteador criam um ponto único de falha. |
 | Energia A/B | Cada rack tem PDU-A e PDU-B. Cada fonte de cada equipamento vai numa PDU. Disjuntores podem desarmar (mais com carga alta): só fica de pé quem tem fonte íntegra na outra PDU. Switches de fonte única são pontos únicos de falha. |
 | IPAM | O link traz um bloco /29 (1 endereço é o gateway). Cada contrato exige IPv4 públicos; sem endereços livres, contrate blocos /29, /28 ou /27 (aluguel mensal). Gerência em 10.0.0.0/24 (VLAN 10), servidores em 10.0.1.0/24 (VLAN 20), tenants em VLANs a partir de 100 com redes 172.16.x.0/24. |
-| Incidentes | Falhas por componente (também cabo/transceiver com defeito e disjuntor de PDU) com taxa anual (AFR) real, acelerada pelo jogo e agravada por calor e idade: disco (RAID degradado → troca → rebuild; falhas além da tolerância perdem o array e os dados), fonte (com 1+1 o servidor segue no ar), memória ECC, ventoinha (+8 °C), placa-mãe (RMA ou técnico on-site), rede, ar-condicionado, UPS e gerador. Também há rompimento de fibra e queda da concessionária. |
+| Incidentes | Falhas por componente (também cabo/transceiver com defeito e disjuntor de PDU) com taxa anual (AFR) real, acelerada pelo jogo e agravada por calor e idade: disco (RAID degradado → troca → rebuild; falhas além da tolerância perdem o array e os dados), fonte (com 1+1 o servidor segue no ar), memória ECC, ventoinha (+8 °C), placa-mãe (RMA ou técnico on-site), rede, ar-condicionado, UPS e gerador. Também há rompimento de fibra e queda da concessionária, além dos incidentes de segurança (DDoS, roteador em botnet e host invadido). |
 | Economia | Energia R$ 0,85/kWh, aluguel, link e manutenção (1% do valor instalado ao mês). Compras contam como investimento, separado do resultado operacional. |
 
 Os valores de balanceamento estão em `src/game/data/` (`config.js`, `hardware.js`, `equipment.js`, `dcim.js`, `clients.js`). Preços são aproximações de mercado em R$, não cotações.

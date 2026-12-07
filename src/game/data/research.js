@@ -95,9 +95,9 @@ DCT.data.research = {
   },
   automation: {
     name: 'Automação (Ansible + runbooks)', branch: 'ops', tier: 0, row: 1, needs: [], level: 1, cost: 50000, days: 10,
-    desc: 'Playbooks que reagem aos alertas: limpam o journal quando o disco enche e reiniciam VMs travadas, sem esperar alguém abrir o terminal.',
+    desc: 'Playbooks que reagem aos alertas: limpam o journal quando o disco enche e reiniciam VMs travadas, sem esperar alguém abrir o terminal. Também aplicam as atualizações de segurança em todos os hosts.',
     effects: { autoSoftware: true },
-    summary: ['VM travada e disco cheio se resolvem sozinhos em até 1 h'],
+    summary: ['VM travada e disco cheio se resolvem sozinhos em até 1 h', 'Boletins de segurança aplicados de graça (Segurança)'],
   },
 
   // ---------------- Comercial ----------------

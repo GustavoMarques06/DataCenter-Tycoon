@@ -106,9 +106,9 @@ DCT.sim.tutorial = (function () {
     },
     {
       id: 'done', title: 'Seu data center está no ar',
-      text: 'Aperte o play (ou Espaço) para o tempo correr; 1, 2 e 3 mudam a velocidade. Daqui em diante, os objetivos no Dashboard sugerem os próximos passos e dão bônus, Incidentes mostra o que quebrou e o Terminal deixa você operar os equipamentos por CLI.',
+      text: 'Aperte o play (ou Espaço) para o tempo correr; 1, 2 e 3 mudam a velocidade. Daqui em diante, os objetivos no Dashboard sugerem os próximos passos e dão bônus, Incidentes mostra o que quebrou e o Terminal deixa você operar os equipamentos por CLI. Antes do primeiro mês, passe em Segurança e feche a gerência do roteador de borda: robôs varrem a internet atrás dela.',
       tip: 'Você pode rever este tutorial pelo botão Tutorial no rodapé do menu.',
-      targets: ['play', 'nav-dashboard', 'nav-incidents', 'nav-terminal'],
+      targets: ['play', 'nav-dashboard', 'nav-incidents', 'nav-security', 'nav-terminal'],
     },
   ];
 

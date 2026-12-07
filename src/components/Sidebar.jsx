@@ -2,7 +2,7 @@ import DCT from '../game';
 import { useGame } from '../ui/useGame';
 import { useUI } from '../ui/UIContext';
 import { play } from '../ui/sound';
-import { LayoutDashboard, LayoutGrid, ShoppingCart, FileText, TriangleAlert, Wallet, Cable, SquareTerminal, Building2, Boxes, Globe, Swords, FlaskConical, CalendarDays, GraduationCap } from 'lucide-react';
+import { LayoutDashboard, LayoutGrid, ShoppingCart, FileText, TriangleAlert, Wallet, Cable, SquareTerminal, Building2, Boxes, Globe, Swords, FlaskConical, CalendarDays, GraduationCap, ShieldAlert } from 'lucide-react';
 
 export const VIEWS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -15,6 +15,7 @@ export const VIEWS = [
   { id: 'market', label: 'Mercado', icon: Swords },
   { id: 'events', label: 'Eventos', icon: CalendarDays },
   { id: 'incidents', label: 'Incidentes', icon: TriangleAlert },
+  { id: 'security', label: 'Segurança', icon: ShieldAlert },
   { id: 'finance', label: 'Financeiro', icon: Wallet },
   { id: 'research', label: 'Tecnologia', icon: FlaskConical },
   { id: 'company', label: 'Empresa', icon: Building2 },
@@ -27,7 +28,8 @@ export default function Sidebar() {
   const canUp = DCT.sim.progression.next(state) && DCT.sim.progression.requirements(state).every((r) => r.ok);
   const Rs = DCT.sim.research.ensure(state);
   const researchBadge = Rs.current ? '…' : null;
-  const badges = { contracts: state.offers.length || null, incidents: pendingIncidents || null, company: canUp ? '↑' : null, virt: state.migrations.length || null, research: researchBadge, events: DCT.sim.events.live(state).filter((e) => e.kind !== 'urgent').length || null };
+  const secBad = DCT.sim.security.attacks(state).length + state.incidents.filter((i) => (i.kind === 'host_compromise' || i.kind === 'router_botnet') && i.status !== 'resolved').length;
+  const badges = { contracts: state.offers.length || null, incidents: pendingIncidents || null, company: canUp ? '↑' : null, virt: state.migrations.length || null, research: researchBadge, events: DCT.sim.events.live(state).filter((e) => e.kind !== 'urgent').length || null, security: secBad || null };
 
   return (
     <nav className="sidebar">
@@ -35,7 +37,7 @@ export default function Sidebar() {
         <button key={v.id} data-tut={'nav-' + v.id} className={'nav-btn' + (ui.view === v.id ? ' active' : '')} onClick={() => { play('click'); ui.setView(v.id); }}>
           <v.icon size={17} className="nav-ico" />
           {v.label}
-          {badges[v.id] && <span className={'nav-badge' + (v.id === 'incidents' ? ' danger' : '')}>{badges[v.id]}</span>}
+          {badges[v.id] && <span className={'nav-badge' + (v.id === 'incidents' || v.id === 'security' ? ' danger' : '')}>{badges[v.id]}</span>}
         </button>
       ))}
       <div className="sidebar-foot">

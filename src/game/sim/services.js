@@ -66,7 +66,10 @@ DCT.sim.snapshot = function (state) {
   for (const c of state.contracts) {
     if (servers[c.serverId] && servers[c.serverId].online) demandMbps += c.req.mbps * DCT.sim.events.traffic(state, c.type);
   }
-  const congestion = net.internetUp && net.linkMbps > 0 ? demandMbps / net.linkMbps : 0;
+  // Ataques DDoS não mitigados e roteador em botnet ocupam o mesmo link.
+  const hostileMbps = net.internetUp ? DCT.sim.security.hostileMbps(state) : 0;
+  const congestion = net.internetUp && net.linkMbps > 0 ? (demandMbps + hostileMbps) / net.linkMbps : 0;
+  const mined = DCT.sim.security.compromisedHosts(state);
   const bwFactor = congestion > 1 ? 1 / congestion : 1;
   const vmCrashed = new Set(), vmPaused = new Set(), gpuDown = new Set();
   for (const i of state.incidents) {
@@ -86,7 +89,10 @@ DCT.sim.snapshot = function (state) {
     const mig = DCT.sim.virt.migrationOf(state, c.id);
     const pool = DCT.sim.virt.storageCluster(state, c);
     let up = 0, label = 'Fora do ar', level = 'error';
-    if (mig && mig.mode === 'cold') {
+    const ip = state.security && state.security.blackholes.length ? DCT.sim.security.contractIp(state, c) : null;
+    if (ip && DCT.sim.security.blackholed(state, ip)) {
+      label = 'IP em blackhole (RTBH): tráfego descartado na operadora';
+    } else if (mig && mig.mode === 'cold') {
       label = 'Migração a frio (VM desligada)';
     } else if (pool && clusters[pool.id] && clusters[pool.id].blocked) {
       label = 'Ceph: I/O bloqueado (PGs inativos)';
@@ -97,11 +103,12 @@ DCT.sim.snapshot = function (state) {
     } else if (si && si.online) {
       up = bwFactor * si.netFactor * state.power.itFraction;
       if (srv.thermal === 'throttled') up *= cfg.THROTTLE_UPTIME;
+      if (mined.has(srv.id)) up *= 0.6;
       if (c.blip && c.blip.h === h) up *= c.blip.f;
       if (c.blip && c.blip.h === h) { label = c.blip.label; level = 'warn'; }
       else if (mig && up >= 0.999) { label = 'Migrando a quente → ' + infra.deviceById(state, mig.to).name; level = 'ok'; }
       else if (up >= 0.999) { label = 'Online'; level = 'ok'; }
-      else { label = congestion > 1 ? 'Rede congestionada' : si.netFactor < 1 ? 'Uplink/porta saturados' : state.power.itFraction < 1 ? 'Bateria da UPS esgotando' : 'Desempenho reduzido'; level = 'warn'; }
+      else { label = congestion > 1 ? (hostileMbps > 0 ? 'Link saturado por ataque' : 'Rede congestionada') : mined.has(srv.id) ? 'Host invadido: minerador roubando CPU' : si.netFactor < 1 ? 'Uplink/porta saturados' : state.power.itFraction < 1 ? 'Bateria da UPS esgotando' : 'Desempenho reduzido'; level = 'warn'; }
     } else if (si) {
       label = si.reason;
     }
@@ -141,6 +148,11 @@ DCT.sim.snapshot = function (state) {
     const t = DCT.sim.dcim.trippedFeeds(state, r.id);
     if (t.length) add('error', r.name + ': PDU-' + t.join('/') + ' desarmada.');
   }
+  for (const a of DCT.sim.security.attacks(state)) {
+    const m = DCT.sim.security.mitigation(state, a);
+    add(m.residualGbps > 0 ? 'error' : 'warn', 'DDoS de ' + U.fmtNum(a.gbps, 1) + ' Gbps contra ' + a.ip + ' (' + a.client + '): ' + m.label.toLowerCase() + ' (Segurança).');
+  }
+  if (state.security && state.security.suspended) add('error', 'Circuito suspenso pela operadora: o roteador de borda está numa botnet (Segurança).');
   if (congestion > 1) add('warn', 'Link de internet congestionado (' + U.fmtNum(congestion * 100) + '% de uso).');
   else if (congestion > 0.85) add('warn', 'Link de internet com ' + U.fmtNum(congestion * 100) + '% de uso.');
   for (const cl of state.clusters) {
@@ -162,7 +174,7 @@ DCT.sim.snapshot = function (state) {
     heatKW: tctx.heatKW, coolingCapKW: tctx.capKW, rackKW: tctx.rackKW, rackInlet, thermalCtx: tctx,
     liquid: tctx.liquid,
     net, servers, serversOnline, serversTotal: infra.servers(state).length,
-    contracts, demandMbps, congestion, availability, clusters,
+    contracts, demandMbps, hostileMbps, congestion, availability, clusters,
     openIncidents, alerts,
     upsChargeKWh: P.upsChargeKWh(state), upsMaxKWh: P.upsMaxKWh(state), upsCapacityKW: P.upsCapacityKW(state),
     upsAutonomyHours: P.upsAutonomyHours(state), generatorKW: P.generatorCapacityKW(state),

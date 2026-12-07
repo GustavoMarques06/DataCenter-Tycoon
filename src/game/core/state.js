@@ -51,6 +51,7 @@ DCT.state = {
       rivals: DCT.sim && DCT.sim.rivals ? DCT.sim.rivals.initial() : null, // concorrentes (DCT.sim.rivals)
       research: { done: [], current: null }, // pesquisa e tecnologia (DCT.sim.research)
       events: { list: [], campaigns: [], seq: 0, lastBF: -1 }, // eventos e campanhas (DCT.sim.events)
+      security: DCT.sim && DCT.sim.security ? DCT.sim.security.initial() : null, // DDoS, borda e atualizações (DCT.sim.security)
       parts: {},      // peças avulsas para upgrade: 'mem:ddr5_32' → quantidade
       clusters: [],   // clusters de virtualização (DCT.sim.virt)
       migrations: [], // migrações de VM em andamento    // VMs de clientes desligadas pelo operador (virsh destroy/shutdown)

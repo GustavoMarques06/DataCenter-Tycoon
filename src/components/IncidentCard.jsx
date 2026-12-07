@@ -1,8 +1,10 @@
 import DCT from '../game';
 import { useAct, useUI } from '../ui/UIContext';
-import { SquareTerminal } from 'lucide-react';
+import { SquareTerminal, ShieldAlert } from 'lucide-react';
 import { U } from '../ui/helpers';
 import { Badge, Meter } from './common';
+
+const SEC_KINDS = ['ddos', 'router_botnet', 'host_compromise'];
 
 /** Cartão de incidente com as ações corretivas disponíveis. */
 export default function IncidentCard({ state, inc, compact }) {
@@ -29,6 +31,9 @@ export default function IncidentCard({ state, inc, compact }) {
         <Meter value={total - (inc.repairEndsAt - h)} max={total} tone="amber" small />
       </div>
     );
+  } else if (inc.kind === 'ddos') {
+    const m = DCT.sim.security.mitigation(state, inc);
+    statusEl = <div className={m.residualGbps > 0 ? 'c-red small' : 'c-green small'}>{m.label}.</div>;
   } else if (k.auto) {
     statusEl = <div className="muted">Aguardando fornecedor — previsão de normalização em {U.fmtDuration(inc.autoEndsAt - h)}.</div>;
   } else {
@@ -51,8 +56,8 @@ export default function IncidentCard({ state, inc, compact }) {
     <div className={'incident' + (compact ? ' compact' : '')}>
       <div className="incident-head">
         <b>{I.title(state, inc)}</b>
-        <Badge tone={inc.status === 'rebuilding' ? 'blue' : inc.status === 'repairing' ? 'amber' : k.auto ? 'amber' : 'red'}>
-          {inc.status === 'rebuilding' ? 'Rebuild' : inc.status === 'repairing' ? 'Em reparo' : k.auto ? 'Externo' : 'Aguardando ação'}
+        <Badge tone={inc.status === 'rebuilding' ? 'blue' : inc.status === 'repairing' ? 'amber' : inc.kind === 'ddos' ? 'red' : k.auto ? 'amber' : 'red'}>
+          {inc.status === 'rebuilding' ? 'Rebuild' : inc.status === 'repairing' ? 'Em reparo' : inc.kind === 'ddos' ? 'Ataque' : k.auto ? 'Externo' : 'Aguardando ação'}
         </Badge>
       </div>
       {!compact && <div className="muted small">Aberto em {U.fmtDate(inc.openedAt)} · há {U.fmtDuration(h - inc.openedAt)} · {k.impact}.</div>}
@@ -61,6 +66,9 @@ export default function IncidentCard({ state, inc, compact }) {
       {inc.status === 'open' && inc.kind === 'memory_ce' && <MaintHint state={state} inc={inc} act={act} />}
       {inc.status === 'open' && <StaffHint state={state} inc={inc} />}
       {inc.status === 'open' && <TerminalHint state={state} inc={inc} k={k} ui={ui} />}
+      {SEC_KINDS.includes(inc.kind) && inc.status !== 'resolved' && ui && (
+        <div className="inc-sec"><button className="btn tiny" onClick={() => ui.setView('security')}><ShieldAlert size={11} /> Ver em Segurança</button></div>
+      )}
     </div>
   );
 }
@@ -106,7 +114,7 @@ function TerminalHint({ state, inc, k, ui }) {
     );
   }
   const isServer = DCT.data.equipment[dev.model].category === 'server';
-  if (!isServer) return null;
+  if (!isServer || inc.kind === 'host_compromise') return null;
   const vendor = DCT.data.equipment[dev.model].vendor;
   const sel = vendor === 'HPE' ? 'show /system1/log1' : vendor === 'Lenovo' ? 'syshealth summary' : vendor === 'Dell' ? 'getsel' : 'sel list';
   return (

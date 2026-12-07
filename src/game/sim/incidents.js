@@ -135,6 +135,20 @@ DCT.sim.incidents = (function () {
       terminal: 'ssh no switch → shutdown / no shutdown na interface (RouterOS: /interface disable + enable)',
       actions: [{ id: 'remote', label: 'Técnico de rede remoto', hours: 2, cost: () => 400 }],
     },
+    // ---- Segurança (DCT.sim.security) ----
+    ddos: {
+      title: 'Ataque DDoS', impact: 'O tráfego do ataque disputa o link com todos os clientes (Segurança)', auto: true, multi: true,
+    },
+    router_botnet: {
+      title: 'Roteador de borda invadido (botnet)', impact: 'O roteador dispara ataques e consome o link; em 12 h a operadora suspende o circuito por abuso', effect: 'dynamic',
+      terminal: 'RouterOS: /system scheduler print → remove · /user print → remove o usuário estranho · /ip service disable telnet,ftp,www,api,api-ssl,winbox (ou regra de input drop na WAN)',
+      actions: [{ id: 'netinstall', label: 'Reinstalar (netinstall), restaurar a configuração e fechar a gerência', hours: 2, cost: () => 900 }],
+    },
+    host_compromise: {
+      title: 'Host invadido: minerador de criptomoeda', impact: 'O minerador rouba CPU e as VMs do host ficam lentas', effect: 'dynamic',
+      terminal: 'ssh no host → top (processo kdevtmpfsi) → kill -9 <pid> → crontab -l → crontab -r → apt upgrade',
+      actions: [{ id: 'reinstall', label: 'Reinstalar o host com imagem limpa e atualizada', hours: 6, cost: () => 1200 }],
+    },
     isp_outage: {
       title: 'Rompimento de fibra da operadora', impact: 'Link principal fora do ar', auto: true,
       rate: 1 / (24 * 75), duration: [1, 8],
@@ -170,6 +184,7 @@ DCT.sim.incidents = (function () {
         t = 'VM de ' + (c ? c.client : 'cliente') + ' travou';
       }
       if (inc.kind === 'port_errdisable') t = 'Porta ' + inc.iface + ' em err-disable';
+      if (inc.kind === 'ddos') return 'Ataque DDoS (' + DCT.data.security.vectors[inc.vector].name + ', ' + U.fmtNum(inc.gbps, 1) + ' Gbps) contra ' + inc.client + ' (' + inc.ip + ')';
       if (inc.kind === 'psu_failure' && inc.psu != null) t += ' PSU' + (inc.psu + 1);
       if (inc.kind === 'gpu_failure' && inc.gpu != null) t = 'GPU ' + inc.gpu + ' caiu do barramento (Xid 79)';
       if (inc.kind === 'crac_failure' && ent && EQ[ent.model].liquid) t = 'Falha na bomba da CDU';
@@ -186,6 +201,8 @@ DCT.sim.incidents = (function () {
     effectOf(state, inc) {
       const k = KINDS[inc.kind];
       if (k.effect !== 'dynamic') return k.effect;
+      // Invasão: o equipamento segue no ar; só cai durante a reinstalação.
+      if (inc.kind === 'router_botnet' || inc.kind === 'host_compromise') return inc.status === 'repairing' ? 'down' : 'soft';
       // DIMM com erros corrigíveis: só derruba durante a troca (host desligado).
       if (inc.kind === 'memory_ce' || inc.kind === 'gpu_failure') return inc.status === 'repairing' ? 'down' : 'degraded';
       // Fonte: com 1 ou 2, cai só se todas falharem; em N+N, quando as que sobram não aguentam a carga.
@@ -386,12 +403,13 @@ DCT.sim.incidents = (function () {
             inc.rebuildEndsAt = h + DCT.sim.hw.rebuildHours(dev.config);
             DCT.log(state, 'info', 'Disco substituído em ' + dev.name + '. ' + (inc.osd ? 'OSD recriado; o Ceph faz o backfill' : 'Rebuild do RAID em andamento') + ' (' + U.fmtDuration(inc.rebuildEndsAt - h) + ').');
           } else {
+            if (inc.kind === 'router_botnet' || inc.kind === 'host_compromise') DCT.sim.security.onRepaired(state, inc);
             api.resolve(state, inc, 'Reparo concluído: ' + api.title(state, inc) + '.');
           }
         } else if (inc.status === 'rebuilding' && h >= inc.rebuildEndsAt) {
           api.resolve(state, inc, 'Rebuild do RAID concluído: ' + api.title(state, inc).replace('Falha de disco', 'array íntegro') + '.');
         } else if (KINDS[inc.kind].auto && h >= inc.autoEndsAt) {
-          api.resolve(state, inc, 'Normalizado: ' + KINDS[inc.kind].title.toLowerCase() + '.');
+          api.resolve(state, inc, inc.kind === 'ddos' ? 'O ataque contra ' + inc.client + ' (' + inc.ip + ') parou.' : 'Normalizado: ' + KINDS[inc.kind].title.toLowerCase() + '.');
         }
       }
 
