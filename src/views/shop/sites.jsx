@@ -368,7 +368,7 @@ export function Internet({ state, snap }) {
         <div><span>Vazão dos roteadores</span><b>{U.fmtNum(snap.net.routerMbps)} Mbps</b></div>
         <div><span>Uso do link</span><b className={snap.congestion > 0.85 ? 'c-red' : snap.congestion > 0.6 ? 'c-amber' : ''}>{U.fmtPct(snap.congestion * 100, 0)}</b></div>
       </div>
-      <div className="sp-plans">
+      <div className="sp-plans" data-tut="isp-plans">
         {Object.entries(plans).filter(([id]) => id !== 'none').map(([id, p]) => {
           const current = state.isp.plan === id;
           const locked = !DCT.sim.progression.allowed(state, 'isp', id);

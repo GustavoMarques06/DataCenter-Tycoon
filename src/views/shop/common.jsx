@@ -194,7 +194,7 @@ export function ProductCard({ state, id, maxes, comparing, onCompare, onCustomiz
   };
 
   return (
-    <div className={'sp-card' + (locked ? ' locked' : '') + (comparing ? ' comparing' : '')}>
+    <div data-tut={'card-' + id} className={'sp-card' + (locked ? ' locked' : '') + (comparing ? ' comparing' : '')}>
       <div className="sp-stage">
         <span className="sp-vendor"><VendorMark vendor={m.vendor} size={11} />{m.vendor}</span>
         <label className={'sp-cmp' + (comparing ? ' on' : '')} title="Comparar">

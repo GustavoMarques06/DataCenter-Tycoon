@@ -38,6 +38,7 @@ import './sim/market.js';
 import './sim/services.js';
 import './sim/progression.js';
 import './sim/objectives.js';
+import './sim/tutorial.js';
 import './sim/simulation.js';
 // Sistemas
 import './systems/save-system.js';

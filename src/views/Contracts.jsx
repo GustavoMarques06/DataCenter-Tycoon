@@ -143,7 +143,7 @@ function OfferCard({ state, snap, offer }) {
       {(offer.req.ips || 1) > ipsFree && <div className="warn-line">IPv4 público livre: {ipsFree} — contrate um bloco em DCIM › IPAM.</div>}
       <footer>
         <button className="btn small" onClick={() => act(DCT.sim.customers.decline(state, offer.id))}><X size={13} /> Recusar</button>
-        <button className="btn small primary" disabled={!serverId} onClick={() => { const r = DCT.sim.rivals.propose(state, offer.id, serverId, price); act(r, { sound: r.ok ? 'success' : 'error' }); }}>
+        <button className="btn small primary" data-tut="accept" disabled={!serverId} onClick={() => { const r = DCT.sim.rivals.propose(state, offer.id, serverId, price); act(r, { sound: r.ok ? 'success' : 'error' }); }}>
           <Check size={13} /> {contested ? 'Enviar proposta' : 'Aceitar'}{serverId ? ' em ' + DCT.sim.infra.deviceById(state, serverId).name : ''}
         </button>
       </footer>

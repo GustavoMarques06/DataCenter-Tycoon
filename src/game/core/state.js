@@ -67,6 +67,7 @@ DCT.state = {
       },
       samples: { hourly: [], daily: [] },
       objectives: { done: [] },
+      tutorial: { active: false, step: 0, done: false }, // tutorial guiado (DCT.sim.tutorial)
       log: [],
       stats: { contractsCompleted: 0, slaBreaches: 0, incidentsResolved: 0 },
       gameOver: false,

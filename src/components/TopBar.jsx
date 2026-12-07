@@ -53,7 +53,7 @@ export default function TopBar() {
         {CFG.SPEEDS.map((s, i) => {
           const Icon = SPEED_ICONS[i];
           return (
-            <button key={s} className={!paused && engine.speedIndex === i ? 'on' : ''} onClick={() => { play('toggle'); engine.setSpeed(i); }} title={s + ' hora(s) de jogo por segundo (' + (i + 1) + ')'}>
+            <button key={s} data-tut={i === 0 ? 'play' : undefined} className={!paused && engine.speedIndex === i ? 'on' : ''} onClick={() => { play('toggle'); engine.setSpeed(i); }} title={s + ' hora(s) de jogo por segundo (' + (i + 1) + ')'}>
               <Icon size={15} />
             </button>
           );

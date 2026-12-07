@@ -247,7 +247,7 @@ export default function RackBuilder({ state, snap, rack }) {
         </div>
         {armed && <div className="rb-armed"><MousePointerClick size={13} /> Clique numa U destacada para instalar <b>{EQ[armed.model].name}</b>.</div>}
         {stock.length ? (
-          <ul className="rb-items">
+          <ul className="rb-items" data-tut="rb-stock">
             {stock.map((g) => {
               const m = EQ[g.model];
               const isArmed = armed && armed.key === g.key;

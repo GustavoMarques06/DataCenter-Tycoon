@@ -250,7 +250,7 @@ export default function FloorPlan() {
         </button>
         <div className="iso-sep" />
         {floorStock.map(({ model, count }) => (
-          <button key={model} className={'iso-tool cat-' + EQ[model].category + (ui.buildModel === model ? ' on' : '')} onClick={() => { play('click'); ui.setBuildModel(ui.buildModel === model ? null : model); }} title={'Posicionar ' + EQ[model].name}>
+          <button key={model} data-tut={'tool-' + EQ[model].category} className={'iso-tool cat-' + EQ[model].category + (ui.buildModel === model ? ' on' : '')} onClick={() => { play('click'); ui.setBuildModel(ui.buildModel === model ? null : model); }} title={'Posicionar ' + EQ[model].name}>
             <span className="iso-tool-ic"><CategoryIcon category={EQ[model].category} size={18} /></span>
             <span className="iso-tool-name">{EQ[model].name}</span>
             <span className="iso-tool-count">{count}</span>

@@ -1832,5 +1832,81 @@ test('balanceamento: uma queda geral não multiplica a perda de reputação pelo
   eq(C.slaCredit(8), 1);
 });
 
+test('tutorial: avança sozinho com o estado real, do rack ao primeiro contrato', () => {
+  const DCT = loadGame();
+  const T = DCT.sim.tutorial;
+  const I = DCT.sim.infra;
+  const s = DCT.sim.newGame();
+  const must = (r) => { assert(r.ok, r.msg); return r; };
+  const at = () => T.current(s) && T.current(s).id;
+  const upd = () => T.update(s, DCT.sim.snapshot(s));
+  eq(s.tutorial.active, false, 'jogo novo começa sem tutorial até o jogador escolher');
+  eq(T.current(s), null);
+  must(T.start(s));
+  eq(at(), 'intro');
+  eq(upd(), 0, 'a introdução só avança pelo botão');
+  must(T.next(s));
+  eq(at(), 'buy_rack');
+  eq(upd(), 0);
+  must(I.buy(s, 'rack_sx42')); upd();
+  eq(at(), 'place_rack');
+  const rackId = must(I.placeFloor(s, 'rack_sx42', 5, 5)).id; upd();
+  eq(at(), 'buy_net');
+  must(I.buy(s, 'rt_ccr2004')); upd();
+  eq(at(), 'buy_net', 'falta o switch');
+  must(I.buy(s, 'sw_crs326')); upd();
+  eq(at(), 'install_net');
+  must(I.installDevice(s, 'rt_ccr2004', rackId));
+  must(I.installDevice(s, 'sw_crs326', rackId)); upd();
+  eq(at(), 'buy_server');
+  const inv = must(I.buy(s, 'dell_r250', preset(DCT, 'dell_r250', 'Equilibrado'))).id; upd();
+  eq(at(), 'install_server');
+  must(I.installDevice(s, inv, rackId)); upd();
+  eq(at(), 'isp');
+  must(DCT.sim.network.setPlan(s, 'isp_100'));
+  eq(upd(), 2, 'com o link o servidor já fica online e o passo "online" passa direto');
+  eq(at(), 'cooling');
+  must(I.buy(s, 'ac_split36')); upd();
+  eq(at(), 'cooling', 'comprado mas não posicionado');
+  assert(T.stockHint(s, T.current(s)), 'avisa que o split está no estoque');
+  must(I.placeFloor(s, 'ac_split36', 5, 6)); upd();
+  eq(at(), 'ups');
+  must(I.buy(s, 'ups_srt6'));
+  must(I.placeFloor(s, 'ups_srt6', 8, 8)); upd();
+  eq(at(), 'contract');
+  const srv = I.servers(s)[0].id;
+  must(DCT.sim.customers.accept(s, s.offers[0].id, srv)); upd();
+  eq(at(), 'done');
+  eq(upd(), 0, 'o último passo só fecha pelo botão');
+  must(T.next(s));
+  eq(s.tutorial.active, false);
+  eq(s.tutorial.done, true);
+  eq(T.current(s), null);
+  assert(s.money > 30000, 'o caminho sugerido deixa caixa para o primeiro mês (sobrou ' + s.money + ')');
+});
+
+test('tutorial: recomeçar pula o que já foi feito; encerrar e saves antigos', () => {
+  const DCT = loadGame();
+  const T = DCT.sim.tutorial;
+  const { s } = basicSetup(DCT);
+  must0(T.start(s));
+  T.next(s); // sai da introdução
+  T.update(s, DCT.sim.snapshot(s));
+  eq(T.current(s).id, 'ups', 'rack, rede, servidor, link e refrigeração já prontos');
+  assert(T.skip(s).ok);
+  eq(T.current(s), null);
+  eq(s.tutorial.done, false, 'encerrar não marca como concluído');
+  // save de antes do tutorial: o campo é criado inativo
+  const old = JSON.parse(JSON.stringify(s));
+  delete old.tutorial;
+  DCT.save.clear();
+  assert(DCT.save.save(old).ok);
+  const r = DCT.save.load();
+  assert(r.ok, r.msg);
+  eq(r.state.tutorial.active, false);
+  eq(T.current(r.state), null);
+  function must0(x) { assert(x.ok, x.msg); }
+});
+
 console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');
 process.exit(failed ? 1 : 0);

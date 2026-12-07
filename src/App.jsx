@@ -10,6 +10,7 @@ import TopBar from './components/TopBar';
 import Sidebar from './components/Sidebar';
 import EventLog from './components/EventLog';
 import DetailsPanel from './components/DetailsPanel';
+import Tutorial from './components/Tutorial';
 import { Toasts, WelcomeModal, GameOverModal, ConfirmModal } from './components/Overlays';
 import Dashboard from './views/Dashboard';
 import FloorPlan from './views/FloorPlan';
@@ -71,6 +72,14 @@ export default function App({ isNew }) {
     toast(r.msg, r.ok ? 'success' : 'error');
   }, [toast]);
 
+  /** Começa o tutorial do zero com o tempo pausado e a planta aberta. */
+  const startTutorial = useCallback(() => {
+    DCT.sim.tutorial.start(DCT.engine.state);
+    if (!DCT.engine.paused) DCT.engine.togglePause();
+    setView('floor');
+    DCT.engine.refresh();
+  }, []);
+
   const confirm = useCallback((opts) => setModal({ type: 'confirm', ...opts }), []);
   const confirmNewGame = useCallback(() => confirm({
     title: 'Novo jogo', text: 'O progresso atual será substituído pelo novo jogo. Continuar?',
@@ -104,8 +113,8 @@ export default function App({ isNew }) {
     view, setView, selection, select, buildModel, setBuildModel, heatmap, setHeatmap,
     dcimTab, setDcimTab, cableDraft, setCableDraft, tech, setTech,
     openTerminal: (cmds) => { queueTerminal(cmds || []); setView('terminal'); },
-    toast, confirm, newGame, loadGame, saveGame, confirmNewGame,
-  }), [view, selection, buildModel, heatmap, dcimTab, cableDraft, tech, toast, confirm, newGame, loadGame, saveGame, confirmNewGame]);
+    toast, confirm, newGame, loadGame, saveGame, confirmNewGame, startTutorial,
+  }), [view, selection, buildModel, heatmap, dcimTab, cableDraft, tech, toast, confirm, newGame, loadGame, saveGame, confirmNewGame, startTutorial]);
 
   const View = VIEW_COMPONENTS[view];
   const closeModal = () => setModal(null);
@@ -119,8 +128,9 @@ export default function App({ isNew }) {
         <DetailsPanel />
         <EventLog />
       </div>
+      <Tutorial />
       <Toasts toasts={toasts} />
-      {modal?.type === 'welcome' && <WelcomeModal onClose={closeModal} />}
+      {modal?.type === 'welcome' && <WelcomeModal onClose={closeModal} onTutorial={() => { startTutorial(); closeModal(); }} />}
       {modal?.type === 'gameover' && <GameOverModal onNewGame={newGame} onLoad={loadGame} />}
       {modal?.type === 'confirm' && <ConfirmModal {...modal} onClose={closeModal} />}
     </UIContext.Provider>

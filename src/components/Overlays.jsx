@@ -4,6 +4,7 @@
 import { useState, useEffect } from 'react';
 import DCT from '../game';
 import { U } from '../ui/helpers';
+import { GraduationCap } from 'lucide-react';
 
 export function Toasts({ toasts }) {
   return (
@@ -37,10 +38,13 @@ export function GameLogo({ className = '' }) {
   return <img className={'game-logo ' + className} src={import.meta.env.BASE_URL + 'images/logo-720.png'} alt="Data Center Tycoon" onError={() => setOk(false)} />;
 }
 
-export function WelcomeModal({ onClose }) {
+export function WelcomeModal({ onClose, onTutorial }) {
   return (
-    <Modal title="Bem-vindo ao Data Center Tycoon" onClose={onClose}
-      actions={<button className="btn primary" onClick={onClose}>Começar</button>}>
+    <Modal title="Bem-vindo ao Data Center Tycoon"
+      actions={<>
+        <button className="btn" onClick={onClose}>Jogar sem tutorial</button>
+        <button className="btn primary" onClick={onTutorial}><GraduationCap size={15} /> Começar com tutorial</button>
+      </>}>
       <GameLogo className="welcome" />
       <p>Você tem <b>{U.fmtMoney(DCT.config.START_MONEY)}</b> e uma sala vazia. Transforme-a em um datacenter lucrativo.</p>
       <ol className="welcome-steps">
@@ -50,7 +54,7 @@ export function WelcomeModal({ onClose }) {
         <li><b>Contratos</b>: aceite clientes e aloque-os nos servidores.</li>
         <li>Cuide de <b>energia</b>, <b>refrigeração</b> e <b>incidentes</b> para cumprir os SLAs.</li>
       </ol>
-      <p className="muted">Os objetivos no Dashboard guiam os primeiros passos e dão bônus em dinheiro.</p>
+      <p className="muted">O tutorial mostra cada passo na tela, com o tempo pausado, até o primeiro contrato. Os objetivos no Dashboard guiam o resto e dão bônus em dinheiro.</p>
     </Modal>
   );
 }

@@ -33,6 +33,8 @@ const Nav = {
   },
   activate(id) { nav.active = id; emit(); },
 };
+/** Abre um site da DCNet na aba atual (usado pelo tutorial). */
+export const openShopSite = (site) => Nav.go(site);
 const useNav = () => useSyncExternalStore((cb) => { subs.add(cb); return () => subs.delete(cb); }, () => nav);
 const BOOKMARKS = ['dell', 'hpe', 'lenovo', 'supermicro', 'cisco', 'mikrotik', 'inframax', 'serverbazar', 'pecacerta', 'fibranet', 'estoque'];
 
@@ -106,7 +108,7 @@ export default function Shop() {
           </button>
         </div>
         <div className="br-marks">
-          {BOOKMARKS.map((b) => <button key={b} onClick={() => go(b)} className={site === b ? 'on' : ''}><Favicon site={b} size={13} />{SITES[b].name.replace(' Distribuidora', '').replace(' Data Center', '').replace(' Technologies', '').replace(' Networks', '').replace('Intranet — ', '')}</button>)}
+          {BOOKMARKS.map((b) => <button key={b} data-tut={'site-' + b} onClick={() => go(b)} className={site === b ? 'on' : ''}><Favicon site={b} size={13} />{SITES[b].name.replace(' Distribuidora', '').replace(' Data Center', '').replace(' Technologies', '').replace(' Networks', '').replace('Intranet — ', '')}</button>)}
         </div>
         <div className="br-page view-scroll" key={site + ':' + loading}>
           <div className="br-progress" />

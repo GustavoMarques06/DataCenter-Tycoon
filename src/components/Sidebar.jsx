@@ -2,7 +2,7 @@ import DCT from '../game';
 import { useGame } from '../ui/useGame';
 import { useUI } from '../ui/UIContext';
 import { play } from '../ui/sound';
-import { LayoutDashboard, LayoutGrid, ShoppingCart, FileText, TriangleAlert, Wallet, Cable, SquareTerminal, Building2, Boxes, Globe, Swords, FlaskConical, CalendarDays } from 'lucide-react';
+import { LayoutDashboard, LayoutGrid, ShoppingCart, FileText, TriangleAlert, Wallet, Cable, SquareTerminal, Building2, Boxes, Globe, Swords, FlaskConical, CalendarDays, GraduationCap } from 'lucide-react';
 
 export const VIEWS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -32,13 +32,16 @@ export default function Sidebar() {
   return (
     <nav className="sidebar">
       {VIEWS.map((v) => (
-        <button key={v.id} className={'nav-btn' + (ui.view === v.id ? ' active' : '')} onClick={() => { play('click'); ui.setView(v.id); }}>
+        <button key={v.id} data-tut={'nav-' + v.id} className={'nav-btn' + (ui.view === v.id ? ' active' : '')} onClick={() => { play('click'); ui.setView(v.id); }}>
           <v.icon size={17} className="nav-ico" />
           {v.label}
           {badges[v.id] && <span className={'nav-badge' + (v.id === 'incidents' ? ' danger' : '')}>{badges[v.id]}</span>}
         </button>
       ))}
       <div className="sidebar-foot">
+        {!(state.tutorial && state.tutorial.active) && (
+          <button className="tut-restart" onClick={() => { play('click'); ui.startTutorial(); }} title="Refazer o passo a passo das primeiras horas"><GraduationCap size={14} /> Tutorial</button>
+        )}
         <div><kbd>Espaço</kbd> pausar</div>
         <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> velocidade</div>
         <div><kbd>Esc</kbd> cancelar construção</div>
