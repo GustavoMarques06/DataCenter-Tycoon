@@ -1803,5 +1803,34 @@ test('eventos: corte de carga anunciado; gerador testado não falha; campanhas p
   eq(E.activeCampaigns(s).length, 0, 'campanha acaba');
 });
 
+test('balanceamento: uma queda geral não multiplica a perda de reputação pelo número de clientes', () => {
+  const DCT = loadGame();
+  const { s, serverId } = basicSetup(DCT, { money: 1e7 });
+  const C = DCT.sim.customers;
+  for (let i = 0; i < 8; i++) {
+    const o = C.generateOffer(s, 'small_biz');
+    o.req = { vcpu: 1, ramGB: 1, storageGB: 10, mbps: 1, ips: 1 };
+    s.offers.push(o);
+    while (DCT.sim.dcim.publicFree(s) < 1) DCT.sim.dcim.buyBlock(s, 'b28');
+    const r = C.accept(s, o.id, serverId);
+    assert(r.ok, r.msg);
+  }
+  for (const c of s.contracts) { c.months = 12; c.monthsLeft = 12; c.hoursTotal = 720; c.hoursUp = 720 * 0.975; }
+  s.reputation = 60;
+  const m0 = s.money;
+  DCT.util.random = () => 0.99; // ninguém troca de fornecedor neste teste
+  C.monthlyReview(s);
+  assert(s.reputation >= 60 - 12 - 1e-9 && s.reputation < 60, 'perda limitada: ' + s.reputation);
+  const fines = m0 - s.money;
+  const monthly = DCT.util.sum(s.contracts, (c) => c.monthly);
+  assert(Math.abs(fines - monthly * 0.5) < 1, 'crédito de 50% para 1,5–5 p.p. abaixo: ' + fines + ' de ' + monthly);
+  for (const c of s.contracts) { c.hoursTotal = 720; c.hoursUp = 720; }
+  C.monthlyReview(s);
+  assert(s.reputation > 49 && s.reputation <= 51.5, 'mês bom recupera pouco: ' + s.reputation);
+  eq(C.slaCredit(0.2), 0.1);
+  eq(C.slaCredit(1), 0.25);
+  eq(C.slaCredit(8), 1);
+});
+
 console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');
 process.exit(failed ? 1 : 0);

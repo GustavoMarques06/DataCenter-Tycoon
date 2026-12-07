@@ -22,14 +22,14 @@ DCT.data.levels = [
   {
     id: 2, name: 'Enterprise Data Center', short: 'Enterprise DC',
     desc: 'Sala dedicada com subestação própria, piso elevado maior e infraestrutura para equipamentos de alta densidade.',
-    room: { w: 26, h: 15 }, supplyKW: 100, rent: 9000, cost: 250000, maxPosts: 8,
+    room: { w: 26, h: 15 }, supplyKW: 100, rent: 9000, cost: 150000, maxPosts: 8,
     clients: ['hospital', 'ai_vision', 'ai_inference'],
     unlocks: ['Sala 26×15 e 100 kW de entrada', 'Clientes: hospitais, visão computacional e startups de IA', 'Servidores com GPU PCIe: Dell R760xa e Lenovo SR675 V3', 'Racks de alta densidade, InRow, UPS modular de 40 kW e gerador de 150 kVA', 'Cisco ASR 1001-X, Nexus 93180 e link de 10 Gbps'],
   },
   {
     id: 3, name: 'Colocation Facility', short: 'Colocation',
     desc: 'Prédio de colocation com redundância concorrentemente mantível (padrão Tier III) e operação 24×7.',
-    room: { w: 34, h: 20 }, supplyKW: 400, rent: 25000, cost: 900000, maxPosts: 20,
+    room: { w: 34, h: 20 }, supplyKW: 400, rent: 25000, cost: 600000, maxPosts: 20,
     clients: ['bank', 'government', 'ai_training'],
     unlocks: ['Sala 34×20 e 400 kW de entrada', 'Clientes: bancos, governo e laboratórios de IA', 'Servidores HGX de 8 GPUs (XE9680, XE9680L, SYS-821GE)', 'Refrigeração líquida: rack com porta traseira refrigerada e CDUs', 'Juniper MX204 (roteamento de borda de operadora)'],
   },

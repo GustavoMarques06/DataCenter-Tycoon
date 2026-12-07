@@ -163,7 +163,7 @@ DCT.sim.rivals = (function () {
     /** Depois de uma violação de SLA, o cliente pode rescindir e ir para um rival. Retorna o rival ou null. */
     poachAfterBreach(state, c, diff) {
       const id = api.takerFor(state, c.type);
-      if (!id || !U.chance(diff > 1 ? 0.35 : 0.15)) return null;
+      if (!id || !U.chance(diff > 1.5 ? 0.25 : diff > 0.5 ? 0.1 : 0.04)) return null;
       api.ensure(state).poached++;
       api.gain(state, id, c.monthly, true);
       return id;

@@ -39,7 +39,7 @@ DCT.data.events = {
   },
   grid_alert: {
     name: 'Risco de corte de carga (ONS)', color: '#eab308',
-    lead: [20, 36], hours: [3, 8], perDay: 1 / 80,
+    lead: [20, 36], hours: [2, 6], perDay: 1 / 150,
     months: [1.5, 1.5, 1.2, 1, 0.8, 0.8, 0.8, 1, 1, 1.2, 1.3, 1.5],
     announce: 'ONS alerta para risco de corte de carga na região: a distribuidora pode desligar alimentadores por algumas horas.',
     desc: 'A energia da concessionária vai cair no horário previsto. A sala depende da UPS e do gerador. Gerador parado há meses pode falhar na partida.',

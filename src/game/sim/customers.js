@@ -212,16 +212,24 @@ DCT.sim.customers = (function () {
     },
 
     /** Fechamento mensal: SLA, multas, reputação, término e renovação. */
+    /** Crédito de SLA (fração da mensalidade) pelo quanto a disponibilidade ficou abaixo do contratado. */
+    slaCredit(diff) { return diff < 0.5 ? 0.1 : diff < 1.5 ? 0.25 : diff < 5 ? 0.5 : 1; },
+
     monthlyReview(state) {
+      // Reputação do mês: média ponderada pela receita, para que uma única queda
+      // não multiplique a perda pelo número de clientes.
+      const total = U.sum(state.contracts, (c) => (c.hoursTotal > 0 ? c.monthly : 0));
+      let repDelta = 0;
       for (const c of state.contracts.slice()) {
         if (c.hoursTotal > 0) {
           const avail = (100 * c.hoursUp) / c.hoursTotal;
+          const w = total ? c.monthly / total : 0;
           c.lastAvailability = avail;
           if (avail + 1e-9 < c.sla) {
             const diff = c.sla - avail;
-            const penalty = c.monthly * U.clamp(diff * 5, 0.1, 1);
+            const penalty = c.monthly * api.slaCredit(diff);
             DCT.sim.economy.expense(state, 'Multas de SLA', penalty);
-            api.changeReputation(state, diff > 1 ? -6 : -3);
+            repDelta -= w * (diff > 1 ? 12 : 6);
             c.breaches++;
             state.stats.slaBreaches++;
             DCT.log(state, 'error', 'SLA violado com ' + c.client + ': ' + U.fmtPct(avail, 3) + ' de ' + U.fmtPct(c.sla) + '. Multa de ' + U.fmtMoney(penalty) + '.');
@@ -232,7 +240,7 @@ DCT.sim.customers = (function () {
               continue;
             }
           } else {
-            api.changeReputation(state, c.sla >= 99.9 ? 2 : 1);
+            repDelta += w * (c.sla >= 99.9 ? 4 : 3);
           }
         }
         c.hoursUp = 0;
@@ -253,6 +261,7 @@ DCT.sim.customers = (function () {
           c.breaches = 0;
         }
       }
+      if (repDelta) api.changeReputation(state, repDelta);
     },
   };
   return api;

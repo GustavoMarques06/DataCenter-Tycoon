@@ -42,7 +42,7 @@ npm run build    # gera a versão final em dist/
 7. **Empresa**: contrate a equipe e expanda a instalação quando cumprir os requisitos (veja abaixo).
 8. Mantenha a operação: refrigeração (ar de precisão perto dos racks), energia (UPS e gerador para quedas da concessionária), capacidade do link e reparo de incidentes.
 
-A disponibilidade de cada contrato é apurada no fechamento do mês. Ficar abaixo do SLA gera multa e perda de reputação; reputação alta atrai clientes maiores, como hospitais, bancos e governo. Com 30 dias seguidos de saldo negativo, a empresa vai à falência.
+A disponibilidade de cada contrato é apurada no fechamento do mês. Ficar abaixo do SLA gera crédito ao cliente (10% da mensalidade até 0,5 ponto abaixo, 25% até 1,5, 50% até 5 e 100% além disso) e perda de reputação. A reputação do mês é uma média ponderada pela receita: clientes dentro do SLA somam até +3 (+4 com SLA de 99,9% ou mais), violações tiram até −6 ou −12 nas graves, e renovações e auditorias também contam. Reputação alta atrai clientes maiores, como hospitais, bancos e governo. Com 30 dias seguidos de saldo negativo, a empresa vai à falência.
 
 Atalhos: `Espaço` pausa · `1` `2` `3` velocidade (1, 4 ou 16 horas de jogo por segundo) · `Esc` cancela a construção.
 
@@ -75,8 +75,8 @@ A campanha tem quatro níveis. Cada expansão é uma obra (investimento) que aum
 | Nível | Instalação | Sala | Entrada | Aluguel | Obra | Para chegar |
 |---|---|---|---|---|---|---|
 | 1 | Server Room | 18×11 | 25 kW | R$ 3.000 | — | — |
-| 2 | Enterprise Data Center | 26×15 | 100 kW | R$ 9.000 | R$ 250 mil | reputação 55, 8 contratos, R$ 25 mil de MRR, UPS e gerador, disponibilidade ≥ 99,5% |
-| 3 | Colocation Facility | 34×20 | 400 kW | R$ 25.000 | R$ 900 mil | reputação 70, 20 contratos, R$ 120 mil de MRR, tudo nas PDUs A e B, link redundante, refrigeração N+1, plantão 24×7 |
+| 2 | Enterprise Data Center | 26×15 | 100 kW | R$ 9.000 | R$ 150 mil | reputação 55, 8 contratos, R$ 25 mil de MRR, UPS e gerador, disponibilidade ≥ 99,5% |
+| 3 | Colocation Facility | 34×20 | 400 kW | R$ 25.000 | R$ 600 mil | reputação 70, 20 contratos, R$ 120 mil de MRR, tudo nas PDUs A e B, link redundante, refrigeração N+1, plantão 24×7 |
 | 4 | Hyperscale Data Center | 44×26 | 1,5 MW | R$ 80.000 | R$ 3,5 mi | reputação 85, 50 contratos, R$ 500 mil de MRR, 60 servidores, 32 GPUs, PUE ≤ 1,6 |
 
 Hospitais e clientes de IA de visão e inferência só fecham a partir do nível 2; bancos, governo e laboratórios de treino de IA, a partir do 3. Racks de alta densidade, InRow, UPS de 40 kW, gerador de 150 kVA, ASR 1001-X, Nexus 93180, servidores com GPU PCIe e o link de 10 Gbps exigem nível 2. O Juniper MX204 e os servidores HGX de 8 GPUs exigem nível 3. O rack com porta traseira refrigerada, as CDUs e o XE9680L exigem, além disso, a tecnologia **Refrigeração líquida**.

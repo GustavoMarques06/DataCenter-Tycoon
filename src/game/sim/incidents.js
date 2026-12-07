@@ -137,11 +137,11 @@ DCT.sim.incidents = (function () {
     },
     isp_outage: {
       title: 'Rompimento de fibra da operadora', impact: 'Link principal fora do ar', auto: true,
-      rate: 1 / (24 * 45), duration: [2, 10],
+      rate: 1 / (24 * 75), duration: [1, 8],
     },
     power_outage: {
       title: 'Queda de energia da concessionária', impact: 'Operação depende de UPS e gerador', auto: true,
-      rate: 1 / (24 * 60), duration: [1, 6],
+      rate: 1 / (24 * 90), duration: [1, 4],
     },
   };
 
