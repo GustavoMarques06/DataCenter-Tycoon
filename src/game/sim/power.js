@@ -19,6 +19,8 @@ DCT.sim.power = (function () {
 
   const api = {
     LOSS_FACTOR,
+    /** Perdas de UPS/distribuição sobre a carga de TI (com o efeito das tecnologias). */
+    loss(state) { return LOSS_FACTOR * DCT.sim.research.mult(state, 'loss'); },
 
     /** Dispositivo de rack ligado e consumindo energia neste momento. */
     deviceRunning(state, d) { return state.power.itPowered && deviceCanRun(d) && DCT.sim.dcim.powerFeedOk(state, d); },
@@ -38,11 +40,11 @@ DCT.sim.power = (function () {
       const air = running.filter((c) => !EQ[c.model].liquid), cdus = running.filter((c) => EQ[c.model].liquid);
       const L = cdus.length ? DCT.sim.cooling.liquid(state) : null;
       // CDUs: as bombas gastam pouco; o ar só precisa tirar o que a água não levou.
-      const heat = api.itLoadKW(state) * (1 + LOSS_FACTOR) - (L ? L.capturedKW : 0);
-      const cap = U.sum(air, (c) => EQ[c.model].coolingKW);
+      const heat = api.itLoadKW(state) * (1 + api.loss(state)) - (L ? L.capturedKW : 0);
+      const cap = U.sum(air, (c) => EQ[c.model].coolingKW) * DCT.sim.research.mult(state, 'coolingCap');
       const ratio = cap > 0 ? Math.min(1, Math.max(0, heat) / cap) : 0;
       const lratio = L && L.capKW > 0 ? Math.min(1, L.capturedKW / L.capKW) : 0;
-      return U.sum(air, (c) => EQ[c.model].powerKW) * (0.3 + 0.7 * ratio) + U.sum(cdus, (c) => EQ[c.model].powerKW) * (0.3 + 0.7 * lratio);
+      return (U.sum(air, (c) => EQ[c.model].powerKW) * (0.3 + 0.7 * ratio) + U.sum(cdus, (c) => EQ[c.model].powerKW) * (0.3 + 0.7 * lratio)) * DCT.sim.research.mult(state, 'coolingPower');
     },
     /** Demanda que existiria se tudo estivesse alimentado (usada para decidir o modo). */
     itDemandKW(state) {
@@ -100,7 +102,7 @@ DCT.sim.power = (function () {
         if (gen > 0 && gen >= it && (p.outageHours >= 2 || upsBridges)) {
           p.mode = 'generator';
           p.itPowered = true;
-          p.coolingPowered = gen >= it * (1 + LOSS_FACTOR) + cool;
+          p.coolingPowered = gen >= it * (1 + api.loss(state)) + cool;
           const gens = DCT.sim.infra.floorOf(state, 'generator').filter((g) => g.status === 'ok');
           DCT.sim.economy.expense(state, 'Combustível', U.sum(gens, (g) => EQ[g.model].fuelPerHour));
           api.rechargeUps(state);
@@ -109,7 +111,7 @@ DCT.sim.power = (function () {
           p.itPowered = true;
           p.coolingPowered = false;
           // Bateria dura minutos: só parte da hora fica alimentada.
-          const need = it * (1 + LOSS_FACTOR);
+          const need = it * (1 + api.loss(state));
           p.itFraction = need > 0 ? Math.min(1, charge / need) : 1;
           for (const u of upsList) {
             const share = charge > 0 ? (u.charge || 0) / charge : 0;

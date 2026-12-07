@@ -15,7 +15,7 @@ import { play } from '../../ui/sound';
 import { VendorMark } from './logos';
 import {
   Globe, ShieldCheck, Package, SlidersHorizontal, AlertTriangle, Lock, ShoppingCart, Plus, Minus, X, Search,
-  Scale, Trash2, Check, MapPin, Server, Network, Snowflake, Zap, Archive, ArrowRight,
+  Scale, Trash2, Check, MapPin, Server, Network, Snowflake, Zap, Archive, ArrowRight, FlaskConical,
 } from 'lucide-react';
 
 const LEVELS = DCT.data.levels;
@@ -153,6 +153,8 @@ export const TABS = [
 export const SORTS = { rec: 'Recomendado', cheap: 'Menor preço', exp: 'Maior preço', perf: 'Mais capacidade' };
 
 export function LockBadge({ state, kind, id }) {
+  const tech = kind === 'equipment' ? DCT.sim.research.lockedBy(state, id) : null;
+  if (tech) return <span className="lock-badge tech" title={'Exige a tecnologia ' + DCT.data.research[tech].name}><FlaskConical size={11} /> {DCT.data.research[tech].name}</span>;
   const lv = DCT.sim.progression.minLevel(kind, id);
   if (lv <= state.level) return null;
   return <span className="lock-badge" title={'Exige ' + LEVELS[lv - 1].name + ' (Empresa)'}><Lock size={11} /> Nível {lv}</span>;
@@ -200,7 +202,7 @@ export function ProductCard({ state, id, maxes, comparing, onCompare, onCustomiz
         </label>
         <EquipmentArt model={id} config={config} />
         {owned > 0 && <span className="sp-owned">{owned} no estoque</span>}
-        {locked && <div className="sp-lock"><Lock size={18} /><LockBadge state={state} kind="equipment" id={id} /><small>Evolua a instalação na Empresa</small></div>}
+        {locked && <div className="sp-lock"><Lock size={18} /><LockBadge state={state} kind="equipment" id={id} /><small>{DCT.sim.research.lockedBy(state, id) ? 'Pesquise em Tecnologia' : 'Evolua a instalação na Empresa'}</small></div>}
       </div>
       <div className="sp-body">
         <b className="sp-name">{m.name}</b>
@@ -323,7 +325,7 @@ export function CartPanel({ state, onClose }) {
           <div className="sp-cart-sum">
             <div><span>Total</span><b>{U.fmtMoney(total)}</b></div>
             <div><span>Saldo depois</span><b className={state.money - total < 0 ? 'c-red' : 'c-green'}>{U.fmtMoney(state.money - total)}</b></div>
-            {lockedLine && <div className="c-amber small"><Lock size={11} /> {EQ[lockedLine.model].name} exige nível maior.</div>}
+            {lockedLine && <div className="c-amber small"><Lock size={11} /> {EQ[lockedLine.model].name} {DCT.sim.research.lockedBy(state, lockedLine.model) ? 'exige uma tecnologia (Tecnologia).' : 'exige nível maior.'}</div>}
             <button className="btn primary sp-checkout" disabled={state.money < total || !!lockedLine} onClick={checkout}>Finalizar compra <ArrowRight size={14} /></button>
             <button className="link small" onClick={() => Cart.clear()}>Esvaziar carrinho</button>
           </div>

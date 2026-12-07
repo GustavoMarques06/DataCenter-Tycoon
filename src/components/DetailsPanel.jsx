@@ -13,6 +13,7 @@ import { Badge, Stat, Empty } from './common';
 import IncidentCard from './IncidentCard';
 import { CategoryIcon } from '../ui/icons';
 import { ArrowLeft, Building2, Cable, Unplug, Wrench } from 'lucide-react';
+import { TechDetail } from '../views/Research';
 
 const fmtAutonomy = (h) => (!isFinite(h) ? 'sem carga' : h < 1 ? U.fmtNum(h * 60) + ' min' : U.fmtNum(h, 1) + ' h');
 
@@ -350,7 +351,8 @@ function RoomSummary({ state, snap }) {
 
 export default function DetailsPanel() {
   const { state, snap } = useGame();
-  const { selection } = useUI();
+  const { selection, view, tech } = useUI();
+  if (view === 'research') return <aside className="details"><TechDetail state={state} id={tech} /></aside>;
   const I = DCT.sim.infra;
   const floorEnt = selection ? I.floorById(state, selection) : null;
   const dev = selection ? I.deviceById(state, selection) : null;

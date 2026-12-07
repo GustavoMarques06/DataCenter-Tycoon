@@ -50,7 +50,7 @@ export default function Finance() {
   const level = DCT.sim.progression.level(state);
   const steps = [
     { label: 'Receita', value: est.revenue, total: true, note: state.contracts.length + ' contrato(s) ativos' },
-    { label: 'Energia', value: -est.energy, note: U.fmtNum(snap.totalKW, 1) + ' kW × ' + (CFG.HOURS_PER_DAY * CFG.DAYS_PER_MONTH) + ' h × R$ ' + U.fmtNum(CFG.ENERGY_PRICE_KWH, 2) + '/kWh' },
+    { label: 'Energia', value: -est.energy, note: U.fmtNum(snap.totalKW, 1) + ' kW × ' + (CFG.HOURS_PER_DAY * CFG.DAYS_PER_MONTH) + ' h × R$ ' + U.fmtNum(CFG.ENERGY_PRICE_KWH * DCT.sim.research.mult(state, 'energyPrice'), 2) + '/kWh' },
     { label: 'Aluguel', value: -est.rent, note: level.name },
     ...(est.payroll > 0 ? [{ label: 'Equipe', value: -est.payroll, note: DCT.sim.staff.headcount(state) + ' pessoa(s)' }] : []),
     { label: 'Link e IPs', value: -est.internet, note: 'Operadora, redundância e blocos IPv4' },

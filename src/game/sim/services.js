@@ -17,7 +17,7 @@ DCT.sim.snapshot = function (state) {
   // ---------- Energia ----------
   const itKW = P.itLoadKW(state);
   const coolingKW = P.coolingLoadKW(state);
-  const lossesKW = itKW * P.LOSS_FACTOR;
+  const lossesKW = itKW * P.loss(state);
   const totalKW = itKW + coolingKW + lossesKW;
   const supplyKW = infra.supplyKW(state);
   const nominalKW = infra.nominalLoadKW(state);

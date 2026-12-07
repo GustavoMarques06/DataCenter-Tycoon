@@ -101,6 +101,8 @@ DCT.sim.infra = (function () {
       if (!m) return fail('Equipamento desconhecido.');
       const minLv = DCT.sim.progression.minLevel('equipment', modelId);
       if (minLv > (state.level || 1)) return fail(m.name + ' exige uma instalação de nível ' + minLv + ' (' + DCT.data.levels[minLv - 1].name + ').');
+      const tech = DCT.sim.research.lockedBy(state, modelId);
+      if (tech) return fail(m.name + ' exige a tecnologia ' + DCT.data.research[tech].name + ' (Tecnologia).');
       const item = { id: null, model: modelId };
       if (m.category === 'server') {
         const errs = DCT.sim.hw.configErrors(modelId, config);

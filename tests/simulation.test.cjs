@@ -1364,6 +1364,7 @@ function gpuSetup(DCT, opts = {}) {
   const I = DCT.sim.infra;
   const must = (r) => { assert(r.ok, r.msg); return r; };
   s.level = 3; s.money = 1e8; s.reputation = 90;
+  s.research = { done: ['containment', 'liquid'], current: null };
   const lv = DCT.data.levels[2];
   s.room.width = lv.room.w; s.room.height = lv.room.h; s.room.baseSupplyKW = lv.supplyKW;
   must(I.buy(s, 'rack_sx42'));
@@ -1580,6 +1581,82 @@ test('concorrência: violação grave de SLA pode levar o cliente para um rival;
   delete s.rivals; // save antigo sem concorrentes
   DCT.sim.rivals.ensure(s);
   eq(Object.keys(s.rivals.list).length, Object.keys(DCT.data.rivals).length);
+});
+
+test('pesquisa: pré-requisitos, nível, um projeto por vez, conclusão e cancelamento', () => {
+  const DCT = loadGame();
+  const s = DCT.sim.newGame();
+  const R = DCT.sim.research;
+  s.money = 1e7;
+  eq(R.status(s, 'setpoint').state, 'locked', 'setpoint exige contenção');
+  eq(R.status(s, 'free_market').state, 'locked');
+  assert(!R.start(s, 'freecooling').ok);
+  const m0 = s.money;
+  assert(R.start(s, 'containment').ok);
+  eq(s.money, m0 - DCT.data.research.containment.cost, 'pago no início');
+  assert(!R.start(s, 'spares').ok, 'um projeto por vez');
+  eq(R.status(s, 'containment').state, 'active');
+  for (let i = 0; i < 7 * 24; i++) DCT.sim.tick(s);
+  assert(R.has(s, 'containment'), 'concluída após 7 dias');
+  eq(R.status(s, 'setpoint').state, 'available');
+  s.research.done.push('setpoint');
+  eq(R.status(s, 'freecooling').state, 'locked', 'free cooling exige nível 2');
+  assert(/nível 2/.test(R.status(s, 'freecooling').reason));
+  assert(R.start(s, 'spares').ok);
+  const m1 = s.money;
+  assert(R.cancel(s).ok);
+  eq(s.money, m1 + DCT.data.research.spares.cost / 2, 'metade de volta');
+  eq(s.research.current, null);
+});
+
+test('pesquisa: contenção, setpoint e UPS ECO baixam o PUE; liquid libera os equipamentos', () => {
+  const DCT = loadGame();
+  const { s, serverId } = basicSetup(DCT, { money: 1e7 });
+  loadServer(DCT, s, serverId);
+  const a = run(DCT, s, 6);
+  s.research.done.push('containment', 'setpoint', 'eco_ups');
+  const b = run(DCT, s, 6);
+  assert(b.coolingKW < a.coolingKW, 'refrigeração gasta menos: ' + a.coolingKW + ' → ' + b.coolingKW);
+  assert(b.lossesKW < a.lossesKW, 'perdas menores');
+  assert(b.pue < a.pue, 'PUE ' + a.pue.toFixed(2) + ' → ' + b.pue.toFixed(2));
+  eq(DCT.sim.research.mult(s, 'coolingCap'), 1.15);
+  s.level = 3;
+  const r = DCT.sim.infra.buy(s, 'cdu_100');
+  assert(!r.ok && /Refrigeração líquida/.test(r.msg), r.msg);
+  s.research.done.push('liquid');
+  assert(DCT.sim.infra.buy(s, 'cdu_100').ok);
+});
+
+test('pesquisa: automação resolve VM travada; estoque de peças acelera o reparo; ISO pesa nas disputas', () => {
+  const DCT = loadGame();
+  const { s, serverId } = basicSetup(DCT, { money: 1e7 });
+  loadServer(DCT, s, serverId);
+  run(DCT, s, 2);
+  const c = s.contracts[0];
+  const I = DCT.sim.incidents;
+  const inc = I.open(s, 'vm_crash', serverId, { contract: c.id });
+  run(DCT, s, 2);
+  eq(inc.status, 'open', 'sem automação continua travada');
+  s.research.done.push('automation');
+  run(DCT, s, 1);
+  eq(inc.status, 'resolved', 'Ansible reiniciou a VM');
+  const repairHours = () => {
+    const d = I.open(s, 'board_failure', serverId);
+    const r = I.startRepair(s, d.id, 'onsite');
+    assert(r.ok, r.msg);
+    const hrs = d.repairEndsAt - s.time.hour;
+    I.resolve(s, d, false);
+    return hrs;
+  };
+  const h1 = repairHours();
+  s.research.done.push('spares');
+  const h2 = repairHours();
+  assert(h2 < h1, 'placa com estoque de peças: ' + h1 + ' h → ' + h2 + ' h');
+  const Rv = DCT.sim.rivals;
+  const o = DCT.sim.customers.generateOffer(s, 'bank');
+  const before = Rv.winChance(s, o, o.monthly);
+  s.research.done.push('iso27001');
+  assert(Rv.winChance(s, o, o.monthly) > before, 'ISO 27001 aumenta a chance com banco');
 });
 
 console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');

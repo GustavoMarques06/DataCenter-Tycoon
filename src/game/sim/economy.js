@@ -47,7 +47,7 @@ DCT.sim.economy = (function () {
       if (state.power.mode !== 'utility') return;
       const kwh = snap.totalKW;
       state.finance.energyKWhMonth += kwh;
-      api.expense(state, 'Energia elétrica', kwh * cfg.ENERGY_PRICE_KWH);
+      api.expense(state, 'Energia elétrica', kwh * cfg.ENERGY_PRICE_KWH * DCT.sim.research.mult(state, 'energyPrice'));
     },
 
     /** Despesas fixas são lançadas diariamente (1/30 do valor mensal). */
@@ -82,7 +82,7 @@ DCT.sim.economy = (function () {
     estimateMonthly(state, snap) {
       const hours = cfg.HOURS_PER_DAY * cfg.DAYS_PER_MONTH;
       const revenue = DCT.sim.customers.mrr(state);
-      const energy = snap.totalKW * hours * cfg.ENERGY_PRICE_KWH;
+      const energy = snap.totalKW * hours * cfg.ENERGY_PRICE_KWH * DCT.sim.research.mult(state, 'energyPrice');
       const rent = DCT.sim.progression.rent(state);
       const payroll = DCT.sim.staff.payroll(state);
       const internet = DCT.sim.network.monthlyCost(state) + DCT.sim.dcim.monthlyIpCost(state);

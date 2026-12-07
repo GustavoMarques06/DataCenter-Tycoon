@@ -28,6 +28,7 @@ DCT.sim.incidents = (function () {
   const HOURS_PER_YEAR = 8760;
   const FAN_AFR = 1.5;     // % ao ano por ventoinha (1 conjunto por U)
   const BOARD_AFR = 0.6;   // % ao ano
+  const HW_KINDS = new Set(['disk_failure', 'array_failure', 'psu_failure', 'memory_failure', 'memory_ce', 'gpu_failure', 'fan_failure', 'board_failure', 'cable_failure']);
   const LABOR = 350;       // mão de obra terceirizada de troca de peça, R$
   const PDU_AFR = 0.8;     // % ao ano por disjuntor de PDU
 
@@ -279,7 +280,8 @@ DCT.sim.incidents = (function () {
       const dev = inc.targetId ? DCT.sim.infra.deviceById(state, inc.targetId) : null;
       const oob = dev && EQ[dev.model].category === 'server' && DCT.sim.dcim.oobReachable(state, dev);
       const base = opts.hours != null ? opts.hours : action.hours;
-      const hours = oob ? Math.max(1, Math.round(base * DCT.data.dcim.OOB_REPAIR_FACTOR)) : base;
+      const spares = HW_KINDS.has(inc.kind) && !/rma/.test(action.id) ? DCT.sim.research.mult(state, 'repairHw') : 1; // peças em estoque
+      const hours = Math.max(1, Math.round((oob ? Math.max(1, Math.round(base * DCT.data.dcim.OOB_REPAIR_FACTOR)) : base) * spares));
       inc.staff = opts.by || null;
       inc.staffName = opts.byName || null;
       inc.oob = !!oob;
@@ -380,14 +382,30 @@ DCT.sim.incidents = (function () {
         }
       }
 
+      // Automação: runbooks resolvem VM travada e disco cheio após 1 h.
+      if (DCT.sim.research.flag(state, 'autoSoftware')) {
+        for (const inc of state.incidents.slice()) {
+          if (inc.status !== 'open' || h - inc.openedAt < 1) continue;
+          if (inc.kind === 'vm_crash') {
+            const c = state.contracts.find((x) => x.id === inc.contract);
+            api.resolve(state, inc, 'Automação (Ansible): VM de ' + (c ? c.client : 'cliente') + ' reiniciada sozinha.');
+          } else if (inc.kind === 'disk_full') {
+            inc.freed = true;
+            inc.paused = [];
+            api.resolve(state, inc, 'Automação (Ansible): journal limpo e VMs retomadas em ' + DCT.sim.infra.deviceById(state, inc.targetId).name + '.');
+          }
+        }
+      }
+
       if (h < cfg.INCIDENT_GRACE_HOURS) return;
       const P = DCT.sim.power;
+      const hwX = DCT.sim.research.mult(state, 'hwFailure');
 
       for (const d of state.devices) {
         if (d.status === 'failed' || d.status === 'repairing' || !P.deviceRunning(state, d)) continue;
         const m = EQ[d.model];
         if (d.defect && DCT.sim.market.checkDefect(state, d, api)) continue;
-        const f = tempFactor(snap.rackInlet[d.rackId]) * ageFactor(d.ageHours) * (d.wear || 1);
+        const f = tempFactor(snap.rackInlet[d.rackId]) * ageFactor(d.ageHours) * (d.wear || 1) * hwX;
         if (m.category !== 'server') {
           if (U.chance(hourlyP(m.afr, 1) * f)) api.open(state, 'net_failure', d.id);
           continue;

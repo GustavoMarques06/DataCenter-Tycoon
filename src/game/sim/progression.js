@@ -46,7 +46,10 @@ DCT.sim.progression = (function () {
       if (kind === 'client') { const l = LV.find((x) => x.clients.includes(id)); return l ? l.id : 1; }
       return (GATES[kind] && GATES[kind][id]) || 1;
     },
-    allowed(state, kind, id) { return api.minLevel(kind, id) <= (state.level || 1); },
+    allowed(state, kind, id) {
+      if (kind === 'equipment' && DCT.sim.research && DCT.sim.research.lockedBy(state, id)) return false;
+      return api.minLevel(kind, id) <= (state.level || 1);
+    },
 
     /**
      * Requisitos de um nível (padrão: o próximo): [{ text, ok, value, progress }].

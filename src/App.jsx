@@ -22,8 +22,9 @@ import Terminal, { queueTerminal } from './views/Terminal';
 import Company from './views/Company';
 import Virtualization from './views/Virtualization';
 import Market from './views/Market';
+import Research from './views/Research';
 
-const VIEW_COMPONENTS = { dashboard: Dashboard, floor: FloorPlan, shop: Shop, contracts: Contracts, incidents: Incidents, finance: Finance, dcim: Dcim, terminal: Terminal, company: Company, virt: Virtualization, market: Market };
+const VIEW_COMPONENTS = { dashboard: Dashboard, floor: FloorPlan, shop: Shop, contracts: Contracts, incidents: Incidents, finance: Finance, dcim: Dcim, terminal: Terminal, company: Company, virt: Virtualization, market: Market, research: Research };
 
 export default function App({ isNew }) {
   const [view, setView] = useState('floor');
@@ -32,6 +33,7 @@ export default function App({ isNew }) {
   const [selection, select] = useState(null);
   const [buildModel, setBuildModel] = useState(null);
   const [heatmap, setHeatmap] = useState(false);
+  const [tech, setTech] = useState(() => { const c = DCT.engine.state.research && DCT.engine.state.research.current; return c ? c.id : 'containment'; });
   const [toasts, setToasts] = useState([]);
   const [modal, setModal] = useState(() => (DCT.engine.state.gameOver ? { type: 'gameover' } : isNew ? { type: 'welcome' } : null));
   const toastSeq = useRef(0);
@@ -99,10 +101,10 @@ export default function App({ isNew }) {
 
   const ui = useMemo(() => ({
     view, setView, selection, select, buildModel, setBuildModel, heatmap, setHeatmap,
-    dcimTab, setDcimTab, cableDraft, setCableDraft,
+    dcimTab, setDcimTab, cableDraft, setCableDraft, tech, setTech,
     openTerminal: (cmds) => { queueTerminal(cmds || []); setView('terminal'); },
     toast, confirm, newGame, loadGame, saveGame, confirmNewGame,
-  }), [view, selection, buildModel, heatmap, dcimTab, cableDraft, toast, confirm, newGame, loadGame, saveGame, confirmNewGame]);
+  }), [view, selection, buildModel, heatmap, dcimTab, cableDraft, tech, toast, confirm, newGame, loadGame, saveGame, confirmNewGame]);
 
   const View = VIEW_COMPONENTS[view];
   const closeModal = () => setModal(null);

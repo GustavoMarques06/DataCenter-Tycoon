@@ -35,6 +35,7 @@ DCT.sim.tick = function (state) {
 
   S.incidents.tick(state, S.snapshot(state));
   S.staff.tick(state);
+  S.research.tick(state);
   S.power.tick(state);
   S.cooling.tick(state);
 

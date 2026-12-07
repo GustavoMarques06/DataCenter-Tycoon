@@ -76,7 +76,7 @@ DCT.sim.rivals = (function () {
     /** Valor de cada proposta para o cliente: { you, rivals: [{ rival, monthly, score }] }. */
     scores(state, offer, monthly) {
       const ref = offer.monthly;
-      const you = YOU_BONUS * repScore(state.reputation) * priceScore(monthly / ref);
+      const you = YOU_BONUS * DCT.sim.research.bidBonus(state, offer.type) * repScore(state.reputation) * priceScore(monthly / ref);
       const rivals = (offer.bids || []).map((b) => ({ ...b, score: repScore(api.rival(state, b.rival).rep) * priceScore(b.monthly / ref) * R[b.rival].quality }));
       return { you, rivals };
     },
@@ -150,7 +150,7 @@ DCT.sim.rivals = (function () {
       let p = c.breaches === 0 ? 0.85 : 0.3;
       const cheaper = api.bidders(state, c.type).some((id) => api.priceOf(state, id) < 0.95);
       if (cheaper) p -= 0.1;
-      p += (state.reputation - 60) / 400;
+      p += (state.reputation - 60) / 400 + DCT.sim.research.add(state, 'renew');
       return U.clamp(p, 0.05, 0.95);
     },
     /** Rival que recebe um cliente que saiu (ou null, se ninguém atende o segmento). */

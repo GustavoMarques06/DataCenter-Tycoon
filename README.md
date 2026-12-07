@@ -17,7 +17,7 @@ O documento de conceito completo está em [data_center_tycoon.md](data_center_ty
 | ![Contratos](docs/screenshots/contratos.jpg) **Contratos**: ofertas com os servidores que cabem cada pedido, SLA e orçamento de indisponibilidade de cada cliente. | ![Incidentes](docs/screenshots/incidentes.jpg) **Incidentes**: linha do tempo, gravidade, o que mais falha e as ações de reparo. |
 | ![Financeiro](docs/screenshots/financeiro.jpg) **Financeiro**: cascata do resultado projetado, receita x despesas por mês e saldo diário. | ![Empresa](docs/screenshots/empresa.jpg) **Empresa**: caminho de expansão ilustrado, escala semanal da equipe e objetivos. |
 | ![Terminal](docs/screenshots/terminal.jpg) **Terminal**: sessões ssh e BMC em abas, com comandos reais; o que se muda aqui muda o jogo. | ![DCNet](docs/screenshots/dcnet.jpg) **Página inicial da DCNet**: busca de produtos e atalhos para todos os sites. |
-| ![Mercado](docs/screenshots/mercado.jpg) **Mercado**: fatia de cada empresa na receita da região, os concorrentes (preço, reputação, foco, apagões e promoções) e as notícias do setor. | |
+| ![Mercado](docs/screenshots/mercado.jpg) **Mercado**: fatia de cada empresa na receita da região, os concorrentes (preço, reputação, foco, apagões e promoções) e as notícias do setor. | ![Tecnologia](docs/screenshots/tecnologia.jpg) **Tecnologia**: árvore de projetos de refrigeração, energia, operação e comercial, com pré-requisitos e efeitos. |
 
 ## Como rodar
 
@@ -78,7 +78,7 @@ A campanha tem quatro níveis. Cada expansão é uma obra (investimento) que aum
 | 3 | Colocation Facility | 34×20 | 400 kW | R$ 25.000 | R$ 900 mil | reputação 70, 20 contratos, R$ 120 mil de MRR, tudo nas PDUs A e B, link redundante, refrigeração N+1, plantão 24×7 |
 | 4 | Hyperscale Data Center | 44×26 | 1,5 MW | R$ 80.000 | R$ 3,5 mi | reputação 85, 50 contratos, R$ 500 mil de MRR, 60 servidores, 32 GPUs, PUE ≤ 1,6 |
 
-Hospitais e clientes de IA de visão e inferência só fecham a partir do nível 2; bancos, governo e laboratórios de treino de IA, a partir do 3. Racks de alta densidade, InRow, UPS de 40 kW, gerador de 150 kVA, ASR 1001-X, Nexus 93180, servidores com GPU PCIe e o link de 10 Gbps exigem nível 2. O Juniper MX204, os servidores HGX de 8 GPUs, o rack com porta traseira refrigerada e as CDUs exigem nível 3.
+Hospitais e clientes de IA de visão e inferência só fecham a partir do nível 2; bancos, governo e laboratórios de treino de IA, a partir do 3. Racks de alta densidade, InRow, UPS de 40 kW, gerador de 150 kVA, ASR 1001-X, Nexus 93180, servidores com GPU PCIe e o link de 10 Gbps exigem nível 2. O Juniper MX204 e os servidores HGX de 8 GPUs exigem nível 3. O rack com porta traseira refrigerada, as CDUs e o XE9680L exigem, além disso, a tecnologia **Refrigeração líquida**.
 
 **Equipe.** Cada posto é uma função (técnico de data center, analista de redes, sysadmin Linux, técnico de facilities), com senioridade (júnior, pleno, sênior: muda custo e velocidade de reparo) e cobertura (horário comercial seg–sex 8h–18h com 1 pessoa, ou plantão 24×7 em escala 12×36 com 5 pessoas). O custo inclui encargos CLT (≈ 1,8× o salário); contratar custa meio mês de recrutamento e desligar, 1,3 mês de rescisão. Durante o turno, o posto assume sozinho os incidentes da sua função e paga só as peças. Fora do turno, o incidente espera (ou você resolve).
 
@@ -97,6 +97,19 @@ Quatro empresas fictícias disputam os mesmos clientes da região:
 - **Clientes que saem**: na renovação, quem teve violação de SLA ou recebe oferta mais barata pode ir para um concorrente. Uma violação grave pode fazer o cliente rescindir na hora.
 - **Eventos**: apagão de um rival (ele sai das disputas por alguns dias e clientes dele pedem proposta a você), promoções, expansões e prêmios. Tudo aparece em **Mercado › Notícias do setor**.
 - **Objetivos**: vencer uma concorrência, chegar a 5% do mercado e ficar entre as 3 maiores da região.
+
+## Tecnologia
+
+Projetos de engenharia e de negócio, um por vez: você paga no início e os efeitos valem quando a implantação termina. Cancelar devolve metade do valor.
+
+| Ramo | Tecnologias (em ordem) | Efeitos |
+|---|---|---|
+| Refrigeração | Contenção de corredor frio → Setpoint de 27 °C (ASHRAE A1) → Free cooling; Contenção → Refrigeração líquida | +15% de capacidade dos aparelhos de ar; −12% e depois −30% no consumo da refrigeração (sala 1,5 °C mais quente com o setpoint); a líquida libera o rack com porta traseira, as CDUs e o XE9680L |
+| Energia | UPS em modo ECO → Mercado livre de energia → Usina solar | −40% nas perdas de UPS; −18% e depois −15% no preço do kWh |
+| Operação | Estoque de peças → Monitoramento preditivo; Automação (Ansible) | reparos de hardware 40% mais rápidos; −20% de falhas de hardware; VM travada e disco cheio resolvidos sozinhos em até 1 h |
+| Comercial | Equipe comercial e CRM → ISO 27001 → Uptime Tier III | +30% de ofertas e 2 dias a mais para responder; mais peso nas disputas por empresas, hospitais, bancos, governo e treino de IA; +8% de renovação e reputação |
+
+As tecnologias que reduzem o consumo da refrigeração e as perdas baixam o PUE, que aparece no topo da tela. Algumas exigem nível 2 ou 3 da instalação.
 
 ## IA e GPUs
 
@@ -142,6 +155,7 @@ src/components/, src/views/   interface React (src/views/shop/ = sites da DCNet,
 - **DCIM/IPAM** (`src/game/sim/dcim.js`, catálogo em `src/game/data/dcim.js`): interfaces por modelo, cabos, circuitos, PDUs A/B, topologia (busca em largura a partir do roteador de borda, com carga por cabo) e endereçamento IP.
 - **Terminal** (`src/game/terminal/`): `core.js` (sessões em pilha, pipes, resolução de nomes/IPs, alcance pela topologia, ping/traceroute e o shell do NOC), `linux.js`, `bmc.js` e `netos.js` (Cisco, RouterOS, Junos). Saídas determinísticas (MACs e números de série derivados do id do equipamento). As VMs dos clientes ficam em `src/game/sim/vms.js`.
 - **Progressão e equipe** (`src/game/sim/progression.js`, dados em `src/game/data/progression.js`): requisitos de cada nível, obra de expansão, travas de equipamentos/links/clientes, folha de pagamento e a atribuição automática de incidentes aos postos de plantão.
+- **Tecnologia** (`src/game/sim/research.js`, dados em `src/game/data/research.js`): projeto em andamento e os efeitos (`mult`, `add`, `flag`, `bidBonus`) que energia, refrigeração, incidentes, ofertas e disputas consultam.
 - **Virtualização** (`src/game/sim/virt.js`, terminal em `src/game/terminal/cluster.js`): clusters, pool Ceph, plano e execução de migrações, saúde do cluster, evacuação e HA com fencing.
 - **React** assina o evento `changed` do motor via `useSyncExternalStore`, com no máximo cerca de 10 renderizações por segundo.
 
