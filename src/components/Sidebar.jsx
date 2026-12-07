@@ -44,6 +44,7 @@ export default function Sidebar() {
         )}
         <div><kbd>Espaço</kbd> pausar</div>
         <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> velocidade</div>
+        <div><kbd>Ctrl</kbd><kbd>S</kbd> salvar</div>
         <div><kbd>Esc</kbd> cancelar construção</div>
       </div>
     </nav>

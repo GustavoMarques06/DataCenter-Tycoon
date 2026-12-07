@@ -61,7 +61,7 @@ export default function TopBar() {
       </div>
       <div className="sys">
         <button onClick={ui.saveGame}><Save size={15} />Salvar</button>
-        <button onClick={ui.loadGame}><FolderOpen size={15} />Carregar</button>
+        <button onClick={ui.openSaves} title="Slots de save, exportar e importar arquivo"><FolderOpen size={15} />Carregar</button>
         <button onClick={ui.confirmNewGame}><FilePlus size={15} />Novo jogo</button>
         <MuteButton />
       </div>

@@ -2147,3 +2147,22 @@ body.tut-right .toasts { bottom: 440px; }
   border-radius: 6px; padding: 5px 8px; font-size: 12px; cursor: pointer; margin-bottom: 4px;
 }
 .tut-restart:hover { color: var(--text); border-color: var(--cyan); }
+
+/* ---------------- Saves ---------------- */
+.modal.saves-modal { width: min(760px, 94vw); }
+.save-slots { list-style: none; margin: 10px 0 12px; padding: 0; display: grid; gap: 8px; }
+.save-slot { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border-2); border-radius: 10px; background: var(--panel-2); }
+.save-slot.auto { border-color: #2b6a7a; }
+.save-slot.empty { background: transparent; border-style: dashed; }
+.save-ico { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; background: rgba(148,163,184,.1); color: #cbd5e1; flex: none; }
+.save-slot.auto .save-ico { background: rgba(34,211,238,.12); color: var(--cyan); }
+.save-info { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.save-info b { font-size: 14px; }
+.save-info small { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.save-acts { display: flex; gap: 6px; align-items: center; flex: none; }
+.save-acts .icon-btn:disabled { opacity: .35; cursor: default; }
+.save-files { display: flex; gap: 8px; margin-bottom: 12px; }
+.save-sample { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; background: linear-gradient(90deg, rgba(168,85,247,.12), rgba(34,211,238,.06)); border: 1px solid rgba(168,85,247,.35); }
+.save-sample > svg { color: #c084fc; flex: none; }
+.save-sample > div { flex: 1; display: grid; gap: 2px; }
+.save-sample small { font-size: 12px; }

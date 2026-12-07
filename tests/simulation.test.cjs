@@ -1908,5 +1908,64 @@ test('tutorial: recomeçar pula o que já foi feito; encerrar e saves antigos', 
   function must0(x) { assert(x.ok, x.msg); }
 });
 
+test('saves: slots manuais independentes do automático, apagar e lista com resumo', () => {
+  const DCT = loadGame();
+  const { s } = basicSetup(DCT);
+  DCT.save.clear();
+  for (const sl of DCT.save.slots()) if (sl.id !== 'auto') DCT.save.remove(sl.id);
+  eq(DCT.save.slots().length, 1 + DCT.save.SLOTS);
+  assert(DCT.save.slots().every((x) => x.empty), 'tudo vazio no começo');
+  s.money = 123456;
+  assert(DCT.save.save(s, '2').ok);
+  s.money = 999;
+  assert(DCT.save.save(s).ok); // automático
+  const list = DCT.save.slots();
+  eq(list[0].id, 'auto');
+  eq(list[0].meta.money, 999);
+  eq(list[2].meta.money, 123456, 'slot 2 guarda o próprio estado');
+  eq(list[2].meta.racks, 1);
+  assert(list[2].meta.savedAt > 0, 'hora real do save');
+  assert(list[1].empty && list[3].empty);
+  const r = DCT.save.load('2');
+  assert(r.ok, r.msg);
+  eq(r.state.money, 123456);
+  eq(DCT.save.load('3').ok, false, 'slot vazio');
+  assert(DCT.save.remove('2').ok);
+  assert(DCT.save.slots()[2].empty);
+  eq(DCT.save.remove('auto').ok, false, 'o automático não se apaga');
+});
+
+test('saves: exportar e importar arquivo; arquivo inválido é recusado', () => {
+  const DCT = loadGame();
+  const { s, serverId } = basicSetup(DCT);
+  assert(DCT.sim.customers.accept(s, s.offers[0].id, serverId).ok);
+  const text = DCT.save.exportText(s);
+  const r = DCT.save.parse(text);
+  assert(r.ok, r.msg);
+  eq(r.state.contracts.length, 1);
+  assert(/^data-center-tycoon_nv1_2027-01-01\.json$/.test(DCT.save.fileName(s)), DCT.save.fileName(s));
+  eq(DCT.save.parse('isso não é json').ok, false);
+  eq(DCT.save.parse('{"a":1}').ok, false);
+  const future = JSON.parse(text); future.version = 99;
+  eq(DCT.save.parse(JSON.stringify(future)).ok, false, 'versão mais nova');
+  // campos novos do jogo entram com o padrão
+  const old = JSON.parse(text); delete old.tutorial; delete old.research;
+  const r2 = DCT.save.parse(JSON.stringify(old));
+  assert(r2.ok && r2.state.tutorial && r2.state.research, 'campos ausentes completados');
+});
+
+test('saves: o save de exemplo (Hyperscale completo) carrega e roda', () => {
+  const DCT = loadGame();
+  const raw = fs.readFileSync(path.join(root, 'public', 'saves', 'save-full.json'), 'utf8');
+  const r = DCT.save.parse(raw);
+  assert(r.ok, r.msg);
+  eq(r.state.level, 4);
+  const snap = DCT.sim.snapshot(r.state);
+  eq(snap.serversOnline, snap.serversTotal, 'todos os servidores no ar');
+  assert(r.state.contracts.length >= 60);
+  run(DCT, r.state, 24);
+  assert(!r.state.gameOver);
+});
+
 console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');
 process.exit(failed ? 1 : 0);

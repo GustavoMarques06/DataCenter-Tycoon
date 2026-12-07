@@ -63,7 +63,7 @@ export function GameOverModal({ onNewGame, onLoad }) {
   return (
     <Modal title="Falência"
       actions={<>
-        <button className="btn" onClick={onLoad}>Carregar último save</button>
+        <button className="btn" onClick={onLoad}>Carregar um save</button>
         <button className="btn primary" onClick={onNewGame}>Novo jogo</button>
       </>}>
       <p>A empresa ficou {DCT.config.INSOLVENCY_DAYS} dias com saldo negativo e encerrou as operações.</p>

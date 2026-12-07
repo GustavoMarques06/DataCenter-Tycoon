@@ -46,9 +46,9 @@ Num jogo novo, escolha **Começar com tutorial**. Com o tempo pausado, ele leva 
 
 A disponibilidade de cada contrato é apurada no fechamento do mês. Ficar abaixo do SLA gera crédito ao cliente (10% da mensalidade até 0,5 ponto abaixo, 25% até 1,5, 50% até 5 e 100% além disso) e perda de reputação. A reputação do mês é uma média ponderada pela receita: clientes dentro do SLA somam até +3 (+4 com SLA de 99,9% ou mais), violações tiram até −6 ou −12 nas graves, e renovações e auditorias também contam. Reputação alta atrai clientes maiores, como hospitais, bancos e governo. Com 30 dias seguidos de saldo negativo, a empresa vai à falência.
 
-Atalhos: `Espaço` pausa · `1` `2` `3` velocidade (1, 4 ou 16 horas de jogo por segundo) · `Esc` cancela a construção.
+Atalhos: `Espaço` pausa · `1` `2` `3` velocidade (1, 4 ou 16 horas de jogo por segundo) · `Esc` cancela a construção · `Ctrl+S` salva.
 
-O jogo salva sozinho a cada dia de jogo e ao fechar a aba (LocalStorage). Saves da versão anterior são convertidos ao carregar: os equipamentos são cabeados e endereçados automaticamente.
+**Saves** (botão *Carregar* no topo): o slot automático é gravado a cada dia de jogo e ao fechar a aba; há mais 3 slots manuais, cada um com data, nível, saldo e receita do save. Qualquer save pode ser exportado para um arquivo `.json` e importado de volta (inclusive em outro navegador). `Ctrl+S` salva no automático. O **save de exemplo** (Hyperscale completo: nível 4, toda a tecnologia, equipe 24×7, 16 racks com 3 de IA em refrigeração líquida, cluster com Ceph e HA, 68 clientes) carrega com um clique, para explorar o jogo inteiro. Saves da versão anterior são convertidos ao carregar: os equipamentos são cabeados e endereçados automaticamente.
 
 ## Terminal simulado
 

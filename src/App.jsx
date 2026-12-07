@@ -11,6 +11,7 @@ import Sidebar from './components/Sidebar';
 import EventLog from './components/EventLog';
 import DetailsPanel from './components/DetailsPanel';
 import Tutorial from './components/Tutorial';
+import SaveManager from './components/SaveManager';
 import { Toasts, WelcomeModal, GameOverModal, ConfirmModal } from './components/Overlays';
 import Dashboard from './views/Dashboard';
 import FloorPlan from './views/FloorPlan';
@@ -56,15 +57,23 @@ export default function App({ isNew }) {
     setModal({ type: 'welcome' });
   }, []);
 
-  const loadGame = useCallback(() => {
-    const r = DCT.save.load();
-    if (!r.ok) { play('error'); toast(r.msg, 'error'); return; }
+  /** Coloca um save já validado (DCT.save.load/parse) em jogo. */
+  const applyLoaded = useCallback((r) => {
     play('success');
     DCT.engine.setState(r.state);
+    DCT.save.save(DCT.engine.state); // vira o save automático, para não se perder ao fechar a aba
     resetUI();
     setModal(r.state.gameOver ? { type: 'gameover' } : null);
     toast(r.msg, 'success');
   }, [toast]);
+
+  const loadGame = useCallback(() => {
+    const r = DCT.save.load();
+    if (!r.ok) { play('error'); toast(r.msg, 'error'); return; }
+    applyLoaded(r);
+  }, [toast, applyLoaded]);
+
+  const openSaves = useCallback(() => setModal({ type: 'saves' }), []);
 
   const saveGame = useCallback(() => {
     const r = DCT.save.save(DCT.engine.state);
@@ -79,6 +88,9 @@ export default function App({ isNew }) {
     setView('floor');
     DCT.engine.refresh();
   }, []);
+
+  const saveGameRef = useRef(saveGame);
+  saveGameRef.current = saveGame;
 
   const confirm = useCallback((opts) => setModal({ type: 'confirm', ...opts }), []);
   const confirmNewGame = useCallback(() => confirm({
@@ -100,6 +112,7 @@ export default function App({ isNew }) {
   useEffect(() => {
     const onKey = (e) => {
       // Não intercepta digitação em campos de texto/listas (checkbox continua liberando atalhos).
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveGameRef.current(); return; }
       if (e.target.closest('select, textarea, input:not([type=checkbox]):not([type=radio])')) return;
       if (e.code === 'Space') { e.preventDefault(); play('toggle'); DCT.engine.togglePause(); }
       else if (e.key === '1' || e.key === '2' || e.key === '3') { play('toggle'); DCT.engine.setSpeed(Number(e.key) - 1); }
@@ -113,8 +126,8 @@ export default function App({ isNew }) {
     view, setView, selection, select, buildModel, setBuildModel, heatmap, setHeatmap,
     dcimTab, setDcimTab, cableDraft, setCableDraft, tech, setTech,
     openTerminal: (cmds) => { queueTerminal(cmds || []); setView('terminal'); },
-    toast, confirm, newGame, loadGame, saveGame, confirmNewGame, startTutorial,
-  }), [view, selection, buildModel, heatmap, dcimTab, cableDraft, tech, toast, confirm, newGame, loadGame, saveGame, confirmNewGame, startTutorial]);
+    toast, confirm, newGame, loadGame, saveGame, confirmNewGame, startTutorial, openSaves,
+  }), [view, selection, buildModel, heatmap, dcimTab, cableDraft, tech, toast, confirm, newGame, loadGame, saveGame, confirmNewGame, startTutorial, openSaves]);
 
   const View = VIEW_COMPONENTS[view];
   const closeModal = () => setModal(null);
@@ -131,7 +144,8 @@ export default function App({ isNew }) {
       <Tutorial />
       <Toasts toasts={toasts} />
       {modal?.type === 'welcome' && <WelcomeModal onClose={closeModal} onTutorial={() => { startTutorial(); closeModal(); }} />}
-      {modal?.type === 'gameover' && <GameOverModal onNewGame={newGame} onLoad={loadGame} />}
+      {modal?.type === 'gameover' && <GameOverModal onNewGame={newGame} onLoad={openSaves} />}
+      {modal?.type === 'saves' && <SaveManager onClose={() => setModal(DCT.engine.state.gameOver ? { type: 'gameover' } : null)} onLoaded={applyLoaded} toast={toast} />}
       {modal?.type === 'confirm' && <ConfirmModal {...modal} onClose={closeModal} />}
     </UIContext.Provider>
   );
