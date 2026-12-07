@@ -215,7 +215,9 @@ export default function Dashboard() {
           values={last24.map((s) => s.totalKW)} color={SERIES[0]} onClick={go('floor')} />
         <GaugeCard icon={Snowflake} title="Refrigeração" value={snap.heatKW} max={coolCap || 1}
           center={coolCap ? U.fmtPct((snap.heatKW / coolCap) * 100, 0) : '—'} sub={U.fmtNum(snap.heatKW, 1) + ' de ' + U.fmtNum(coolCap, 0) + ' kW de calor'}
-          extra={<>{DCT.sim.infra.floorOf(state, 'cooling').length} unidade(s) de refrigeração</>} onClick={go('floor')} />
+          extra={snap.liquid && (snap.liquid.demandKW > 0 || snap.liquid.capKW > 0)
+            ? <>Água <b className={snap.liquid.factor < 0.999 ? 'c-red' : ''}>{U.fmtNum(snap.liquid.capturedKW, 1)} / {U.fmtNum(snap.liquid.capKW, 0)} kW</b> nas CDUs</>
+            : <>{DCT.sim.infra.floorOf(state, 'cooling').length} unidade(s) de refrigeração</>} onClick={go('floor')} />
         <GaugeCard icon={Thermometer} title="Temperatura" value={Math.max(0, snap.roomTemp - 15)} max={CFG.SHUTDOWN_C - 15}
           warn={(27 - 15) / (CFG.SHUTDOWN_C - 15)} crit={(CFG.THROTTLE_C - 15) / (CFG.SHUTDOWN_C - 15)}
           center={U.fmtNum(snap.roomTemp, 1) + ' °C'} sub={'limite ' + CFG.THROTTLE_C + ' °C'}

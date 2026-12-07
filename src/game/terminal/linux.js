@@ -30,6 +30,8 @@
     dell_r250: 'PERC H355 Front', dell_r660: 'PERC H755 Front', dell_r760: 'PERC H755 Front',
     hpe_dl360: 'HPE MR416i-o Gen11', hpe_dl385: 'HPE MR416i-o Gen11',
     lenovo_sr650: 'ThinkSystem RAID 940-16i 8GB Flash', smc_as1115: 'MegaRAID 9560-16i 8GB',
+    dell_r760xa: 'PERC H965i Front', dell_xe9680: 'PERC H965i Front', dell_xe9680l: 'PERC H965i Front',
+    lenovo_sr675: 'ThinkSystem RAID 940-8i 4GB Flash', smc_821ge: 'MegaRAID 9560-16i 8GB',
   };
   const RAID_TYPE = { none: 'JBOD', raid0: 'RAID0', raid1: 'RAID1', raid5: 'RAID5', raid6: 'RAID6', raid10: 'RAID10' };
 
@@ -159,6 +161,26 @@
         }
         break;
       }
+      case 'hw:gpu_failure': {
+        const n = (dev.config && dev.config.gpuCount) || 8;
+        const bus = busOf(n, ev.slot || 0);
+        if (dev.config && dev.config.gpu === 'mi300x') {
+          k('amdgpu 0000:' + bus + ':00.0: amdgpu: device lost from bus!', 'err');
+          k('amdgpu 0000:' + bus + ':00.0: amdgpu: GPU reset begin!', 'warning');
+          k('amdgpu 0000:' + bus + ':00.0: amdgpu: GPU reset(1) failed', 'err');
+        } else {
+          k('pcieport 0000:' + bus.replace(/.$/, '0') + ':01.0: AER: Uncorrected (Fatal) error received: 0000:' + bus + ':00.0', 'err');
+          k("NVRM: Xid (PCI:0000:" + bus + ":00): 79, pid='<unknown>', name=<unknown>, GPU has fallen off the bus.", 'crit');
+          k('NVRM: GPU 0000:' + bus + ':00.0: GPU has fallen off the bus.', 'crit');
+        }
+        break;
+      }
+      case 'ok:gpu_failure': {
+        const bus = busOf((dev.config && dev.config.gpuCount) || 8, ev.slot || 0);
+        k('pci 0000:' + bus + ':00.0: [10de:2330] type 00 class 0x030200 PCIe Endpoint');
+        k('vfio-pci 0000:' + bus + ':00.0: vgaarb: deactivate vga console');
+        break;
+      }
       case 'reboot': case 'power-on':
         u('systemd-logind[1022]', 'The system will reboot now!', 'notice');
         break;
@@ -215,6 +237,11 @@
     out.push(ts(boot, 0) + 'Command line: BOOT_IMAGE=/vmlinuz-' + KERNEL + ' root=/dev/mapper/ubuntu--vg-ubuntu--lv ro console=tty0 console=ttyS1,115200n8');
     out.push(ts(boot, 2) + 'megaraid_sas 0000:65:00.0: FW provided supportMaxExtLDs: 1\tmax_lds: 64');
     out.push(ts(boot, 3) + 'scsi 0:3:111:0: Direct-Access     ' + pad(CONTROLLER[dev.model].split(' ')[0], 8) + ' ' + pad(CONTROLLER[dev.model].split(' ').slice(1).join(' ').slice(0, 16), 16) + ' 5.24 PQ: 0 ANSI: 5');
+    if (dev.config && dev.config.gpu) {
+      if (dev.config.gpu === 'mi300x') out.push(ts(boot, 3) + '[drm] amdgpu kernel modesetting enabled.', ts(boot, 3) + 'amdgpu: Virtual CRAT table created for GPU');
+      else out.push(ts(boot, 3) + "nvidia: module license 'NVIDIA' taints kernel.", ts(boot, 3) + 'NVRM: loading NVIDIA UNIX x86_64 Kernel Module  550.90.07  Fri May 31 09:35:42 UTC 2024');
+      out.push(ts(boot, 3) + 'vfio-pci 0000:' + busOf(dev.config.gpuCount, 0) + ':00.0: enabling device (0000 -> 0002)');
+    }
     out.push(ts(boot, 4) + 'bond0: (slave ' + (dataIfaces(dev)[0] || { name: 'eno1' }).name + '): Enslaving as a backup interface with an up link');
     logEvents(state, dev).forEach((ev, i) => {
       if (ev.h < boot) return;
@@ -231,7 +258,7 @@
   // ---------------- Comandos ----------------
   const CMDS = ['help', 'hostname', 'uname', 'uptime', 'whoami', 'id', 'date', 'pwd', 'cd', 'ls', 'cat', 'lscpu', 'nproc', 'free', 'df', 'du', 'lsblk',
     'ip', 'ethtool', 'ping', 'traceroute', 'ssh', 'sensors', 'ipmitool', 'dmesg', 'journalctl', 'smartctl', 'storcli', 'storcli64', 'perccli', 'perccli64',
-    'virsh', 'ceph', 'pcs', 'crm_mon', 'systemctl', 'top', 'rm', 'reboot', 'shutdown', 'poweroff', 'exit', 'logout', 'clear', 'history', 'ifconfig', 'lspci'];
+    'virsh', 'ceph', 'pcs', 'crm_mon', 'systemctl', 'top', 'rm', 'reboot', 'shutdown', 'poweroff', 'exit', 'logout', 'clear', 'history', 'ifconfig', 'lspci', 'nvidia-smi', 'rocm-smi'];
 
   function help(env) {
     env.hl('Servidor Ubuntu 24.04 LTS com KVM/libvirt. Comandos úteis:');
@@ -245,6 +272,7 @@
       '  Migração    virsh migrate --live [--copy-storage-all] <vm> qemu+ssh://<host>/system · virsh domjobinfo <vm>',
       '  Cluster     pcs status · pcs node standby|unstandby <host> · ceph -s · ceph health detail · ceph osd tree · ceph df',
       '  Hardware    ipmitool sdr · ipmitool sel list · ipmitool chassis status',
+      '  GPUs        nvidia-smi · nvidia-smi -L · nvidia-smi -r -i <gpu> · rocm-smi (AMD) · lspci',
       '  Sessão      ssh <host> · reboot · exit',
       'Pipes: | grep [-i|-v] · | head -n N · | tail -n N · | wc -l',
     ]);
@@ -515,6 +543,122 @@
     }
     out.push('nvme-pci-0100', 'Adapter: PCI adapter', 'Composite:    +' + (t.inlet + 14).toFixed(1) + '°C  (low  = -273.1°C, high = +84.8°C)');
     env.lines(out.map((l) => (/\+(9\d|1\d\d)\./.test(l) ? { t: l, c: 'err' } : l)));
+  }
+
+  // ---------------- GPUs (nvidia-smi / rocm-smi) ----------------
+  const GPU_SMI = { l4: 'NVIDIA L4', l40s: 'NVIDIA L40S', h100p: 'NVIDIA H100 PCIe', h100: 'NVIDIA H100 80GB HBM3', h200: 'NVIDIA H200', mi300x: 'AMD Instinct MI300X' };
+  const GPU_PCI = {
+    l4: '3D controller: NVIDIA Corporation AD104GL [L4] (rev a1)',
+    l40s: '3D controller: NVIDIA Corporation AD102GL [L40S] (rev a1)',
+    h100p: '3D controller: NVIDIA Corporation GH100 [H100 PCIe] (rev a1)',
+    h100: '3D controller: NVIDIA Corporation GH100 [H100 SXM5 80GB] (rev a1)',
+    h200: '3D controller: NVIDIA Corporation GH100 [H200 SXM 141GB] (rev a1)',
+    mi300x: 'Processing accelerators: Advanced Micro Devices, Inc. [AMD/ATI] Aqua Vanjaram [Instinct MI300X]',
+  };
+  const BUS8 = ['18', '2a', '3a', '5d', '9a', 'ab', 'ba', 'db'];
+  const BUS4 = ['4a', '61', 'ca', 'e1'];
+  const busOf = (n, i) => (n > 4 ? BUS8 : BUS4)[i % 8];
+  /** Estado de cada GPU do host: dona, falha, uso, consumo e temperatura. */
+  function gpuInfo(env) {
+    const { state, dev, c } = sh(env);
+    if (!c || !c.gpu || !c.gpuCount) return null;
+    const g = HW.gpus[c.gpu];
+    const owners = DCT.sim.customers.gpuMap(state, dev);
+    const failed = new Map(DCT.sim.incidents.activeOn(state, dev.id, 'gpu_failure').map((i) => [i.gpu, i]));
+    const inlet = env.snap.rackInlet[dev.rackId] || 22;
+    const dlc = !!EQ[dev.model].dlc;
+    const list = [];
+    for (let i = 0; i < c.gpuCount; i++) {
+      const cid = owners[i];
+      const ct = cid && state.contracts.find((x) => x.id === cid);
+      const run = ct && vms().state(state, ct) === 'running';
+      const jit = (hash(state.time.hour + '-' + i + dev.id) % 100) / 100;
+      const util = !run ? 0 : ct.type === 'ai_training' ? 0.93 + jit * 0.07 : ct.type === 'ai_inference' ? 0.35 + jit * 0.5 : 0.2 + jit * 0.4;
+      const memMiB = Math.round(g.memGB * 1019.5);
+      list.push({
+        i, bus: busOf(c.gpuCount, i), ct, run, util,
+        inc: failed.get(i) || null,
+        memMiB, memUsed: run ? Math.round(memMiB * (ct.type === 'ai_training' ? 0.97 : 0.55 + jit * 0.3)) : 0,
+        watts: Math.round(g.tdp * (0.1 + 0.88 * util)),
+        temp: Math.round(inlet + (dlc ? 6 : 10) + util * (dlc ? 22 : 38)),
+      });
+    }
+    return { g, list, gpu: c.gpu };
+  }
+  const notFound = (env, cmd, pkg) => env.lines(["Command '" + cmd + "' not found, but can be installed with:", '', 'apt install ' + pkg]);
+  function cmdNvidiaSmi(env, argv) {
+    const info = gpuInfo(env);
+    if (!info || info.gpu === 'mi300x') return notFound(env, 'nvidia-smi', 'nvidia-utils-550-server');
+    const { state, dev } = env;
+    const { g, list } = info;
+    const iIdx = argv.indexOf('-i');
+    const pick = iIdx > 0 ? Number(argv[iIdx + 1]) : null;
+    if (argv.includes('-r') || argv.includes('--gpu-reset')) {
+      if (pick == null || !list[pick]) return env.err('Os GPUs a resetar devem ser especificados com -i <índice>.');
+      const x = list[pick];
+      const busId = '00000000:' + x.bus.toUpperCase() + ':00.0';
+      if (x.inc) {
+        const ok = !x.inc.resetTried && hash(x.inc.id) % 3 === 0;
+        x.inc.resetTried = true;
+        if (!ok) return env.lines([{ t: 'Unable to reset GPU ' + busId + ': Unknown Error', c: 'err' }, { t: '(a GPU não voltou ao barramento: precisa de troca — abra o incidente e chame o técnico)', c: 'dim' }]);
+        DCT.sim.incidents.resolve(state, x.inc, 'GPU ' + pick + ' de ' + dev.name + ' voltou ao barramento após nvidia-smi -r.');
+        return env.lines(['GPU ' + busId + ' was successfully reset.', 'All done.']);
+      }
+      if (x.run) return env.lines([{ t: 'GPU ' + busId + ' is currently in use by another process.', c: 'err' }, '', '1 device is currently being used by one or more other processes (e.g., Fabric Manager, CUDA application, graphics application such as an X server, or a monitoring application such as another instance of nvidia-smi). Please first kill all processes using this device and all compute applications running in the system.']);
+      return env.lines(['GPU ' + busId + ' was successfully reset.', 'All done.']);
+    }
+    if (argv.includes('-L')) return env.lines(list.map((x) => x.inc ? { t: 'Unable to determine the device handle for GPU' + '0000:' + x.bus.toUpperCase() + ':00.0: Unknown Error', c: 'err' } : 'GPU ' + x.i + ': ' + GPU_SMI[info.gpu] + ' (UUID: GPU-' + T.code('gpu' + dev.id + x.i, 8, '0123456789abcdef') + '-' + T.code('g2' + dev.id + x.i, 4, '0123456789abcdef') + '-' + T.code('g3' + dev.id + x.i, 4, '0123456789abcdef') + '-' + T.code('g4' + dev.id + x.i, 12, '0123456789abcdef') + ')'));
+    const c = env.now();
+    const bar = '+-----------------------------------------+------------------------+----------------------+';
+    const out = [];
+    for (const x of list) if (x.inc) out.push({ t: 'Unable to determine the device handle for GPU' + '0000:' + x.bus.toUpperCase() + ':00.0: Unknown Error', c: 'err' });
+    out.push(T.linuxDate(c),
+      '+-----------------------------------------------------------------------------------------+',
+      '| NVIDIA-SMI 550.90.07              Driver Version: 550.90.07      CUDA Version: 12.4     |',
+      bar,
+      '| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |',
+      '| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |',
+      '|                                         |                        |               MIG M. |',
+      '|=========================================+========================+======================|');
+    for (const x of list) {
+      const bus = '00000000:' + x.bus.toUpperCase() + ':00.0';
+      if (x.inc) {
+        out.push({ t: '|' + lpad(x.i, 4) + '  ' + pad(GPU_SMI[info.gpu], 25) + '      On  |   ' + bus + ' Off |                 ERR! |', c: 'err' });
+        out.push({ t: '| ERR!  ERR! ERR!             ERR! / ERR! |       ERR! /     ERR! |    ERR!      ERR! |', c: 'err' });
+        out.push({ t: '|                                         |                        |                 ERR! |', c: 'err' });
+      } else {
+        out.push('|' + lpad(x.i, 4) + '  ' + pad(GPU_SMI[info.gpu], 25) + '      On  |   ' + bus + ' Off |                    0 |');
+        out.push({ t: '| N/A  ' + lpad(x.temp + 'C', 4) + '    P0  ' + lpad(x.watts + 'W', 14) + ' / ' + lpad(g.tdp + 'W', 5) + ' |' + lpad(x.memUsed + 'MiB', 11) + ' / ' + lpad(x.memMiB + 'MiB', 9) + ' |' + lpad(Math.round(x.util * 100) + '%', 8) + '      Default |', c: x.temp >= 85 ? 'err' : null });
+        out.push('|                                         |                        |             Disabled |');
+      }
+      out.push(bar);
+    }
+    out.push('', '+-----------------------------------------------------------------------------------------+',
+      '| Processes:                                                                              |',
+      '|  GPU   GI   CI        PID   Type   Process name                              GPU Memory |',
+      '|        ID   ID                                                               Usage      |',
+      '|=========================================================================================|');
+    const procs = list.filter((x) => x.run && !x.inc);
+    if (!procs.length) out.push('|  No running processes found                                                             |');
+    for (const x of procs) out.push('|' + lpad(x.i, 5) + '   N/A  N/A ' + lpad(2200 + hash(x.ct.id) % 900, 10) + '      C   ' + pad('qemu-system-x86_64 (' + vms().name(state, x.ct) + ')', 40) + lpad(x.memUsed + 'MiB', 11) + ' |');
+    out.push('+-----------------------------------------------------------------------------------------+');
+    env.lines(out);
+  }
+  function cmdRocmSmi(env) {
+    const info = gpuInfo(env);
+    if (!info || info.gpu !== 'mi300x') return notFound(env, 'rocm-smi', 'rocm-smi');
+    const { list, g } = info;
+    const W = 122;
+    const title = (t) => { const n = W - t.length - 2; return '='.repeat(Math.floor(n / 2)) + ' ' + t + ' ' + '='.repeat(Math.ceil(n / 2)); };
+    const out = [title('ROCm System Management Interface'), title('Concise Info'),
+      'Device  Node  IDs              Temp        Power     Partitions          SCLK     MCLK    Fan  Perf  PwrCap  VRAM%  GPU%',
+      '              (DID,     GUID)  (Junction)  (Socket)  (Mem, Compute, ID)', '='.repeat(W)];
+    for (const x of list) {
+      if (x.inc) { out.push({ t: pad(String(x.i), 8) + pad(String(x.i + 2), 6) + 'N/A               N/A         N/A       N/A                 N/A      N/A     N/A  N/A   N/A     N/A    N/A', c: 'err' }); continue; }
+      out.push(pad(String(x.i), 8) + pad(String(x.i + 2), 6) + pad('0x74a1,   ' + (10000 + hash('guid' + x.i + env.dev.id) % 50000), 17) + pad(x.temp.toFixed(1) + '°C', 12) + pad(x.watts.toFixed(1) + 'W', 10) + pad('NPS1, SPX, 0', 20) + pad(Math.round(131 + x.util * 1969) + 'Mhz', 9) + pad('1300Mhz', 8) + '0%   auto  ' + pad(g.tdp.toFixed(1) + 'W', 8) + pad(Math.round(100 * x.memUsed / x.memMiB) + '%', 7) + Math.round(x.util * 100) + '%');
+    }
+    out.push('='.repeat(W), title('End of ROCm SMI Log'));
+    env.lines(out);
   }
 
   // ---------------- MegaRAID (storcli / perccli) ----------------
@@ -888,7 +1032,13 @@
         case 'ip': return cmdIp(env, argv);
         case 'ifconfig': return env.lines(["Command 'ifconfig' not found, but can be installed with:", '', 'apt install net-tools', '', '(dica: use "ip a")']);
         case 'ethtool': return cmdEthtool(env, argv);
-        case 'lspci': return env.lines(['65:00.0 RAID bus controller: Broadcom / LSI MegaRAID 12GSAS/PCIe Secure SAS39xx (' + CONTROLLER[dev.model] + ')'].concat(dataIfaces(dev).map((i) => nicInfo(dev, i).pci.slice(5) + ' Ethernet controller: ' + nicInfo(dev, i).chip)));
+        case 'lspci': {
+          const gi = gpuInfo(env);
+          const gl = gi ? gi.list.map((x) => x.bus + ':00.0 ' + GPU_PCI[gi.gpu].replace(/\(rev a1\)$/, x.inc ? '(rev ff)' : '(rev a1)')) : [];
+          return env.lines(gl.concat(['65:00.0 RAID bus controller: Broadcom / LSI MegaRAID 12GSAS/PCIe Secure SAS39xx (' + CONTROLLER[dev.model] + ')']).concat(dataIfaces(dev).map((i) => nicInfo(dev, i).pci.slice(5) + ' Ethernet controller: ' + nicInfo(dev, i).chip)));
+        }
+        case 'nvidia-smi': return cmdNvidiaSmi(env, argv);
+        case 'rocm-smi': case 'amd-smi': return cmdRocmSmi(env, argv);
         case 'ping': {
           const host = argv.slice(1).find((a, i, arr) => !a.startsWith('-') && !(i > 0 && arr[i - 1] === '-c'));
           if (!host) return env.err('ping: usage error: Destination address required');

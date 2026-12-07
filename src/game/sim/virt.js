@@ -11,6 +11,7 @@
  *  - Live migration só entre hosts do mesmo cluster e do mesmo fabricante de CPU;
  *    o modelo de CPU das VMs é o mais antigo do cluster (baseline).
  *  - Sem storage compartilhado, a live migration copia o disco junto (block migration).
+ *  - VMs com GPU dedicada (passthrough VFIO) só migram a frio, mesmo dentro do cluster.
  *    Com Ceph, só a RAM trafega.
  *  - Ceph: réplica 3, min_size 2, domínio de falha = host. Precisa de ≥ 3 hosts e
  *    rede de 10 Gbps. Tolera 1 host fora; com 2 fora, os PGs ficam inativos e o I/O para.
@@ -248,7 +249,10 @@ DCT.sim.virt = (function () {
       const cluster = api.sameCluster(state, from.id, to.id);
       const shared = cluster && !!api.cephOf(state, from.id);
       let mode = 'cold';
-      if (cluster && opts.live !== false) {
+      // GPU em passthrough (VFIO): o estado da placa não é copiável, então só migra a frio.
+      const gpu = !!(c.req.gpus);
+      if (gpu && opts.live === true) return fail('VMs com GPU dedicada (passthrough VFIO) não migram a quente: desligue e migre a frio.');
+      if (cluster && opts.live !== false && !gpu) {
         if (api.cpuVendor(from) !== api.cpuVendor(to)) return fail('CPU incompatível entre os hosts.');
         if (!si || !si.online) return fail(from.name + ' está fora do ar: não há o que migrar a quente.');
         if (DCT.sim.vms.state(state, c) !== 'running') return fail('Só VMs em execução migram a quente.');

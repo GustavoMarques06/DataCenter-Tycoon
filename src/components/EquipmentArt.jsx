@@ -177,6 +177,28 @@ function Carrier({ b, drive, state, t, id }) {
   );
 }
 
+/** Frente de servidores com GPU: baias em cima e parede de ventoinhas (HGX) ou gaiolas de GPU nas laterais (PCIe). */
+function gpuFrontLayout(m, ax, ay, aw, ah) {
+  if (m.units >= 4) {
+    const top = 22 * (m.units >= 6 ? 2 : 1);
+    const bayL = bayLayout({ units: 1, bays: m.bays }, ax, ay, aw, top - 2);
+    const fb = { x: ax, y: ay + top, w: aw, h: ah - top };
+    const rows = m.units >= 8 ? 3 : m.units >= 6 ? 2 : 1;
+    const r = Math.min(fb.h / rows / 2 - 2, 20);
+    const cols = Math.floor(fb.w / (r * 2 + 4));
+    const fans = [];
+    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) fans.push({ cx: fb.x + (fb.w - cols * (r * 2 + 4)) / 2 + r + 2 + j * (r * 2 + 4), cy: fb.y + fb.h / rows * (i + 0.5), r });
+    return { bayL, fans, cages: [], fanBox: fb };
+  }
+  // PCIe: GPUs em gaiolas nas laterais, discos no centro.
+  const cw = aw * 0.3;
+  const bayL = bayLayout({ units: 1, bays: m.bays }, ax + cw + 3, ay + ah * 0.25, aw - 2 * cw - 6, ah * 0.5);
+  const cages = [];
+  const per = Math.ceil(m.gpuSlots / 2), rows = m.units >= 3 ? per : 1;
+  for (const side of [0, 1]) for (let r = 0; r < rows; r++) cages.push({ x: side ? ax + aw - cw : ax, y: ay + (ah / rows) * r, w: cw, h: ah / rows - 1.5 });
+  return { bayL, fans: [], cages, fanBox: { x: ax, y: ay, w: aw, h: ah } };
+}
+
 function ServerArt({ m, config, diskStates = [], psuStates = [], status = 'ok', id, view, litPorts }) {
   const t = theme(m.vendor);
   if (view === 'rear') return <ServerRear m={m} config={config} psuStates={psuStates} status={status} id={id} litPorts={litPorts} />;
@@ -185,7 +207,8 @@ function ServerArt({ m, config, diskStates = [], psuStates = [], status = 'ok', 
   const FW = 320, FH = 26 * m.units, DX = 118, DY = -60, P = 6, EAR = 26;
   const x = P, y = P - DY;
   const W = FW + DX + 2 * P, H = FH - DY + 2 * P;
-  const { bays, grill } = bayLayout(m, x + EAR + 3, y + 3, FW - 2 * EAR - 6, FH - 6);
+  const gpuFront = m.gpuSlots ? gpuFrontLayout(m, x + EAR + 3, y + 3, FW - 2 * EAR - 6, FH - 6) : null;
+  const { bays, grill } = gpuFront ? gpuFront.bayL : bayLayout(m, x + EAR + 3, y + 3, FW - 2 * EAR - 6, FH - 6);
   const power = status === 'off' ? LED.off : LED.ok;
   const health = status === 'fail' ? LED.fail : status === 'warn' ? LED.warn : status === 'off' ? LED.off : LED.info;
   const badge = badgeOf(m.name);
@@ -208,6 +231,15 @@ function ServerArt({ m, config, diskStates = [], psuStates = [], status = 'ok', 
         </>}>
         <rect x={x} y={y} width={FW} height={FH} fill={`url(#${id}front)`} />
         {grill && <rect x={grill.x} y={grill.y} width={grill.w} height={grill.h} fill={`url(#${id}hex)`} stroke="#000" strokeOpacity=".4" strokeWidth=".5" />}
+        {gpuFront && gpuFront.cages.map((g, i) => (
+          <g key={'c' + i}>
+            <rect x={g.x} y={g.y} width={g.w} height={g.h} fill="#15181b" stroke="#000" strokeOpacity=".5" strokeWidth=".5" />
+            <rect x={g.x + 1.5} y={g.y + 1.5} width={g.w - 3} height={g.h - 3} fill={`url(#${id}hex)`} />
+            <rect x={g.x + 1.5} y={g.y + g.h - 4} width={g.w - 3} height="2" fill={t.accent} opacity=".8" />
+          </g>
+        ))}
+        {gpuFront && gpuFront.fans.map((f, i) => <FanGrill key={'f' + i} cx={f.cx} cy={f.cy} r={f.r} />)}
+        {gpuFront && m.dlc && <rect x={gpuFront.fanBox.x} y={gpuFront.fanBox.y} width={gpuFront.fanBox.w} height="2.4" fill="#3aa0ff" opacity=".85" />}
         {bays.map((b, i) => <Carrier key={i} b={b} t={t} id={id} drive={i < c.driveCount ? drive : null} state={diskStates[i]} />)}
         {/* orelhas */}
         <rect x={x} y={y} width={EAR} height={FH} fill={t.ear} stroke="#0b0d10" strokeWidth=".6" />
@@ -327,9 +359,17 @@ function ServerRear({ m, config, psuStates, status, id, litPorts }) {
   const t = theme(m.vendor);
   const c = config || Object.values(m.presets)[0];
   const FH = 26 * m.units;
-  const psuW = 54, psuH = m.units > 1 ? FH / 2 - 3 : FH - 4;
+  const many = m.psuSlots > 2;
+  const pCols = many ? (m.units >= 4 ? m.psuSlots : 2) : 1;
+  const pRows = Math.ceil(m.psuSlots / pCols);
+  const psuW = many && m.units >= 4 ? 34 : 54, psuH = many ? (m.units >= 4 ? 22 : FH / pRows - 3) : m.units > 1 ? FH / 2 - 3 : FH - 4;
   const psus = [];
   for (let i = 0; i < m.psuSlots; i++) {
+    if (many) {
+      const col = i % pCols, row = Math.floor(i / pCols);
+      psus.push({ x: REAR_W - 4 - (pCols - col) * (psuW + 2) + 2, y: m.units >= 4 ? FH - psuH - 3 : 2 + row * (psuH + 2), slot: i });
+      continue;
+    }
     psus.push({ x: REAR_W - 4 - psuW, y: 2 + (m.units > 1 ? i * (psuH + 2) : 0), slot: i });
     if (m.units === 1 && i === 0 && m.psuSlots > 1) psus[0].x = 4; // 1U: uma fonte em cada lado
   }
@@ -362,6 +402,15 @@ function ServerRear({ m, config, psuStates, status, id, litPorts }) {
       <rect x={nicX + 14} y="4" width="8" height="4" fill="#0b0c0e" stroke="#6b7580" strokeWidth=".4" />
       <rect x={nicX + 25} y="4" width="8" height="4" fill="#0b0c0e" stroke="#6b7580" strokeWidth=".4" />
       <rect x={nicX + 36} y="3" width="14" height="6" rx="1.5" fill="#1d3a7a" stroke="#0b0d10" strokeWidth=".4" />
+      {m.units >= 4 && Array.from({ length: 5 }, (_, i) => <FanGrill key={'rf' + i} cx={REAR_W - 30 - i * 36} cy={(FH - 28) / 2 + 2} r={Math.min(15, (FH - 30) / 2 - 2)} />)}
+      {m.dlc && (
+        <g>
+          <rect x={nicX + 70} y={FH - 30} width="60" height="5" rx="2" fill="#3aa0ff" />
+          <rect x={nicX + 70} y={FH - 22} width="60" height="5" rx="2" fill="#e5533d" />
+          <circle cx={nicX + 134} cy={FH - 27.5} r="3.2" fill="#1d6fd6" stroke="#0b0d10" strokeWidth=".5" />
+          <circle cx={nicX + 134} cy={FH - 19.5} r="3.2" fill="#b8321f" stroke="#0b0d10" strokeWidth=".5" />
+        </g>
+      )}
       {psus.map((p) => (
         <Psu key={p.slot} x={p.x} y={p.y} w={psuW} h={psuH} id={id} present={p.slot < c.psuCount}
           state={status === 'off' ? 'off' : psuStates[p.slot]} />
@@ -422,8 +471,15 @@ function RackArt({ m, id }) {
         <rect x={x + 9} y={y + 11} width={w - 23} height={h - 26} fill={`url(#${id}hex)`} />
         <rect x={x + w - 9} y={y + h * 0.42} width="4" height="30" rx="1.5" fill="#aeb6bf" />
         <rect x={x} y={y + h - 8} width={w} height="8" fill="#111316" />
-        {big && <rect x={x + 9} y={y + 11} width={w - 23} height="4" fill="#d9534f" opacity=".7" />}
+        {big && !m.liquid && <rect x={x + 9} y={y + 11} width={w - 23} height="4" fill="#d9534f" opacity=".7" />}
+        {m.liquid && <rect x={x + 9} y={y + 11} width={w - 23} height="4" fill="#3aa0ff" opacity=".8" />}
       </Box>
+      {m.liquid && (
+        <g>
+          <path d={`M${x + w + dx - 14} ${y + h + dy + 10} v${-dy + 16} q0 8 -8 8 h-20`} fill="none" stroke="#3aa0ff" strokeWidth="4" strokeLinecap="round" />
+          <path d={`M${x + w + dx - 24} ${y + h + dy + 6} v${-dy + 14} q0 8 -8 8 h-14`} fill="none" stroke="#e5533d" strokeWidth="4" strokeLinecap="round" />
+        </g>
+      )}
       <rect x={x + 6} y={y + h + 1} width="10" height="3" fill="#0b0d10" />
       <rect x={x + w - 16} y={y + h + 1} width="10" height="3" fill="#0b0d10" />
     </Frame>
@@ -458,6 +514,27 @@ function CoolingArt({ m, id }) {
           <FanGrill cx={196 + 52} cy={74 + 43} r={34} />
           <rect x={196 + 98} y={74 + 8} width={24} height={70} fill={`url(#${id}slots)`} />
         </Box>
+      </Frame>
+    );
+  }
+  if (m.liquid) {
+    // CDU: gabinete com trocador de placas, bombas redundantes e manifolds (água gelada x circuito técnico).
+    const big = m.liquidKW >= 300;
+    const w = big ? 120 : 70, h = 200, dx = 60, dy = -32, x = 6, y = 46;
+    return (
+      <Frame W={w + dx + 12} H={h - dy + 24} id={id} label={m.name}>
+        <Box x={x} y={y} w={w} h={h} dx={dx} dy={dy} front="#e3e6ea" top="#f2f4f6" side="#b9c0c8" stroke="#6f7984"
+          sideChildren={<line x1="50" y1="6" x2="50" y2={h - 6} stroke="#000" strokeOpacity=".2" />}>
+          <rect x={x + 8} y={y + 10} width={w - 16} height="20" rx="2" fill="#132231" stroke="#4b5560" strokeWidth=".6" />
+          <rect x={x + 12} y={y + 15} width={w * 0.4} height="2.2" fill="#3aa0ff" />
+          <rect x={x + 12} y={y + 21} width={w * 0.28} height="2.2" fill="#34d27b" />
+          <rect x={x + 8} y={y + 38} width={w - 16} height="70" fill={`url(#${id}louver)`} stroke="#8a939d" strokeWidth=".6" />
+          {[0, 1].map((i) => <circle key={i} cx={x + w * (big ? 0.3 + i * 0.4 : 0.32 + i * 0.36)} cy={y + 140} r={big ? 18 : 11} fill="#2c3137" stroke="#0b0d10" strokeWidth=".8" />)}
+          {[0, 1].map((i) => <circle key={'p' + i} cx={x + w * (big ? 0.3 + i * 0.4 : 0.32 + i * 0.36)} cy={y + 140} r={big ? 6 : 4} fill="#3aa0ff" />)}
+          <rect x={x} y={y + h - 12} width={w} height="12" fill="#2c3137" />
+        </Box>
+        <path d={`M${x + 14} ${y + 2} v-26`} stroke="#3aa0ff" strokeWidth="6" strokeLinecap="round" />
+        <path d={`M${x + 30} ${y + 2} v-30`} stroke="#e5533d" strokeWidth="6" strokeLinecap="round" />
       </Frame>
     );
   }

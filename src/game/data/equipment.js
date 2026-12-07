@@ -24,6 +24,12 @@ DCT.data.equipment = {
     desc: 'Rack 48U com PDU trifásica de 15 kW, para servidores de alta densidade.',
   },
 
+  rack_liq48: {
+    name: 'Vertiv VR 48U + porta traseira Liebert DCD', vendor: 'Vertiv', kind: 'floor', category: 'rack', cost: 95000,
+    units: 48, maxKW: 60, liquid: { doorKW: 35 },
+    desc: 'Rack para IA com PDUs trifásicas de 60 kW, porta traseira com trocador de calor a água (retira até 35 kW do ar quente) e manifold para servidores com refrigeração direto no chip. Só funciona com uma CDU na sala.',
+  },
+
   // ================= Piso: refrigeração =================
   ac_split36: {
     name: 'Split inverter 36.000 BTU/h', vendor: 'Genérico', kind: 'floor', category: 'cooling', cost: 9000,
@@ -39,6 +45,18 @@ DCT.data.equipment = {
     name: 'Schneider InRow RD 35 kW', vendor: 'Schneider Electric', kind: 'floor', category: 'cooling', cost: 165000,
     coolingKW: 35, powerKW: 8.5, afr: 3, precision: true, inrow: true,
     desc: 'Refrigeração in-row: fica entre os racks e captura o calor na origem. Muito eficaz para racks vizinhos.',
+  },
+
+  // CDU: bombeia o líquido dos racks refrigerados a água e troca o calor com o circuito do prédio.
+  cdu_100: {
+    name: 'Vertiv CoolChip CDU 100', vendor: 'Vertiv', kind: 'floor', category: 'cooling', cost: 260000,
+    coolingKW: 0, liquidKW: 100, powerKW: 2.5, afr: 2.5, precision: true, liquid: true,
+    desc: 'Unidade de distribuição de líquido (CDU) de 100 kW: alimenta portas traseiras refrigeradas e servidores com refrigeração direto no chip. Não resfria o ar da sala.',
+  },
+  cdu_600: {
+    name: 'Vertiv CoolChip CDU 600', vendor: 'Vertiv', kind: 'floor', category: 'cooling', cost: 1150000,
+    coolingKW: 0, liquidKW: 600, powerKW: 10, afr: 2.5, precision: true, liquid: true,
+    desc: 'CDU de 600 kW para fileiras inteiras de racks de IA. Bombas redundantes internas; ainda assim, sem ela os racks líquidos aquecem em minutos.',
   },
 
   // ================= Piso: energia =================
@@ -143,6 +161,65 @@ DCT.data.equipment = {
     presets: {
       'Econômico': { cpu: 'epyc_9124', cpuCount: 1, mem: 'ddr5_32', memCount: 6, drive: 'nvme_3840', driveCount: 2, raid: 'raid1', psu: 'psu_800', psuCount: 2 },
       'Denso':     { cpu: 'epyc_9554', cpuCount: 1, mem: 'ddr5_64', memCount: 12, drive: 'nvme_7680', driveCount: 4, raid: 'raid10', psu: 'psu_1100', psuCount: 2 },
+    },
+  },
+
+  // ================= Rack: servidores com GPU =================
+  dell_r760xa: {
+    name: 'Dell PowerEdge R760xa', vendor: 'Dell', kind: 'rack', category: 'server', cost: 45000,
+    units: 2, sockets: 2, cpuSocket: 'LGA4677', memType: 'DDR5-RDIMM', dimmSlots: 32, bays: 8,
+    ifaces: ['SATA', 'SAS', 'NVMe'], psuSlots: 2, psuOptions: ['psu_2400', 'psu_2800'], baseW: 180,
+    gpuSlots: 4, gpuForms: ['pcie'],
+    desc: 'Servidor 2U de 2 soquetes com até 4 GPUs PCIe de largura dupla na frente do chassi. Bom para inferência e visão computacional.',
+    presets: {
+      'Inferência (L40S)': { cpu: 'xeon_s4416', cpuCount: 2, mem: 'ddr5_32', memCount: 16, drive: 'nvme_3840', driveCount: 2, raid: 'raid1', psu: 'psu_2400', psuCount: 2, gpu: 'l40s', gpuCount: 4 },
+      'Visão (L4)':        { cpu: 'xeon_s4410y', cpuCount: 2, mem: 'ddr5_32', memCount: 8, drive: 'nvme_7680', driveCount: 4, raid: 'raid10', psu: 'psu_2400', psuCount: 2, gpu: 'l4', gpuCount: 4 },
+      'H100 PCIe':         { cpu: 'xeon_g6430', cpuCount: 2, mem: 'ddr5_64', memCount: 16, drive: 'nvme_3840', driveCount: 4, raid: 'raid10', psu: 'psu_2400', psuCount: 2, gpu: 'h100p', gpuCount: 4 },
+    },
+  },
+  lenovo_sr675: {
+    name: 'Lenovo ThinkSystem SR675 V3', vendor: 'Lenovo', kind: 'rack', category: 'server', cost: 60000,
+    units: 3, sockets: 2, cpuSocket: 'SP5', memType: 'DDR5-RDIMM', dimmSlots: 24, bays: 8,
+    ifaces: ['SATA', 'NVMe'], psuSlots: 4, psuOptions: ['psu_2400', 'psu_2800'], baseW: 260,
+    gpuSlots: 8, gpuForms: ['pcie'],
+    desc: 'Servidor 3U de 2 soquetes AMD EPYC com até 8 GPUs PCIe de largura dupla e 4 fontes (N+N).',
+    presets: {
+      'Inferência (8× L40S)': { cpu: 'epyc_9354', cpuCount: 2, mem: 'ddr5_64', memCount: 12, drive: 'nvme_3840', driveCount: 4, raid: 'raid10', psu: 'psu_2400', psuCount: 4, gpu: 'l40s', gpuCount: 8 },
+      '8× H100 PCIe':         { cpu: 'epyc_9554', cpuCount: 2, mem: 'ddr5_64', memCount: 24, drive: 'nvme_7680', driveCount: 4, raid: 'raid10', psu: 'psu_2400', psuCount: 4, gpu: 'h100p', gpuCount: 8 },
+    },
+  },
+  dell_xe9680: {
+    name: 'Dell PowerEdge XE9680', vendor: 'Dell', kind: 'rack', category: 'server', cost: 220000,
+    units: 6, sockets: 2, cpuSocket: 'LGA4677', memType: 'DDR5-RDIMM', dimmSlots: 32, bays: 8,
+    ifaces: ['NVMe'], psuSlots: 6, psuOptions: ['psu_2800'], baseW: 1200,
+    gpuSlots: 8, gpuForms: ['sxm', 'oam'],
+    desc: 'Servidor 6U para treinamento: placa HGX com 8 GPUs SXM ligadas por NVLink (ou 8 AMD MI300X), 6 fontes de 2800 W (3+3) e uma parede de ventoinhas. Perto de 8 kW por servidor.',
+    presets: {
+      'HGX H100': { cpu: 'xeon_g6448y', cpuCount: 2, mem: 'ddr5_64', memCount: 32, drive: 'nvme_3840', driveCount: 8, raid: 'raid10', psu: 'psu_2800', psuCount: 6, gpu: 'h100', gpuCount: 8 },
+      'HGX H200': { cpu: 'xeon_p8480', cpuCount: 2, mem: 'ddr5_64', memCount: 32, drive: 'nvme_7680', driveCount: 8, raid: 'raid10', psu: 'psu_2800', psuCount: 6, gpu: 'h200', gpuCount: 8 },
+      'MI300X':   { cpu: 'xeon_p8480', cpuCount: 2, mem: 'ddr5_64', memCount: 32, drive: 'nvme_7680', driveCount: 8, raid: 'raid10', psu: 'psu_2800', psuCount: 6, gpu: 'mi300x', gpuCount: 8 },
+    },
+  },
+  dell_xe9680l: {
+    name: 'Dell PowerEdge XE9680L', vendor: 'Dell', kind: 'rack', category: 'server', cost: 260000,
+    units: 4, sockets: 2, cpuSocket: 'LGA4677', memType: 'DDR5-RDIMM', dimmSlots: 32, bays: 8,
+    ifaces: ['NVMe'], psuSlots: 6, psuOptions: ['psu_2800'], baseW: 700,
+    gpuSlots: 8, gpuForms: ['sxm'], dlc: true,
+    desc: 'Versão de 4U com refrigeração líquida direto no chip: placas frias nas GPUs e CPUs levam ~80% do calor para a água. Exige rack com manifold e CDU.',
+    presets: {
+      'HGX H100 (líquido)': { cpu: 'xeon_g6448y', cpuCount: 2, mem: 'ddr5_64', memCount: 32, drive: 'nvme_3840', driveCount: 8, raid: 'raid10', psu: 'psu_2800', psuCount: 6, gpu: 'h100', gpuCount: 8 },
+      'HGX H200 (líquido)': { cpu: 'xeon_p8480', cpuCount: 2, mem: 'ddr5_64', memCount: 32, drive: 'nvme_7680', driveCount: 8, raid: 'raid10', psu: 'psu_2800', psuCount: 6, gpu: 'h200', gpuCount: 8 },
+    },
+  },
+  smc_821ge: {
+    name: 'Supermicro SYS-821GE-TNHR', vendor: 'Supermicro', kind: 'rack', category: 'server', cost: 180000,
+    units: 8, sockets: 2, cpuSocket: 'LGA4677', memType: 'DDR5-RDIMM', dimmSlots: 32, bays: 8,
+    ifaces: ['NVMe'], psuSlots: 6, psuOptions: ['psu_3000'], baseW: 1300,
+    gpuSlots: 8, gpuForms: ['sxm'],
+    desc: 'Servidor 8U refrigerado a ar com placa HGX de 8 GPUs SXM. Mais barato que o XE9680, mas ocupa 8U.',
+    presets: {
+      'HGX H100': { cpu: 'xeon_g6448y', cpuCount: 2, mem: 'ddr5_64', memCount: 32, drive: 'nvme_3840', driveCount: 8, raid: 'raid10', psu: 'psu_3000', psuCount: 6, gpu: 'h100', gpuCount: 8 },
+      'HGX H200': { cpu: 'xeon_p8480', cpuCount: 2, mem: 'ddr5_64', memCount: 32, drive: 'nvme_7680', driveCount: 8, raid: 'raid10', psu: 'psu_3000', psuCount: 6, gpu: 'h200', gpuCount: 8 },
     },
   },
 

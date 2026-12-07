@@ -68,7 +68,7 @@ export function queueTerminal(cmds) {
 
 const CHEATS = {
   noc: ['hosts', 'help', 'ping 8.8.8.8', 'alerts', 'incidents'],
-  linux: ['help', 'ip -br a', 'df -h', 'free -h', 'virsh list --all', 'pcs status', 'ceph -s', 'ceph osd tree', 'journalctl -p err', 'dmesg | tail -n 20', 'storcli64 /c0 show', 'ipmitool sdr', 'ipmitool sel list', 'exit'],
+  linux: ['help', 'ip -br a', 'df -h', 'free -h', 'virsh list --all', 'pcs status', 'ceph -s', 'ceph osd tree', 'journalctl -p err', 'dmesg | tail -n 20', 'storcli64 /c0 show', 'ipmitool sdr', 'ipmitool sel list', 'nvidia-smi', 'exit'],
   bmc: { Dell: ['help', 'getsel', 'getsensorinfo', 'getsysinfo', 'storage get pdisks -o', 'serveraction powerstatus', 'console com2', 'exit'], HPE: ['help', 'show /system1/log1', 'show /system1/sensors', 'power', 'vsp', 'exit'], Lenovo: ['help', 'syshealth summary', 'eventlog', 'temps', 'fans', 'power state', 'console 1', 'exit'], Supermicro: ['help', 'sel list', 'sensors', 'power status', 'sol activate', 'exit'] },
   iosxe: ['?', 'show interfaces status', 'show interfaces status err-disabled', 'show ip interface brief', 'show lldp neighbors', 'show logging', 'show environment all', 'show version', 'conf t', 'exit'],
   nxos: ['?', 'show interface brief', 'show interface status err-disabled', 'show lldp neighbors', 'show logging', 'show environment', 'conf t', 'exit'],

@@ -18,6 +18,7 @@ DCT.sim = DCT.sim || {};
 DCT.sim.dcim = (function () {
   const D = DCT.data.dcim;
   const EQ = DCT.data.equipment;
+  const HW = DCT.data.hw;
   const U = DCT.util;
   const ok = (msg, extra) => Object.assign({ ok: true, msg }, extra || {});
   const fail = (msg) => ({ ok: false, msg });
@@ -94,7 +95,7 @@ DCT.sim.dcim = (function () {
         for (const d of infra().devicesInRack(state, inc.targetId)) {
           (d.feeds || api.feedsOf(d)).forEach((f, idx) => { if (f === inc.feed) api.syslog(state, d.id, (opening ? 'hw:' : 'ok:') + 'psu_input', { info: String(idx) }); });
         }
-      } else if (['disk_failure', 'array_failure', 'psu_failure', 'memory_failure', 'memory_ce', 'fan_failure', 'board_failure', 'net_failure', 'vm_crash', 'disk_full'].includes(inc.kind)) {
+      } else if (['disk_failure', 'array_failure', 'psu_failure', 'memory_failure', 'memory_ce', 'gpu_failure', 'fan_failure', 'board_failure', 'net_failure', 'vm_crash', 'disk_full'].includes(inc.kind)) {
         if (inc.kind === 'disk_failure' && opening && inc.slot == null) {
           // Baia do disco: a primeira ainda íntegra (mesma usada pela arte e pelo storcli).
           const dev = infra().deviceById(state, inc.targetId);
@@ -397,7 +398,10 @@ DCT.sim.dcim = (function () {
       const tripped = api.trippedFeeds(state, dev.rackId);
       if (!tripped.length) return true;
       const failed = api.failedPsus(state, dev);
-      return api.feedsOf(dev).some((f, i) => !failed.has(i) && !tripped.includes(f));
+      const live = api.feedsOf(dev).filter((f, i) => !failed.has(i) && !tripped.includes(f)).length;
+      // N+N: as fontes que sobraram energizadas precisam aguentar o consumo máximo.
+      if (dev.config && dev.config.psuCount > 2) return live * HW.psus[dev.config.psu].w >= DCT.sim.hw.configNominalW(dev.model, dev.config);
+      return live > 0;
     },
     outletsUsed(state, rackId, feed) {
       return U.sum(infra().devicesInRack(state, rackId), (d) => api.feedsOf(d).filter((f) => f === feed).length);

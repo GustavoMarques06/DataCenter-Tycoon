@@ -65,6 +65,15 @@ export function metrics(id, config) {
         { label: 'Altura', v: m.units, fmt: (x) => x + 'U', better: 'low' },
         { label: 'Preço por vCPU', v: price / Math.max(1, sp.vcpu), fmt: U.fmtMoney, better: 'low' },
       ];
+      if (m.gpuSlots) {
+        const g = HW.gpus[config && config.gpu];
+        rows.unshift(
+          { label: 'GPUs', v: sp.gpus || 0, fmt: (x) => x + '× ' + (g ? g.name.replace(/^(NVIDIA|AMD Instinct) /, '') : '—'), better: 'high' },
+          { label: 'Memória de GPU', v: (sp.gpus || 0) * (sp.gpuMemGB || 0), fmt: (x) => U.fmtNum(x) + ' GB', better: 'high' },
+          { label: 'Desempenho FP16', v: g ? g.tflops * (sp.gpus || 0) / 1000 : 0, fmt: (x) => U.fmtNum(x, 1) + ' PFLOPS', better: 'high' },
+        );
+        if (m.dlc) rows.push({ label: 'Refrigeração', v: 1, fmt: () => 'líquida direct-to-chip', better: 'high' });
+      }
       break;
     }
     case 'switch':
@@ -89,9 +98,19 @@ export function metrics(id, config) {
       rows = [
         { label: 'Capacidade da PDU', v: m.maxKW, fmt: (x) => x + ' kW', better: 'high' },
         { label: 'Altura útil', v: m.units, fmt: (x) => x + 'U', better: 'high' },
+        { label: 'Porta traseira refrigerada', v: m.liquid ? m.liquid.doorKW : 0, fmt: (x) => (x ? U.fmtNum(x) + ' kW na água' : 'não'), better: 'high' },
       ];
       break;
     case 'cooling':
+      if (m.liquid) {
+        rows = [
+          { label: 'Calor removido pela água', v: m.liquidKW, fmt: (x) => U.fmtNum(x) + ' kW', better: 'high' },
+          { label: 'Eficiência (kW frio / kW)', v: m.liquidKW / m.powerKW, fmt: (x) => U.fmtNum(x, 0) + '×', better: 'high' },
+          { label: 'Consumo das bombas', v: m.powerKW, fmt: (x) => U.fmtNum(x, 1) + ' kW', better: 'low' },
+          reliab(m.afr),
+        ];
+        break;
+      }
       rows = [
         { label: 'Capacidade', v: m.coolingKW, fmt: (x) => U.fmtNum(x, 1) + ' kW', better: 'high' },
         { label: 'Eficiência (kW frio / kW)', v: m.coolingKW / m.powerKW, fmt: (x) => U.fmtNum(x, 1) + '×', better: 'high' },
@@ -345,7 +364,11 @@ export function Configurator({ state, model, initial, onClose }) {
   const valid = !errs.length;
   const sp = valid ? H.specs({ model, config: c }) : null;
   const nominal = H.configNominalW(model, c);
-  const psuW = HW.psus[c.psu] ? HW.psus[c.psu].w : 0;
+  const psuW = HW.psus[c.psu] ? H.psuCapacityW(c) : 0;
+  const nn = c.psuCount > 2;
+  const fixedGpu = m.gpuSlots ? H.fixedGpuCount(model) : null;
+  const gpus = m.gpuSlots ? Object.entries(HW.gpus).filter(([, x]) => m.gpuForms.includes(x.form)) : [];
+  const g = m.gpuSlots ? HW.gpus[c.gpu] : null;
   const parts = [
     ['Chassi ' + m.name, m.cost],
     [c.cpuCount + '× ' + (HW.cpus[c.cpu]?.name || '—'), (HW.cpus[c.cpu]?.price || 0) * c.cpuCount],
@@ -353,6 +376,7 @@ export function Configurator({ state, model, initial, onClose }) {
     [c.driveCount + '× ' + (HW.drives[c.drive]?.name || '—'), (HW.drives[c.drive]?.price || 0) * c.driveCount],
     [c.psuCount + '× ' + (HW.psus[c.psu]?.name || '—'), (HW.psus[c.psu]?.price || 0) * c.psuCount],
   ];
+  if (m.gpuSlots) parts.push([c.gpuCount + '× ' + (g?.name || '—'), (g?.price || 0) * c.gpuCount]);
   const total = parts.reduce((s, p) => s + p[1], 0);
 
   const buy = () => {
@@ -380,11 +404,12 @@ export function Configurator({ state, model, initial, onClose }) {
               <div><b>{U.fmtRam(sp.ramGB)}</b><span>RAM</span></div>
               <div><b>{U.fmtStorage(sp.storageGB)}</b><span>úteis de {U.fmtStorage(sp.rawGB)}</span></div>
               <div><b>{sp.raidTolerance}</b><span>disco(s) podem falhar</span></div>
+              {sp.gpus > 0 && <div className="cfg-gpu"><b>{sp.gpus}× {g.name.replace(/^(NVIDIA|AMD Instinct) /, '')}</b><span>{U.fmtNum(sp.gpus * sp.gpuMemGB)} GB de memória de GPU · {U.fmtNum(g.tflops * sp.gpus / 1000, 1)} PFLOPS FP16</span></div>}
             </div>
           )}
           <div className="cfg-power">
             <span>Consumo máximo</span>
-            <b className={nominal > psuW ? 'c-red' : ''}>{U.fmtNum(nominal)} W / fonte {psuW} W</b>
+            <b className={nominal > psuW ? 'c-red' : ''}>{U.fmtNum(nominal)} W / {nn ? Math.floor(c.psuCount / 2) + ' fontes (N+N) ' + U.fmtNum(psuW) : 'fonte ' + psuW} W</b>
             <div className="meter small"><div className={'meter-fill ' + (nominal > psuW ? 'bg-red' : nominal > psuW * 0.8 ? 'bg-amber' : 'bg-green')} style={{ width: Math.min(100, (nominal / Math.max(1, psuW)) * 100) + '%' }} /></div>
             <small className="muted">{U.fmtNum(nominal * 3.412)} BTU/h · ocioso ~{U.fmtNum(nominal * 0.45)} W</small>
           </div>
@@ -428,7 +453,19 @@ export function Configurator({ state, model, initial, onClose }) {
               {Object.entries(HW.raid).map(([id, x]) => <option key={id} value={id}>{x.name}</option>)}
             </select>
           </Field>
-          <Field label="Fontes de alimentação" hint={m.psuSlots > 1 ? 'Com 2 fontes (1+1) o servidor sobrevive à falha de uma delas' : 'Chassi com fonte única'}>
+          {m.gpuSlots > 0 && (
+            <Field label="GPUs" hint={fixedGpu ? 'Placa ' + (m.gpuForms.includes('oam') ? 'HGX ou OAM' : 'HGX') + ' com ' + fixedGpu + ' GPUs interligadas (NVLink / Infinity Fabric)' : 'Até ' + m.gpuSlots + ' GPUs PCIe de largura dupla'}>
+              <div className="cfg-row">
+                <select value={c.gpu} onChange={(e) => set('gpu', e.target.value)}>
+                  {gpus.map(([id, x]) => <option key={id} value={id}>{x.name} — {x.memGB} GB {x.mem} {x.tdp} W · {U.fmtMoney(x.price)}</option>)}
+                </select>
+                <select value={c.gpuCount} onChange={(e) => set('gpuCount', e.target.value)} disabled={!!fixedGpu}>
+                  {range(1, m.gpuSlots).map((n) => <option key={n} value={n}>{n}×</option>)}
+                </select>
+              </div>
+            </Field>
+          )}
+          <Field label="Fontes de alimentação" hint={m.psuSlots > 2 ? 'N+N: metade das fontes precisa aguentar o consumo máximo (uma PDU inteira pode cair)' : m.psuSlots > 1 ? 'Com 2 fontes (1+1) o servidor sobrevive à falha de uma delas' : 'Chassi com fonte única'}>
             <div className="cfg-row">
               <select value={c.psu} onChange={(e) => set('psu', e.target.value)}>
                 {m.psuOptions.map((id) => <option key={id} value={id}>{HW.psus[id].name} · {U.fmtMoney(HW.psus[id].price)}</option>)}

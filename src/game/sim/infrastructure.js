@@ -153,7 +153,7 @@ DCT.sim.infra = (function () {
       state.inventory.splice(idx, 1);
       const ent = {
         id: DCT.state.newId(state, 'F'),
-        name: DCT.state.newName(state, NAME_PREFIX[m.category]),
+        name: DCT.state.newName(state, m.liquid && m.category === 'cooling' ? 'CDU' : NAME_PREFIX[m.category]),
         model: modelId, x, y, status: 'ok', ageHours: 0,
       };
       if (m.category === 'ups') ent.charge = m.batteryKWh;
@@ -189,6 +189,7 @@ DCT.sim.infra = (function () {
       const rack = api.floorById(state, rackId);
       if (!rack || EQ[rack.model].category !== 'rack') return fail('Selecione um rack.');
       if (!item) return fail('Nenhum ' + m.name + ' no estoque. Compre na Loja.');
+      if (m.dlc && !EQ[rack.model].liquid) return fail('O ' + m.name + ' é refrigerado a líquido: instale num rack com manifold e porta refrigerada (' + EQ.rack_liq48.name + ').');
       const powerKW = DCT.sim.hw.nominalW(item) / 1000;
       let u;
       if (at != null) {

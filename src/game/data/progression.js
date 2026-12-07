@@ -23,15 +23,15 @@ DCT.data.levels = [
     id: 2, name: 'Enterprise Data Center', short: 'Enterprise DC',
     desc: 'Sala dedicada com subestação própria, piso elevado maior e infraestrutura para equipamentos de alta densidade.',
     room: { w: 26, h: 15 }, supplyKW: 100, rent: 9000, cost: 250000, maxPosts: 8,
-    clients: ['hospital'],
-    unlocks: ['Sala 26×15 e 100 kW de entrada', 'Clientes: hospitais', 'Racks de alta densidade, InRow, UPS modular de 40 kW e gerador de 150 kVA', 'Cisco ASR 1001-X, Nexus 93180 e link de 10 Gbps'],
+    clients: ['hospital', 'ai_vision', 'ai_inference'],
+    unlocks: ['Sala 26×15 e 100 kW de entrada', 'Clientes: hospitais, visão computacional e startups de IA', 'Servidores com GPU PCIe: Dell R760xa e Lenovo SR675 V3', 'Racks de alta densidade, InRow, UPS modular de 40 kW e gerador de 150 kVA', 'Cisco ASR 1001-X, Nexus 93180 e link de 10 Gbps'],
   },
   {
     id: 3, name: 'Colocation Facility', short: 'Colocation',
     desc: 'Prédio de colocation com redundância concorrentemente mantível (padrão Tier III) e operação 24×7.',
     room: { w: 34, h: 20 }, supplyKW: 400, rent: 25000, cost: 900000, maxPosts: 20,
-    clients: ['bank', 'government'],
-    unlocks: ['Sala 34×20 e 400 kW de entrada', 'Clientes: bancos e governo', 'Juniper MX204 (roteamento de borda de operadora)'],
+    clients: ['bank', 'government', 'ai_training'],
+    unlocks: ['Sala 34×20 e 400 kW de entrada', 'Clientes: bancos, governo e laboratórios de IA', 'Servidores HGX de 8 GPUs (XE9680, XE9680L, SYS-821GE)', 'Refrigeração líquida: rack com porta traseira refrigerada e CDUs', 'Juniper MX204 (roteamento de borda de operadora)'],
   },
   {
     id: 4, name: 'Hyperscale Data Center', short: 'Hyperscale',
@@ -50,8 +50,8 @@ DCT.data.staff = {
   roles: {
     tech: {
       label: 'Técnico de data center', short: 'Técnico DC', salary: 4200,
-      desc: 'Remote hands: troca discos, fontes, ventoinhas, memória e cabos.',
-      handles: ['disk_failure', 'psu_failure', 'fan_failure', 'memory_failure', 'memory_ce', 'cable_failure'],
+      desc: 'Remote hands: troca discos, fontes, ventoinhas, memória, GPUs e cabos.',
+      handles: ['disk_failure', 'psu_failure', 'fan_failure', 'memory_failure', 'memory_ce', 'gpu_failure', 'cable_failure'],
     },
     net: {
       label: 'Analista de redes', short: 'Redes', salary: 8500,
@@ -65,7 +65,7 @@ DCT.data.staff = {
     },
     fac: {
       label: 'Técnico de facilities', short: 'Facilities', salary: 5200,
-      desc: 'Elétrica e climatização: rearma PDUs e faz manutenção corretiva de ar-condicionado, UPS e gerador.',
+      desc: 'Elétrica e climatização: rearma PDUs e faz manutenção corretiva de ar-condicionado, CDU, UPS e gerador.',
       handles: ['pdu_trip', 'crac_failure', 'ups_failure', 'gen_failure'],
     },
   },
@@ -90,6 +90,8 @@ DCT.data.staff = {
 
 /** Nível mínimo da instalação para comprar equipamentos e contratar links. */
 DCT.data.levelGates = {
-  equipment: { rack_vr48: 2, crac_inrow35: 2, ups_gvs40: 2, gen_150: 2, rt_asr1001x: 2, sw_n93180: 2, rt_mx204: 3 },
+  equipment: {
+    dell_r760xa: 2, lenovo_sr675: 2, dell_xe9680: 3, dell_xe9680l: 3, smc_821ge: 3, rack_liq48: 3, cdu_100: 3, cdu_600: 3,
+    rack_vr48: 2, crac_inrow35: 2, ups_gvs40: 2, gen_150: 2, rt_asr1001x: 2, sw_n93180: 2, rt_mx204: 3 },
   isp: { isp_10g: 2 },
 };

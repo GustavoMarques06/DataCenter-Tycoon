@@ -50,7 +50,7 @@ O jump host do NOC (`noc-jump01`, 10.0.0.250) fica na rede de gerência. `hosts`
 
 | Sistema | Equipamentos | Comandos |
 |---|---|---|
-| Ubuntu 24.04 + KVM | servidores | `ip a`, `ip -br a`, `ethtool`, `df -h`, `du`, `lsblk`, `free -h`, `lscpu`, `sensors`, `dmesg`, `journalctl` (incl. `--vacuum-size`), `storcli64`/`perccli64 /c0 show`, `smartctl -d megaraid,N`, `ipmitool sdr/sel`, `virsh list/start/reset/destroy/resume`, `reboot` (com molly-guard) |
+| Ubuntu 24.04 + KVM | servidores | `ip a`, `ip -br a`, `ethtool`, `df -h`, `du`, `lsblk`, `free -h`, `lscpu`, `sensors`, `dmesg`, `journalctl` (incl. `--vacuum-size`), `storcli64`/`perccli64 /c0 show`, `smartctl -d megaraid,N`, `ipmitool sdr/sel`, `nvidia-smi`, `rocm-smi`, `lspci`, `virsh list/start/reset/destroy/resume`, `reboot` (com molly-guard) |
 | iDRAC9 / iLO 6 / XCC2 / Supermicro | BMC dos servidores | `getsel`, `getsensorinfo`, `serveraction powerup/powerdown/powercycle`, `show /system1/log1`, `power`, `console com2` / `vsp` / `console 1` (console serial, funciona com a rede do servidor fora) |
 | Cisco IOS XE / NX-OS | Catalyst 9200L, ASR 1001-X, Nexus 93180 | `show interfaces status [err-disabled]`, `show ip interface brief`, `show lldp neighbors`, `show logging`, `show environment`, `show ip route`, `show ip bgp summary`, `conf t` → `interface` → `shutdown`/`no shutdown`. Aceita abreviações (`sh int st`). |
 | MikroTik RouterOS 7 | CRS326, CCR2004, CCR2116 | `/interface print`, `/interface disable/enable`, `/ip address print`, `/ip route print`, `/ip neighbor print`, `/system resource print`, `/system health print`, `/log print`, `/export` |
@@ -73,11 +73,29 @@ A campanha tem quatro níveis. Cada expansão é uma obra (investimento) que aum
 | 1 | Server Room | 18×11 | 25 kW | R$ 3.000 | — | — |
 | 2 | Enterprise Data Center | 26×15 | 100 kW | R$ 9.000 | R$ 250 mil | reputação 55, 8 contratos, R$ 25 mil de MRR, UPS e gerador, disponibilidade ≥ 99,5% |
 | 3 | Colocation Facility | 34×20 | 400 kW | R$ 25.000 | R$ 900 mil | reputação 70, 20 contratos, R$ 120 mil de MRR, tudo nas PDUs A e B, link redundante, refrigeração N+1, plantão 24×7 |
-| 4 | Hyperscale Data Center | 44×26 | 1,5 MW | R$ 80.000 | R$ 3,5 mi | reputação 85, 50 contratos, R$ 500 mil de MRR, 60 servidores, PUE ≤ 1,6 |
+| 4 | Hyperscale Data Center | 44×26 | 1,5 MW | R$ 80.000 | R$ 3,5 mi | reputação 85, 50 contratos, R$ 500 mil de MRR, 60 servidores, 32 GPUs, PUE ≤ 1,6 |
 
-Hospitais só fecham a partir do nível 2; bancos e governo, a partir do 3. Racks de alta densidade, InRow, UPS de 40 kW, gerador de 150 kVA, ASR 1001-X, Nexus 93180 e o link de 10 Gbps exigem nível 2; o Juniper MX204, nível 3.
+Hospitais e clientes de IA de visão e inferência só fecham a partir do nível 2; bancos, governo e laboratórios de treino de IA, a partir do 3. Racks de alta densidade, InRow, UPS de 40 kW, gerador de 150 kVA, ASR 1001-X, Nexus 93180, servidores com GPU PCIe e o link de 10 Gbps exigem nível 2. O Juniper MX204, os servidores HGX de 8 GPUs, o rack com porta traseira refrigerada e as CDUs exigem nível 3.
 
 **Equipe.** Cada posto é uma função (técnico de data center, analista de redes, sysadmin Linux, técnico de facilities), com senioridade (júnior, pleno, sênior: muda custo e velocidade de reparo) e cobertura (horário comercial seg–sex 8h–18h com 1 pessoa, ou plantão 24×7 em escala 12×36 com 5 pessoas). O custo inclui encargos CLT (≈ 1,8× o salário); contratar custa meio mês de recrutamento e desligar, 1,3 mês de rescisão. Durante o turno, o posto assume sozinho os incidentes da sua função e paga só as peças. Fora do turno, o incidente espera (ou você resolve).
+
+## IA e GPUs
+
+Os clientes de IA pagam bem, mas exigem hardware caro e uma sala preparada para o calor.
+
+| Cliente | GPUs | Memória por GPU | Paga (aprox.) | Nível |
+|---|---|---|---|---|
+| Visão computacional | 1 | ≥ 24 GB | R$ 7 mil/mês | 2 |
+| Inferência de LLM | 2 | ≥ 48 GB | R$ 24 mil/mês | 2 |
+| Treino de modelos | 8, com NVLink | ≥ 80 GB | R$ 180 mil/mês | 3 |
+
+- **GPUs**: NVIDIA L4, L40S, H100 PCIe, H100 SXM5, H200 e AMD Instinct MI300X, com memória, TDP, desempenho FP16 e taxa de falhas reais.
+- **Servidores**: Dell R760xa (4 GPUs PCIe) e Lenovo SR675 V3 (8 PCIe) no nível 2. Dell XE9680, XE9680L (refrigeração líquida direct-to-chip) e Supermicro SYS-821GE (placa HGX ou OAM, sempre 8 GPUs) no nível 3. Um XE9680 com 8× H100 consome ~7,7 kW e custa ~R$ 2,1 milhões.
+- **Fontes N+N**: com 4 ou 6 fontes, metade delas precisa sustentar o consumo máximo, para que a perda de uma PDU inteira não derrube o servidor. Num XE9680 com 6 fontes, 3 podem falhar; com a 4ª, ele cai.
+- **Passthrough (VFIO)**: cada GPU é dedicada a um cliente. VMs com GPU não fazem live migration, só migração a frio.
+- **Falha de GPU (Xid 79, "GPU has fallen off the bus")**: só o cliente daquela GPU cai. Às vezes `nvidia-smi -r -i <gpu>` traz a GPU de volta; senão, a troca expressa (8 h) ou a garantia (RMA, 96 h) desligam o servidor inteiro.
+- **Refrigeração líquida**: o rack Vertiv com porta traseira Liebert DCD tira até 35 kW do ar quente, e servidores DLC mandam 80% do calor direto para a água. Tudo isso precisa de CDUs (100 ou 600 kW). Sem CDU, ou com CDU sobrecarregada, o calor volta para o ar da sala. Servidores DLC só são instalados em racks com água.
+- **Terminal**: `nvidia-smi`, `nvidia-smi -L`, `nvidia-smi -r -i N`, `rocm-smi` (MI300X), `lspci` (a GPU que caiu aparece como `rev ff`) e `dmesg` com as mensagens `NVRM: Xid`.
 
 ## Virtualização
 
@@ -112,7 +130,7 @@ src/components/, src/views/   interface React (src/views/shop/ = sites da DCNet,
 
 | Sistema | Regra |
 |---|---|
-| Hardware | Peças precisam ser compatíveis: soquete da CPU (LGA1200, LGA4677, SP5), tipo de memória (DDR4 UDIMM, DDR5 RDIMM), slots por CPU instalada, interfaces das baias (SATA, SAS, NVMe), mínimos de cada RAID e fonte capaz de sustentar o consumo máximo sozinha. vCPU = threads; o consumo varia de ~45% (ocioso) a 100% do máximo conforme a CPU alocada. |
+| Hardware | Peças precisam ser compatíveis: soquete da CPU (LGA1200, LGA4677, SP5), tipo de memória (DDR4 UDIMM, DDR5 RDIMM), slots por CPU instalada, interfaces das baias (SATA, SAS, NVMe), formato da GPU (PCIe, SXM/HGX, OAM), mínimos de cada RAID e fontes capazes de sustentar o consumo máximo (1+1: uma fonte sozinha; N+N: metade delas). vCPU = threads; o consumo varia de ~45% (ocioso) a 100% do máximo conforme a CPU alocada. |
 | Energia | A sala tem 25 kW de entrada (+60 kW por quadro de distribuição). Cada rack tem a PDU do modelo (7 ou 15 kW). A instalação é bloqueada se exceder a capacidade. |
 | Quedas | A UPS segura a carga durante a partida do gerador (transferência transparente). Sem gerador, a bateria dura minutos e só cobre parte da hora; depois vem o blackout. Sem UPS, os servidores caem até o gerador assumir na hora seguinte. O gerador pode não partir. |
 | Térmica | A sala tende ao equilíbrio entre o calor gerado e a capacidade de refrigeração. Cada rack tem um ponto quente que depende da própria carga, dos vizinhos e da distância dos aparelhos de ar. Acima de 35 °C há throttling; acima de 45 °C, desligamento. |

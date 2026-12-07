@@ -35,10 +35,14 @@ DCT.sim.power = (function () {
     coolingLoadKW(state) {
       const running = DCT.sim.infra.floorOf(state, 'cooling').filter((c) => api.coolerRunning(state, c));
       if (!running.length) return 0;
-      const cap = U.sum(running, (c) => EQ[c.model].coolingKW);
-      const heat = api.itLoadKW(state) * (1 + LOSS_FACTOR);
-      const ratio = Math.min(1, heat / cap);
-      return U.sum(running, (c) => EQ[c.model].powerKW) * (0.3 + 0.7 * ratio);
+      const air = running.filter((c) => !EQ[c.model].liquid), cdus = running.filter((c) => EQ[c.model].liquid);
+      const L = cdus.length ? DCT.sim.cooling.liquid(state) : null;
+      // CDUs: as bombas gastam pouco; o ar só precisa tirar o que a água não levou.
+      const heat = api.itLoadKW(state) * (1 + LOSS_FACTOR) - (L ? L.capturedKW : 0);
+      const cap = U.sum(air, (c) => EQ[c.model].coolingKW);
+      const ratio = cap > 0 ? Math.min(1, Math.max(0, heat) / cap) : 0;
+      const lratio = L && L.capKW > 0 ? Math.min(1, L.capturedKW / L.capKW) : 0;
+      return U.sum(air, (c) => EQ[c.model].powerKW) * (0.3 + 0.7 * ratio) + U.sum(cdus, (c) => EQ[c.model].powerKW) * (0.3 + 0.7 * lratio);
     },
     /** Demanda que existiria se tudo estivesse alimentado (usada para decidir o modo). */
     itDemandKW(state) {

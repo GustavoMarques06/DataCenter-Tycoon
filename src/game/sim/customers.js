@@ -18,12 +18,13 @@ DCT.sim.customers = (function () {
 
     /** Recursos consumidos em um servidor pelos contratos hospedados. */
     serverUsage(state, serverId, excludeContractId) {
-      const used = { vcpu: 0, ramGB: 0, storageGB: 0 };
+      const used = { vcpu: 0, ramGB: 0, storageGB: 0, gpus: 0 };
       for (const c of state.contracts) {
         if (c.serverId !== serverId || c.id === excludeContractId) continue;
         used.vcpu += c.req.vcpu;
         used.ramGB += c.req.ramGB;
         used.storageGB += c.req.storageGB;
+        used.gpus += c.req.gpus || 0;
       }
       // Migrações chegando: o destino já reserva CPU e RAM (e o disco, sem Ceph).
       const ceph = DCT.sim.virt.cephOf(state, serverId);
@@ -33,9 +34,33 @@ DCT.sim.customers = (function () {
         if (!c) continue;
         used.vcpu += c.req.vcpu;
         used.ramGB += c.req.ramGB;
+        used.gpus += c.req.gpus || 0;
         if (!ceph) used.storageGB += c.req.storageGB;
       }
       return used;
+    },
+
+    /** O servidor tem o tipo de GPU que o pedido exige (memória e, se for o caso, NVLink)? */
+    gpuKindOk(server, req) {
+      if (!req.gpus) return true;
+      const s = DCT.sim.hw.specs(server);
+      if (!s.gpus || s.gpuMemGB < (req.gpuMemGB || 0)) return false;
+      return !req.nvlink || s.gpuForm === 'sxm' || s.gpuForm === 'oam';
+    },
+
+    /**
+     * GPUs do servidor por cliente (passthrough VFIO): índice da GPU → id do contrato.
+     * Os contratos pegam as GPUs na ordem em que foram assinados.
+     */
+    gpuMap(state, server) {
+      const n = DCT.sim.hw.specs(server).gpus || 0;
+      const map = Array(n).fill(null);
+      let i = 0;
+      for (const c of state.contracts) {
+        if (c.serverId !== server.id || !c.req.gpus) continue;
+        for (let k = 0; k < c.req.gpus && i < n; k++) map[i++] = c.id;
+      }
+      return map;
     },
 
     fits(state, server, req, excludeContractId) {
@@ -43,6 +68,7 @@ DCT.sim.customers = (function () {
       if (server.maint) return false; // host em manutenção não recebe VMs
       const u = api.serverUsage(state, server.id, excludeContractId);
       if (u.vcpu + req.vcpu > s.vcpu || u.ramGB + req.ramGB > s.ramGB) return false;
+      if (req.gpus && (!api.gpuKindOk(server, req) || u.gpus + req.gpus > s.gpus)) return false;
       // Com Ceph, o disco da VM vai para o pool do cluster, não para o host.
       const ceph = DCT.sim.virt.cephOf(state, server.id);
       if (ceph) return DCT.sim.virt.poolFree(state, ceph, excludeContractId) >= req.storageGB;
@@ -61,7 +87,7 @@ DCT.sim.customers = (function () {
         typeId = U.pickWeighted(avail, (k) => TYPES[k].weight);
       }
       const t = TYPES[typeId];
-      const s = U.rand(0.75, 1.35);
+      const s = t.scale ? U.rand(t.scale[0], t.scale[1]) : U.rand(0.75, 1.35);
       const used = new Set(state.contracts.concat(state.offers).map((c) => c.client));
       const names = DCT.data.clientNames[typeId].filter((n) => !used.has(n));
       const client = names.length ? U.pick(names) : U.pick(DCT.data.clientNames[typeId]) + ' ' + U.randInt(2, 9);
@@ -75,6 +101,7 @@ DCT.sim.customers = (function () {
           storageGB: Math.max(10, U.round(t.storageGB * s, 10)),
           mbps: Math.max(1, Math.round(t.mbps * s)),
           ips: DCT.data.dcim.publicIps[typeId] || 1,
+          ...(t.gpus ? { gpus: t.gpus, gpuMemGB: t.gpuMemGB, nvlink: !!t.nvlink } : {}),
         },
         sla: t.sla,
         monthly: Math.max(100, U.round(t.monthly * s * U.rand(0.9, 1.15), 50)),

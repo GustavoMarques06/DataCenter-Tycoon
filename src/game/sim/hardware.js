@@ -5,7 +5,10 @@
  * Um "item" é qualquer coisa com { model, config? }: item de estoque ou
  * dispositivo instalado. Equipamentos que não são servidores não têm config.
  *
- * config = { cpu, cpuCount, mem, memCount, drive, driveCount, raid, psu, psuCount }
+ * config = { cpu, cpuCount, mem, memCount, drive, driveCount, raid, psu, psuCount, gpu?, gpuCount? }
+ *
+ * Fontes: com 1 ou 2 fontes, cada uma precisa aguentar a carga sozinha (1+1). Chassis com
+ * 4 ou 6 fontes trabalham em N+N: metade delas tem que dar conta do consumo máximo.
  */
 globalThis.DCT = globalThis.DCT || {};
 DCT.sim = DCT.sim || {};
@@ -16,10 +19,24 @@ DCT.sim.hw = (function () {
   const U = DCT.util;
 
   const IDLE_FRACTION = 0.45; // servidor ocioso consome ~45% do nominal
+  const GPU_IDLE = 0.12;      // GPU sem carga consome ~12% do TDP
   const FAN_W_PER_U = 20;
 
+  const FORM_LABEL = { pcie: 'PCIe', sxm: 'SXM (HGX)', oam: 'OAM' };
+
   const api = {
+    FORM_LABEL,
     isServer(modelId) { return EQ[modelId] && EQ[modelId].category === 'server'; },
+    hasGpu(modelId) { return !!(EQ[modelId] && EQ[modelId].gpuSlots); },
+    /** Quantas GPUs a placa exige: HGX/OAM vem sempre com 8; PCIe vai de 1 até os slots. */
+    fixedGpuCount(modelId) { const m = EQ[modelId]; return m.gpuForms && !m.gpuForms.includes('pcie') ? m.gpuSlots : null; },
+    /** Capacidade garantida com redundância: 1+1 (até 2 fontes) ou N+N (4 ou mais). */
+    psuCapacityW(c) {
+      const psu = HW.psus[c.psu];
+      if (!psu) return 0;
+      return psu.w * Math.max(1, Math.floor(c.psuCount / 2));
+    },
+    gpuW(c) { const g = c && c.gpu && HW.gpus[c.gpu]; return g ? g.tdp * (c.gpuCount || 0) : 0; },
 
     /** Slots de memória utilizáveis: cada CPU controla metade dos slots. */
     usableDimmSlots(modelId, cpuCount) {
@@ -34,7 +51,8 @@ DCT.sim.hw = (function () {
       return m.baseW + FAN_W_PER_U * m.units
         + (cpu ? cpu.tdp * c.cpuCount : 0)
         + (mem ? mem.w * c.memCount : 0)
-        + (drv ? drv.w * c.driveCount : 0);
+        + (drv ? drv.w * c.driveCount : 0)
+        + api.gpuW(c);
     },
 
     /** Lista de erros de uma configuração (vazia se válida). */
@@ -63,9 +81,22 @@ DCT.sim.hw = (function () {
       }
       if (!psu || !m.psuOptions.includes(c.psu)) errs.push('Fonte incompatível com o ' + m.name + '.');
       if (!(c.psuCount >= 1 && c.psuCount <= m.psuSlots)) errs.push('Quantidade de fontes deve ser entre 1 e ' + m.psuSlots + '.');
+      if (m.gpuSlots) {
+        const gpu = HW.gpus[c.gpu];
+        const fixed = api.fixedGpuCount(modelId);
+        if (!gpu) errs.push('Selecione as GPUs.');
+        else if (!m.gpuForms.includes(gpu.form)) errs.push('O ' + m.name + ' aceita GPUs ' + m.gpuForms.map((f) => FORM_LABEL[f]).join(' ou ') + '; a ' + gpu.name + ' é ' + FORM_LABEL[gpu.form] + '.');
+        if (fixed && c.gpuCount !== fixed) errs.push('A placa ' + (gpu && gpu.form === 'oam' ? 'OAM' : 'HGX') + ' vem sempre com ' + fixed + ' GPUs.');
+        if (!fixed && !(c.gpuCount >= 1 && c.gpuCount <= m.gpuSlots)) errs.push('Quantidade de GPUs deve ser entre 1 e ' + m.gpuSlots + '.');
+      } else if (c.gpu || c.gpuCount) errs.push('O ' + m.name + ' não tem slots para GPU.');
       if (psu && cpu && mem && drv) {
         const w = api.configNominalW(modelId, c);
-        if (w > psu.w) errs.push('Consumo de ' + Math.round(w) + ' W excede a fonte de ' + psu.w + ' W (cada fonte precisa suportar a carga sozinha).');
+        const cap = api.psuCapacityW(c);
+        if (w > cap) {
+          errs.push(c.psuCount > 2
+            ? 'Consumo de ' + Math.round(w) + ' W excede ' + cap + ' W: em N+N, ' + Math.floor(c.psuCount / 2) + ' fonte(s) de ' + psu.w + ' W precisam aguentar a carga.'
+            : 'Consumo de ' + Math.round(w) + ' W excede a fonte de ' + psu.w + ' W (cada fonte precisa suportar a carga sozinha).');
+        }
       }
       return errs;
     },
@@ -78,8 +109,13 @@ DCT.sim.hw = (function () {
       }
       const c = item.config;
       const cpu = HW.cpus[c.cpu], mem = HW.memory[c.mem], drv = HW.drives[c.drive], raid = HW.raid[c.raid], psu = HW.psus[c.psu];
+      const gpu = m.gpuSlots && HW.gpus[c.gpu];
       return {
         units: m.units,
+        gpus: gpu ? c.gpuCount : 0,
+        gpuMemGB: gpu ? gpu.memGB : 0,
+        gpuModel: gpu ? c.gpu : null,
+        gpuForm: gpu ? gpu.form : null,
         cores: cpu.cores * c.cpuCount,
         vcpu: cpu.threads * c.cpuCount,
         ghz: cpu.ghz,
@@ -90,6 +126,7 @@ DCT.sim.hw = (function () {
         nominalW: api.configNominalW(item.model, c),
         psuW: psu.w,
         psuRedundant: c.psuCount >= 2,
+        psuCapW: api.psuCapacityW(c),
         price: api.configPrice(item.model, c),
       };
     },
@@ -99,7 +136,8 @@ DCT.sim.hw = (function () {
         + HW.cpus[c.cpu].price * c.cpuCount
         + HW.memory[c.mem].price * c.memCount
         + HW.drives[c.drive].price * c.driveCount
-        + HW.psus[c.psu].price * c.psuCount;
+        + HW.psus[c.psu].price * c.psuCount
+        + (EQ[modelId].gpuSlots && HW.gpus[c.gpu] ? HW.gpus[c.gpu].price * c.gpuCount : 0);
     },
 
     price(item) { return api.specs(item).price; },
@@ -109,9 +147,12 @@ DCT.sim.hw = (function () {
     actualW(state, d) {
       const s = api.specs(d);
       if (EQ[d.model].category !== 'server') return s.nominalW;
-      const used = DCT.sim.customers.serverUsage(state, d.id).vcpu;
-      const util = s.vcpu ? Math.min(1, used / s.vcpu) : 0;
-      return s.nominalW * (IDLE_FRACTION + (1 - IDLE_FRACTION) * util);
+      const usage = DCT.sim.customers.serverUsage(state, d.id);
+      const util = s.vcpu ? Math.min(1, usage.vcpu / s.vcpu) : 0;
+      // GPUs alocadas a clientes rodam perto do TDP; as livres ficam quase ociosas.
+      const gW = api.gpuW(d.config);
+      const gpuDraw = s.gpus ? gW * (GPU_IDLE + (1 - GPU_IDLE) * Math.min(1, usage.gpus / s.gpus)) : 0;
+      return (s.nominalW - gW) * (IDLE_FRACTION + (1 - IDLE_FRACTION) * util) + gpuDraw;
     },
 
     /** Horas de rebuild do RAID após troca de um disco. */
@@ -129,8 +170,9 @@ DCT.sim.hw = (function () {
         mem: c.memCount + '× ' + mem.name + ' = ' + U.fmtRam(s.ramGB),
         disks: c.driveCount + '× ' + drv.name + ' (' + drv.iface + ' ' + drv.media + ')',
         raid: raid.name + ' — útil ' + U.fmtStorage(s.storageGB) + ' de ' + U.fmtStorage(s.rawGB),
-        psu: c.psuCount + '× ' + psu.name + (c.psuCount >= 2 ? ' (redundante 1+1)' : ' (sem redundância)'),
-        short: s.vcpu + ' vCPU · ' + U.fmtRam(s.ramGB) + ' · ' + U.fmtStorage(s.storageGB) + ' ' + HW.raid[c.raid].name.split(' (')[0],
+        psu: c.psuCount + '× ' + psu.name + (c.psuCount > 2 ? ' (N+N: ' + Math.floor(c.psuCount / 2) + ' fontes seguram a carga)' : c.psuCount >= 2 ? ' (redundante 1+1)' : ' (sem redundância)'),
+        gpu: s.gpus ? c.gpuCount + '× ' + HW.gpus[c.gpu].name + ' (' + HW.gpus[c.gpu].memGB + ' GB ' + HW.gpus[c.gpu].mem + ', ' + HW.gpus[c.gpu].tdp + ' W)' : null,
+        short: (s.gpus ? s.gpus + '× ' + HW.gpus[c.gpu].name.replace(/^(NVIDIA|AMD Instinct) /, '') + ' · ' : '') + s.vcpu + ' vCPU · ' + U.fmtRam(s.ramGB) + ' · ' + U.fmtStorage(s.storageGB) + ' ' + HW.raid[c.raid].name.split(' (')[0],
       };
     },
 

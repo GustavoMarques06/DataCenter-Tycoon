@@ -11,7 +11,7 @@ import { U, EQ, inventoryGroups, POWER_MODE, deviceStatus } from '../ui/helpers'
 import { drawIso, fitCamera, pickObject, pickTile, rackH, BASE_TH } from '../ui/isoRenderer';
 import { CategoryIcon } from '../ui/icons';
 import { play } from '../ui/sound';
-import { MousePointer2, Flame, RotateCcw, RotateCw, ZoomIn, ZoomOut, Maximize, ShoppingCart, Thermometer, Zap, Snowflake, Server } from 'lucide-react';
+import { MousePointer2, Flame, RotateCcw, RotateCw, ZoomIn, ZoomOut, Maximize, ShoppingCart, Thermometer, Zap, Snowflake, Server, Droplets } from 'lucide-react';
 
 // Câmera sobrevive à troca de tela
 let camStore = null;
@@ -73,6 +73,10 @@ function Hud({ state, snap }) {
         <span className={'iso-bar ' + tone(powerPct)}><i style={{ width: Math.min(100, powerPct * 100) + '%' }} /></span></div>
       <div className="iso-hud-row"><Snowflake size={13} /> {U.fmtNum(snap.heatKW, 1)} / {U.fmtNum(snap.coolingCapKW, 0)} kW
         <span className={'iso-bar ' + tone(coolPct)}><i style={{ width: Math.min(100, coolPct * 100) + '%' }} /></span></div>
+      {snap.liquid && (snap.liquid.demandKW > 0 || snap.liquid.capKW > 0) && (
+        <div className="iso-hud-row" title="Calor levado pela água (portas traseiras e DLC) / capacidade das CDUs"><Droplets size={13} /> {U.fmtNum(snap.liquid.demandKW, 1)} / {U.fmtNum(snap.liquid.capKW, 0)} kW água
+          <span className={'iso-bar ' + tone(snap.liquid.capKW ? snap.liquid.demandKW / snap.liquid.capKW : 1)}><i style={{ width: Math.min(100, (snap.liquid.capKW ? snap.liquid.demandKW / snap.liquid.capKW : 1) * 100) + '%' }} /></span></div>
+      )}
       <div className="iso-hud-row"><Thermometer size={13} /> Sala {U.fmtNum(snap.roomTemp, 1)} °C · PUE {U.fmtNum(snap.pue, 2)}</div>
       {state.power.mode !== 'utility' && <div className={'iso-hud-mode ' + (state.power.mode === 'blackout' ? 'red' : 'amber')}>{mode.label || state.power.mode}</div>}
     </div>

@@ -50,6 +50,11 @@ DCT.data.dcim = (function () {
     hpe_dl385:    serverIfaces('HPE', '25gbase-x-sfp28'),
     lenovo_sr650: serverIfaces('Lenovo', '25gbase-x-sfp28'),
     smc_as1115:   serverIfaces('Supermicro', '10gbase-x-sfpp'),
+    dell_r760xa:  serverIfaces('Dell', '25gbase-x-sfp28'),
+    lenovo_sr675: serverIfaces('Lenovo', '25gbase-x-sfp28'),
+    dell_xe9680:  serverIfaces('Dell', '25gbase-x-sfp28'),
+    dell_xe9680l: serverIfaces('Dell', '25gbase-x-sfp28'),
+    smc_821ge:    serverIfaces('Supermicro', '25gbase-x-sfp28'),
 
     // uplink: portas reservadas para subir ao roteador (o cabeamento automático não liga servidores nelas)
     sw_crs326: [
@@ -85,6 +90,7 @@ DCT.data.dcim = (function () {
   /** Sistema operacional/CLI de cada modelo (terminal simulado). */
   const os = {
     dell_r250: 'linux', dell_r660: 'linux', dell_r760: 'linux', hpe_dl360: 'linux', hpe_dl385: 'linux', lenovo_sr650: 'linux', smc_as1115: 'linux',
+    dell_r760xa: 'linux', lenovo_sr675: 'linux', dell_xe9680: 'linux', dell_xe9680l: 'linux', smc_821ge: 'linux',
     sw_crs326: 'routeros', rt_ccr2004: 'routeros', rt_ccr2116: 'routeros',
     sw_c9200l: 'iosxe', rt_asr1001x: 'iosxe', sw_n93180: 'nxos', rt_mx204: 'junos',
   };
@@ -95,7 +101,7 @@ DCT.data.dcim = (function () {
     cableTypes,
     interfaces,
     /** Tomadas por PDU (cada rack tem PDU-A e PDU-B, alimentações independentes). */
-    pduOutlets: { rack_sx42: 24, rack_vr48: 42 },
+    pduOutlets: { rack_sx42: 24, rack_vr48: 42, rack_liq48: 36 },
     providers: { primary: 'Fibrax Telecom', redundant: 'ConectaSul Networks' },
     /** Bloco IPv4 incluso no link dedicado e blocos adicionais (aluguel mensal). */
     ispBlock: { base: '203.0.113.0', len: 29 },
@@ -106,7 +112,7 @@ DCT.data.dcim = (function () {
     },
     extraBase: '198.51.100.0',
     /** IPs públicos exigidos por tipo de cliente. */
-    publicIps: { small_biz: 1, ecommerce: 2, startup: 4, corporate: 2, hospital: 4, bank: 8, government: 6 },
+    publicIps: { small_biz: 1, ecommerce: 2, startup: 4, corporate: 2, hospital: 4, bank: 8, government: 6, ai_vision: 2, ai_inference: 4, ai_training: 4 },
     OOB_REPAIR_FACTOR: 0.75, // reparos 25% mais rápidos com BMC acessível (diagnóstico remoto)
   };
 })();

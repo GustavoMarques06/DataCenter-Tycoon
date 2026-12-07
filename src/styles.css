@@ -1886,3 +1886,7 @@ kbd {
 .tx-ib.off { opacity: .4; }
 @media (max-width: 1400px) { .tx-layout { grid-template-columns: 1fr; height: auto; } .tx-shell { height: 70vh; } }
 .tx-more { margin-top: 6px; }
+
+/* ---------- IA / GPUs ---------- */
+.ct-reqs span.ct-gpu-req { background: rgba(132, 204, 22, .14); color: #bef264; }
+.cfg-specs .cfg-gpu { grid-column: 1 / -1; }

@@ -1,6 +1,7 @@
 /**
  * Modelos de clientes e contratos.
- * Os requisitos variam aleatoriamente em torno destes valores base.
+ * Os requisitos variam aleatoriamente em torno destes valores base (scale = faixa do sorteio;
+ * o padrão é 0,75–1,35).
  */
 globalThis.DCT = globalThis.DCT || {};
 DCT.data = DCT.data || {};
@@ -41,6 +42,23 @@ DCT.data.clientTypes = {
     vcpu: 24, ramGB: 128, storageGB: 6000, mbps: 40, sla: 99.95, monthly: 16000,
     months: [24, 36], minRep: 75, weight: 0.8,
   },
+  // Clientes de IA: pedem GPUs dedicadas (passthrough). gpuMemGB = memória mínima por GPU;
+  // nvlink = precisa das 8 GPUs ligadas por NVLink/Infinity Fabric (placa HGX ou OAM).
+  ai_vision: {
+    label: 'Visão computacional', service: 'Análise de vídeo com GPU', difficulty: 'Média',
+    vcpu: 8, ramGB: 64, storageGB: 4000, mbps: 120, gpus: 1, gpuMemGB: 24, sla: 99.5, monthly: 7000,
+    months: [6, 18], minRep: 40, weight: 1.6,
+  },
+  ai_inference: {
+    label: 'Startup de IA', service: 'Inferência de LLM', difficulty: 'Alta',
+    vcpu: 16, ramGB: 128, storageGB: 2000, mbps: 80, gpus: 2, gpuMemGB: 48, sla: 99.9, monthly: 24000,
+    months: [6, 18], minRep: 50, weight: 1.3,
+  },
+  ai_training: {
+    label: 'Laboratório de IA', service: 'Treinamento de modelos (8 GPUs com NVLink)', difficulty: 'Muito alta',
+    vcpu: 96, ramGB: 1024, storageGB: 12000, mbps: 200, gpus: 8, gpuMemGB: 80, nvlink: true, sla: 99.5, monthly: 180000, scale: [0.85, 1.05],
+    months: [12, 24], minRep: 65, weight: 0.9,
+  },
 };
 
 DCT.data.clientNames = {
@@ -50,5 +68,8 @@ DCT.data.clientNames = {
   corporate: ['Grupo Atlântico', 'Metalúrgica Forte', 'Construtora Horizonte', 'Transportes Rota Sul', 'Indústria Alvorada'],
   hospital: ['Hospital São Lucas', 'Hospital Vida Plena', 'Rede Saúde Integral', 'Hospital Santa Clara'],
   bank: ['Banco Meridiano', 'Banco Cooperar', 'Banco Capital Sul', 'FinBank Digital'],
+  ai_vision: ['Olho Vivo Analytics', 'VisãoAgro', 'SafeCam IA', 'Placa Certa', 'Varejo Insight'],
+  ai_inference: ['Copaíba IA', 'Mandacaru AI', 'Quati Labs', 'Ipê Assist', 'Jabuti Chat', 'Fala Fácil IA'],
+  ai_training: ['NeuroVale', 'Tupã Research', 'Instituto Cerrado de IA', 'Atlântica Models', 'Boitatá Labs'],
   government: ['Secretaria da Fazenda', 'Prefeitura Municipal', 'Tribunal Regional', 'Departamento de Trânsito'],
 };

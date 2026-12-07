@@ -10,12 +10,12 @@ import { useUI, useAct } from '../ui/UIContext';
 import { U, CFG } from '../ui/helpers';
 import { Badge, Empty } from '../components/common';
 import { Sparkline, SERIES } from '../components/charts';
-import { Server, Clock, ShieldCheck, AlertTriangle, TrendingUp, Inbox, ArrowRightLeft, X, Check, Globe, Cpu, MemoryStick, HardDrive } from 'lucide-react';
+import { Server, Clock, ShieldCheck, AlertTriangle, TrendingUp, Inbox, ArrowRightLeft, X, Check, Globe, Cpu, MemoryStick, HardDrive, CircuitBoard } from 'lucide-react';
 
 const TYPES = DCT.data.clientTypes;
 const DIFF_TONE = { Baixa: 'green', Média: 'blue', Alta: 'amber', 'Muito alta': 'red' };
 /** Cor do avatar por tipo de cliente (decorativa; o tipo também aparece escrito). */
-const AVATAR = { small_biz: '#64748b', ecommerce: '#0ea5e9', startup: '#8b5cf6', corporate: '#2563eb', hospital: '#e11d48', bank: '#059669', government: '#ca8a04' };
+const AVATAR = { small_biz: '#64748b', ecommerce: '#0ea5e9', startup: '#8b5cf6', corporate: '#2563eb', hospital: '#e11d48', bank: '#059669', government: '#ca8a04', ai_vision: '#0d9488', ai_inference: '#65a30d', ai_training: '#4d7c0f' };
 const MONTH_H = CFG.HOURS_PER_DAY * CFG.DAYS_PER_MONTH;
 
 function Avatar({ name, type, size = 38 }) {
@@ -66,6 +66,7 @@ function OfferCard({ state, snap, offer }) {
         <span>expira em {U.fmtDuration(left)}</span>
       </div>
       <div className="ct-reqs">
+        {offer.req.gpus > 0 && <span className="ct-gpu-req" title={'GPUs dedicadas (passthrough), cada uma com pelo menos ' + offer.req.gpuMemGB + ' GB de memória' + (offer.req.nvlink ? ', interligadas por NVLink/Infinity Fabric (placa HGX ou OAM)' : '')}><CircuitBoard size={11} /> {offer.req.gpus}× GPU ≥{offer.req.gpuMemGB} GB{offer.req.nvlink ? ' · NVLink' : ''}</span>}
         <span><Globe size={11} /> {offer.req.mbps} Mbps</span>
         <span>{offer.req.ips || 1} IPv4</span>
       </div>
@@ -74,9 +75,10 @@ function OfferCard({ state, snap, offer }) {
           <Fit icon={Cpu} need={offer.req.vcpu} free={free.vcpu} fmt={(v) => v + ' vCPU'} />
           <Fit icon={MemoryStick} need={offer.req.ramGB} free={free.ramGB} fmt={U.fmtRam} />
           <Fit icon={HardDrive} need={offer.req.storageGB} free={free.storageGB} fmt={U.fmtStorage} />
+          {offer.req.gpus > 0 && <Fit icon={CircuitBoard} need={offer.req.gpus} free={free.gpus} fmt={(v) => v + ' GPU'} />}
         </div>
       ) : (
-        <div className="ct-nofit"><AlertTriangle size={13} /> Nenhum servidor com {offer.req.vcpu} vCPU · {U.fmtRam(offer.req.ramGB)} · {U.fmtStorage(offer.req.storageGB)} livres.</div>
+        <div className="ct-nofit"><AlertTriangle size={13} /> Nenhum servidor com {offer.req.gpus ? offer.req.gpus + '× GPU de ' + offer.req.gpuMemGB + ' GB' + (offer.req.nvlink ? ' (HGX/OAM)' : '') + ' · ' : ''}{offer.req.vcpu} vCPU · {U.fmtRam(offer.req.ramGB)} · {U.fmtStorage(offer.req.storageGB)} livres.</div>
       )}
       {ranked.length > 0 && (
         <div className="ct-servers">

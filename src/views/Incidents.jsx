@@ -14,7 +14,7 @@ import IncidentCard from '../components/IncidentCard';
 import { AlertOctagon, Wrench, Timer, Wallet, Activity, Cpu, Network, Zap, Snowflake, Code } from 'lucide-react';
 
 export const INC_CAT = {
-  disk_failure: 'hw', array_failure: 'hw', psu_failure: 'hw', memory_failure: 'hw', memory_ce: 'hw', fan_failure: 'hw', board_failure: 'hw',
+  disk_failure: 'hw', array_failure: 'hw', psu_failure: 'hw', memory_failure: 'hw', memory_ce: 'hw', gpu_failure: 'hw', fan_failure: 'hw', board_failure: 'hw',
   net_failure: 'net', cable_failure: 'net', port_errdisable: 'net', isp_outage: 'net',
   crac_failure: 'cool', ups_failure: 'power', gen_failure: 'power', pdu_trip: 'power', power_outage: 'power',
   vm_crash: 'sw', disk_full: 'sw',

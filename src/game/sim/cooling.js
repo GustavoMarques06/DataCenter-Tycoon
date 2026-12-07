@@ -6,6 +6,10 @@
  * - Cada rack tem uma temperatura de entrada (inlet) = sala + ponto quente local.
  *   O ponto quente cresce com a carga do rack e dos vizinhos e diminui com
  *   aparelhos de ar de precisão próximos. Distribuição física importa.
+ * - Refrigeração líquida: racks com porta traseira refrigerada tiram até `doorKW`
+ *   do ar quente, e servidores com placas frias (direto no chip) mandam ~80% do
+ *   calor para a água. Esse calor vai para as CDUs; se a soma passar da capacidade
+ *   das CDUs em funcionamento, o excedente volta para o ar da sala.
  */
 globalThis.DCT = globalThis.DCT || {};
 DCT.sim = DCT.sim || {};
@@ -17,22 +21,60 @@ DCT.sim.cooling = (function () {
 
   const HEAT_RADIUS = 3;
   const COOL_RADIUS = 6;
+  const DLC_CAPTURE = 0.8; // fração do calor de um servidor DLC que vai para as placas frias
 
   const api = {
+    DLC_CAPTURE,
+
+    /**
+     * Calor de cada rack dividido entre água e ar.
+     * { racks: { id: { kw, liquidKW, airKW, want } }, demandKW, capKW, capturedKW, factor }
+     */
+    liquid(state) {
+      const P = DCT.sim.power;
+      const per = {};
+      for (const d of state.devices) {
+        if (!P.deviceRunning(state, d)) continue;
+        const kw = DCT.sim.hw.actualW(state, d) / 1000;
+        const r = per[d.rackId] || (per[d.rackId] = { kw: 0, dlcKW: 0 });
+        r.kw += kw;
+        if (EQ[d.model].dlc) r.dlcKW += kw * DLC_CAPTURE;
+      }
+      const racks = {};
+      let demand = 0;
+      for (const rack of DCT.sim.infra.racks(state)) {
+        const r = per[rack.id] || { kw: 0, dlcKW: 0 };
+        const lq = EQ[rack.model].liquid;
+        const want = lq ? r.dlcKW + Math.min(lq.doorKW, r.kw - r.dlcKW) : 0;
+        racks[rack.id] = { kw: r.kw, want };
+        demand += want;
+      }
+      const cdus = DCT.sim.infra.floorOf(state, 'cooling').filter((c) => EQ[c.model].liquid && P.coolerRunning(state, c));
+      const cap = U.sum(cdus, (c) => EQ[c.model].liquidKW);
+      const factor = demand > 0 ? Math.min(1, cap / demand) : 1;
+      for (const id of Object.keys(racks)) {
+        const r = racks[id];
+        r.liquidKW = r.want * factor;
+        r.airKW = r.kw - r.liquidKW;
+      }
+      return { racks, demandKW: demand, capKW: cap, capturedKW: demand * factor, factor };
+    },
+
     /** Contexto térmico atual: racks com carga real e aparelhos em funcionamento. */
     context(state) {
       const P = DCT.sim.power;
+      const liquid = api.liquid(state);
       const rackKW = {};
-      for (const d of state.devices) {
-        if (P.deviceRunning(state, d)) rackKW[d.rackId] = (rackKW[d.rackId] || 0) + DCT.sim.hw.actualW(state, d) / 1000;
-      }
-      const racks = DCT.sim.infra.racks(state).map((r) => ({ id: r.id, x: r.x, y: r.y, kw: rackKW[r.id] || 0 }));
+      for (const [id, r] of Object.entries(liquid.racks)) if (r.kw > 0) rackKW[id] = r.kw;
+      // Para o ar da sala e os pontos quentes conta só o calor que a água não levou.
+      const racks = DCT.sim.infra.racks(state).map((r) => ({ id: r.id, x: r.x, y: r.y, kw: liquid.racks[r.id] ? liquid.racks[r.id].airKW : 0 }));
       const coolers = DCT.sim.infra.floorOf(state, 'cooling')
-        .filter((c) => P.coolerRunning(state, c))
+        .filter((c) => P.coolerRunning(state, c) && !EQ[c.model].liquid)
         .map((c) => ({ x: c.x, y: c.y, f: (EQ[c.model].coolingKW / 15) * (EQ[c.model].inrow ? 1.6 : 1) }));
-      const heatKW = U.sum(racks, (r) => r.kw) * (1 + P.LOSS_FACTOR);
+      const itKW = U.sum(Object.values(rackKW));
+      const heatKW = U.sum(racks, (r) => r.kw) + itKW * P.LOSS_FACTOR;
       const capKW = U.sum(DCT.sim.infra.floorOf(state, 'cooling').filter((c) => P.coolerRunning(state, c)), (c) => EQ[c.model].coolingKW);
-      return { racks, coolers, rackKW, heatKW, capKW };
+      return { racks, coolers, rackKW, heatKW, capKW, liquid };
     },
 
     /** Temperatura de equilíbrio da sala para um dado calor e capacidade. */

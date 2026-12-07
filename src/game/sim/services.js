@@ -51,7 +51,7 @@ DCT.sim.snapshot = function (state) {
     const ceph = DCT.sim.virt.cephOf(state, s.id);
     servers[s.id] = {
       online, reason, used, netFactor: online ? sn.factor : 0, linkMbps: sn.mbps, links: sn.links,
-      free: { vcpu: m.vcpu - used.vcpu, ramGB: m.ramGB - used.ramGB, storageGB: ceph ? DCT.sim.virt.poolFree(state, ceph) : m.storageGB - used.storageGB },
+      free: { vcpu: m.vcpu - used.vcpu, ramGB: m.ramGB - used.ramGB, storageGB: ceph ? DCT.sim.virt.poolFree(state, ceph) : m.storageGB - used.storageGB, gpus: (m.gpus || 0) - used.gpus },
       inlet: rackInlet[s.rackId], maint: !!s.maint, cluster: (DCT.sim.virt.clusterOf(state, s.id) || {}).id || null,
     };
   }
@@ -68,11 +68,16 @@ DCT.sim.snapshot = function (state) {
   }
   const congestion = net.internetUp && net.linkMbps > 0 ? demandMbps / net.linkMbps : 0;
   const bwFactor = congestion > 1 ? 1 / congestion : 1;
-  const vmCrashed = new Set(), vmPaused = new Set();
+  const vmCrashed = new Set(), vmPaused = new Set(), gpuDown = new Set();
   for (const i of state.incidents) {
     if (i.status === 'resolved') continue;
     if (i.kind === 'vm_crash') vmCrashed.add(i.contract);
     if (i.kind === 'disk_full') for (const id of i.paused) vmPaused.add(id);
+    if (i.kind === 'gpu_failure') {
+      const srv = infra.deviceById(state, i.targetId);
+      const cid = srv && DCT.sim.customers.gpuMap(state, srv)[i.gpu];
+      if (cid) gpuDown.add(cid);
+    }
   }
   const h = state.time.hour;
   for (const c of state.contracts) {
@@ -85,6 +90,8 @@ DCT.sim.snapshot = function (state) {
       label = 'Migração a frio (VM desligada)';
     } else if (pool && clusters[pool.id] && clusters[pool.id].blocked) {
       label = 'Ceph: I/O bloqueado (PGs inativos)';
+    } else if (si && si.online && gpuDown.has(c.id)) {
+      label = 'GPU com falha (Xid 79)';
     } else if (si && si.online && (vmCrashed.has(c.id) || vmPaused.has(c.id) || state.vmOff[c.id])) {
       label = vmCrashed.has(c.id) ? 'VM do cliente travada' : vmPaused.has(c.id) ? 'VM pausada (disco do host cheio)' : state.vmOff[c.id] === 'paused' ? 'VM pausada pelo operador' : 'VM desligada pelo operador';
     } else if (si && si.online) {
@@ -118,6 +125,9 @@ DCT.sim.snapshot = function (state) {
   else if (state.thermal.roomTemp >= 28) add('warn', 'Temperatura da sala elevada: ' + U.fmtNum(state.thermal.roomTemp, 1) + ' °C.');
   const hotRacks = infra.racks(state).filter((r) => rackInlet[r.id] >= cfg.THROTTLE_C);
   if (hotRacks.length) add('warn', 'Racks com ponto quente: ' + hotRacks.map((r) => r.name).join(', ') + '.');
+  const L = tctx.liquid;
+  if (L.demandKW > 0 && L.capKW <= 0) add('error', 'Racks refrigerados a água sem CDU funcionando: todo o calor está indo para o ar.');
+  else if (L.factor < 0.999) add('warn', 'CDUs sobrecarregadas: ' + U.fmtNum(L.demandKW - L.capturedKW, 1) + ' kW do circuito de água voltaram para o ar.');
   const offline = infra.servers(state).filter((s) => !servers[s.id].online);
   if (offline.length) add('error', offline.length + ' servidor(es) fora do ar.');
   const saturated = Object.keys(net.cableLoad).filter((id) => {
@@ -144,6 +154,7 @@ DCT.sim.snapshot = function (state) {
     itKW, coolingKW, lossesKW, totalKW, supplyKW, nominalKW, pue,
     roomTemp: state.thermal.roomTemp,
     heatKW: tctx.heatKW, coolingCapKW: tctx.capKW, rackKW: tctx.rackKW, rackInlet, thermalCtx: tctx,
+    liquid: tctx.liquid,
     net, servers, serversOnline, serversTotal: infra.servers(state).length,
     contracts, demandMbps, congestion, availability, clusters,
     openIncidents, alerts,

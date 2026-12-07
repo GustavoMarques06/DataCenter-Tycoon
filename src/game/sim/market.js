@@ -88,7 +88,7 @@ DCT.sim.market = (() => {
 
   function newListing(state) {
     const M = market(state);
-    const pool = Object.keys(EQ).filter((id) => ['server', 'switch', 'router'].includes(EQ[id].category));
+    const pool = Object.keys(EQ).filter((id) => ['server', 'switch', 'router'].includes(EQ[id].category) && !EQ[id].gpuSlots); // GPU usada some do mercado na hora
     // servidores aparecem mais
     const model = chance(0.7) ? pick(pool.filter((id) => EQ[id].category === 'server')) : pick(pool.filter((id) => EQ[id].category !== 'server'));
     const m = EQ[model];

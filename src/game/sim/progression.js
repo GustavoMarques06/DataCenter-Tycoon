@@ -81,6 +81,8 @@ DCT.sim.progression = (function () {
         const srv = infra().servers(state).length;
         rep(85); cts(50); rec(500000);
         req('60 servidores instalados', srv >= 60, srv + '/60', srv / 60);
+        const gpus = U.sum(infra().servers(state), (d) => (d.config && d.config.gpuCount) || 0);
+        req('32 GPUs instaladas (clientes de IA)', gpus >= 32, gpus + '/32', gpus / 32);
         req('PUE ≤ 1,6', snap.pue != null && snap.pue <= 1.6, snap.pue != null ? snap.pue.toFixed(2) : '—', snap.pue != null ? (3 - snap.pue) / 1.4 : 0);
         const haVms = state.contracts.filter((c) => { const cl = DCT.sim.virt.clusterOf(state, c.serverId); return cl && cl.ha && cl.storage === 'ceph'; }).length;
         req('80% das VMs em clusters com HA', n > 0 && haVms >= n * 0.8, n ? Math.round((100 * haVms) / n) + '%' : '—', n ? haVms / (n * 0.8) : 0);
@@ -128,6 +130,7 @@ DCT.sim.staff = (function () {
     psu_failure: (c) => c - INC().LABOR,
     memory_failure: (c) => c - INC().LABOR,
     memory_ce: (c) => c - INC().LABOR,
+    gpu_failure: (c) => c - INC().LABOR,
     fan_failure: (c) => c - INC().LABOR,
     cable_failure: (c) => c - 150,
     net_failure: (c) => c * 0.5,

@@ -51,6 +51,24 @@ DCT.data.hw = {
     psu_1100: { name: 'Fonte 1100 W Titanium',     w: 1100, afr: 0.9, price: 1800 },
     psu_1400: { name: 'Fonte 1400 W Platinum',     w: 1400, afr: 0.9, price: 2200 },
     psu_1800: { name: 'Fonte 1800 W Titanium',     w: 1800, afr: 0.9, price: 3100 },
+    psu_2400: { name: 'Fonte 2400 W Platinum',     w: 2400, afr: 1.0, price: 4200 },
+    psu_2800: { name: 'Fonte 2800 W Titanium',     w: 2800, afr: 1.0, price: 5600 },
+    psu_3000: { name: 'Fonte 3000 W Titanium',     w: 3000, afr: 1.0, price: 6200 },
+  },
+
+  /**
+   * Aceleradores (tflops = FP16 denso, sem esparsidade). form: 'pcie' (placa de largura dupla), 'sxm' (NVIDIA HGX de 8 GPUs
+   * com NVLink/NVSwitch) ou 'oam' (AMD Instinct, plataforma de 8 GPUs com Infinity Fabric).
+   * afr: GPUs de treino falham bem mais que CPUs (Xid 79, HBM, NVLink); a base é a taxa
+   * observada em clusters grandes.
+   */
+  gpus: {
+    l4:     { name: 'NVIDIA L4',               form: 'pcie', memGB: 24,  mem: 'GDDR6', tdp: 72,  tflops: 121,  afr: 1.5, price: 24000 },
+    l40s:   { name: 'NVIDIA L40S',             form: 'pcie', memGB: 48,  mem: 'GDDR6', tdp: 350, tflops: 362,  afr: 2,   price: 68000 },
+    h100p:  { name: 'NVIDIA H100 PCIe 80 GB',  form: 'pcie', memGB: 80,  mem: 'HBM2e', tdp: 350, tflops: 756,  afr: 3,   price: 190000 },
+    h100:   { name: 'NVIDIA H100 SXM5 80 GB',  form: 'sxm',  memGB: 80,  mem: 'HBM3',  tdp: 700, tflops: 989,  afr: 4,   price: 210000 },
+    h200:   { name: 'NVIDIA H200 SXM5 141 GB', form: 'sxm',  memGB: 141, mem: 'HBM3e', tdp: 700, tflops: 989,  afr: 4,   price: 265000 },
+    mi300x: { name: 'AMD Instinct MI300X',     form: 'oam',  memGB: 192, mem: 'HBM3',  tdp: 750, tflops: 1307, afr: 4,   price: 200000 },
   },
 
   /**

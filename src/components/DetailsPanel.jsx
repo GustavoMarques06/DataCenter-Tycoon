@@ -29,7 +29,9 @@ function artStatus(state, snap, d) {
 }
 
 function psuStates(state, devId) {
-  return DCT.sim.incidents.activeOn(state, devId, 'psu_failure').map(() => 'failed');
+  const out = [];
+  DCT.sim.incidents.activeOn(state, devId, 'psu_failure').forEach((i, k) => { out[i.psu != null ? i.psu : k] = 'failed'; });
+  return out;
 }
 
 function deviceArtProps(state, snap, d, view) {
@@ -51,6 +53,7 @@ function RackDetails({ state, snap, rack }) {
   const inlet = snap.rackInlet[rack.id];
   const nominal = I.rackNominalKW(state, rack);
   const used = I.rackUsedUnits(state, rack);
+  const liq = m.liquid && snap.liquid ? snap.liquid.racks[rack.id] : null;
 
   return (
     <>
@@ -58,6 +61,12 @@ function RackDetails({ state, snap, rack }) {
       <Stat label="Temperatura de entrada" value={U.fmtNum(inlet, 1) + ' °C'} tone={tempTone(inlet)} />
       <Stat label="Potência (PDU)" value={U.fmtNum(nominal, 2) + ' / ' + m.maxKW + ' kW'} meter={{ value: nominal, max: m.maxKW }} />
       <Stat label="Ocupação" value={used + ' / ' + m.units + 'U'} meter={{ value: used, max: m.units }} />
+      {liq && (
+        <>
+          <Stat label="Calor para a água (porta + DLC)" value={U.fmtNum(liq.liquidKW, 1) + ' / ' + U.fmtNum(liq.want, 1) + ' kW'} meter={{ value: liq.liquidKW, max: Math.max(m.liquid.doorKW, liq.liquidKW, 0.001) }} tone={snap.liquid.factor < 0.999 ? 'amber' : 'green'} />
+          <Stat label="Calor para o ar da sala" value={U.fmtNum(liq.airKW, 1) + ' kW'} />
+        </>
+      )}
       <PduStats state={state} rack={rack} />
       <RackBuilder state={state} snap={snap} rack={rack} />
       <div className="det-actions">
@@ -247,11 +256,19 @@ function HardwareList({ state, dev }) {
   const failedN = disks.filter((x) => x === 'failed').length, rebuildN = disks.filter((x) => x === 'rebuilding').length;
   rows.push(row('disks', 'Discos', c.driveCount + '× ' + H.drives[c.drive].name, failedN && (failedN >= c.driveCount ? 'Array perdido' : failedN + ' com falha'), rebuildN && 'Rebuild'));
   for (let i = 0; i < c.psuCount; i++) rows.push(row('p' + i, 'PSU' + (i + 1), H.psus[c.psu].name, psus[i] && 'Falha', null));
+  if (c.gpu && c.gpuCount) {
+    const gpuBad = new Map(I.activeOn(state, dev.id, 'gpu_failure').map((i) => [i.gpu, i]));
+    const owners = DCT.sim.customers.gpuMap(state, dev);
+    for (let i = 0; i < c.gpuCount; i++) {
+      const ct = owners[i] && state.contracts.find((x) => x.id === owners[i]);
+      rows.push(row('g' + i, 'GPU' + i, H.gpus[c.gpu].name + ' · ' + (ct ? ct.client : 'livre'), gpuBad.has(i) && 'Xid 79', null));
+    }
+  }
   rows.push(row('fan', 'Ventoinhas', EQ[dev.model].units + 'U · ' + (EQ[dev.model].units * 4 + 2) + ' fans', null, fanBad && 'Falha'));
   return (
     <>
       <h4>Componentes</h4>
-      <div className="muted small">{H.raid[c.raid].name} · tolera {sp.raidTolerance} falha(s) · fontes {c.psuCount >= 2 ? '1+1 redundantes' : 'sem redundância'}</div>
+      <div className="muted small">{H.raid[c.raid].name} · tolera {sp.raidTolerance} falha(s) · fontes {c.psuCount > 2 ? 'N+N (' + Math.floor(c.psuCount / 2) + '+' + Math.floor(c.psuCount / 2) + ')' : c.psuCount >= 2 ? '1+1 redundantes' : 'sem redundância'}{c.gpu ? ' · ' + (EQ[dev.model].dlc ? 'refrigeração líquida (DLC)' : 'refrigeração a ar') : ''}</div>
       <table className="table hw-table"><tbody>{rows}</tbody></table>
     </>
   );
@@ -270,7 +287,15 @@ function FloorItemDetails({ state, snap, ent }) {
       <OpenIncident state={state} id={ent.id} />
       <EquipmentArt model={ent.model} />
       <p className="muted small">{m.desc}</p>
-      {m.category === 'cooling' && (
+      {m.category === 'cooling' && m.liquid && (
+        <>
+          <Stat label="Circuito de água (CDUs)" value={U.fmtNum(snap.liquid.capturedKW, 1) + ' / ' + U.fmtNum(snap.liquid.capKW, 0) + ' kW'} meter={{ value: snap.liquid.demandKW, max: Math.max(snap.liquid.capKW, 0.001) }} />
+          <Stat label="Capacidade desta CDU" value={m.liquidKW + ' kW térmicos'} />
+          <Stat label="Bombas" value={U.fmtNum(m.powerKW, 1) + ' kW · 2 bombas redundantes'} />
+          <Stat label="Alimentação" value={state.power.coolingPowered ? 'Ligado' : 'Sem energia'} tone={state.power.coolingPowered ? 'green' : 'red'} />
+        </>
+      )}
+      {m.category === 'cooling' && !m.liquid && (
         <>
           <Stat label="Capacidade" value={m.coolingKW + ' kW térmicos'} />
           <Stat label="Consumo elétrico" value={U.fmtNum(m.powerKW, 1) + ' kW'} />

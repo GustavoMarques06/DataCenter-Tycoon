@@ -10,6 +10,8 @@
  *  - fonte: com 2 fontes (1+1) o servidor segue no ar, sem redundância
  *  - memória (ECC não corrigível) e placa-mãe derrubam o servidor
  *  - ventoinha: servidor segue no ar, mas esquenta
+ *  - GPU (Xid 79): só o cliente daquela GPU cai; a troca desliga o servidor inteiro
+ *  - fontes N+N (4 ou 6 fontes): o servidor cai quando as que sobram não aguentam a carga
  *
  * Fluxo: open -> (ação) repairing -> [rebuilding, só discos] -> resolved.
  */
@@ -46,7 +48,7 @@ DCT.sim.incidents = (function () {
       actions: [{ id: 'rebuild', label: 'Trocar discos, recriar array e reinstalar', hours: 24, cost: (s, i) => HW.drives[cfgOf(s, i).drive].price * 2 + 2500 }],
     },
     psu_failure: {
-      title: 'Falha na fonte de alimentação', impact: 'Com fontes 1+1 o servidor segue no ar sem redundância; com fonte única, ele cai', multi: true,
+      title: 'Falha na fonte de alimentação', impact: 'Com fontes redundantes (1+1 ou N+N) o servidor segue no ar; com fonte única, ele cai', multi: true,
       effect: 'dynamic',
       actions: [{ id: 'replace', label: 'Substituir fonte', hours: 1, cost: (s, i) => HW.psus[cfgOf(s, i).psu].price + LABOR }],
     },
@@ -54,6 +56,15 @@ DCT.sim.incidents = (function () {
       title: 'Erro de memória não corrigível (ECC)', impact: 'Kernel panic: servidor reiniciou e não volta com o módulo defeituoso',
       effect: 'down',
       actions: [{ id: 'replace', label: 'Substituir módulo DIMM', hours: 2, cost: (s, i) => HW.memory[cfgOf(s, i).mem].price + LABOR }],
+    },
+    gpu_failure: {
+      title: 'GPU caiu do barramento (Xid 79)', impact: 'O cliente que usa essa GPU fica fora do ar; os demais seguem. A troca desliga o servidor inteiro', multi: true,
+      effect: 'dynamic',
+      terminal: 'ssh no host → nvidia-smi → nvidia-smi -r -i <gpu> (o reset às vezes resolve; senão, troca)',
+      actions: [
+        { id: 'swap', label: 'Troca expressa do módulo (advance replacement)', hours: 8, cost: (s, i) => U.round(HW.gpus[cfgOf(s, i).gpu].price * 0.12, 50) + LABOR },
+        { id: 'rma', label: 'Garantia do fabricante (RMA)', hours: 96, cost: () => LABOR },
+      ],
     },
     memory_ce: {
       title: 'Alerta preditivo: erros ECC corrigíveis em DIMM', impact: 'Servidor no ar, mas o módulo tende a evoluir para erro não corrigível (kernel panic). A troca exige desligar o host: evacue as VMs antes',
@@ -159,6 +170,8 @@ DCT.sim.incidents = (function () {
       }
       if (inc.kind === 'port_errdisable') t = 'Porta ' + inc.iface + ' em err-disable';
       if (inc.kind === 'psu_failure' && inc.psu != null) t += ' PSU' + (inc.psu + 1);
+      if (inc.kind === 'gpu_failure' && inc.gpu != null) t = 'GPU ' + inc.gpu + ' caiu do barramento (Xid 79)';
+      if (inc.kind === 'crac_failure' && ent && EQ[ent.model].liquid) t = 'Falha na bomba da CDU';
       return t + (ent ? ' — ' + ent.name : '');
     },
 
@@ -173,11 +186,16 @@ DCT.sim.incidents = (function () {
       const k = KINDS[inc.kind];
       if (k.effect !== 'dynamic') return k.effect;
       // DIMM com erros corrigíveis: só derruba durante a troca (host desligado).
-      if (inc.kind === 'memory_ce') return inc.status === 'repairing' ? 'down' : 'degraded';
-      // Fonte: cai só se todas as fontes estiverem com falha.
+      if (inc.kind === 'memory_ce' || inc.kind === 'gpu_failure') return inc.status === 'repairing' ? 'down' : 'degraded';
+      // Fonte: com 1 ou 2, cai só se todas falharem; em N+N, quando as que sobram não aguentam a carga.
       const c = cfgOf(state, inc);
       const failed = api.activeOn(state, inc.targetId, 'psu_failure').length;
-      return !c || failed >= c.psuCount ? 'down' : 'degraded';
+      if (!c) return 'down';
+      if (c.psuCount > 2) {
+        const dev = DCT.sim.infra.deviceById(state, inc.targetId);
+        return (c.psuCount - failed) * HW.psus[c.psu].w >= DCT.sim.hw.configNominalW(dev.model, c) ? 'degraded' : 'down';
+      }
+      return failed >= c.psuCount ? 'down' : 'degraded';
     },
 
     /** Recalcula o status de um equipamento a partir dos incidentes ativos. */
@@ -202,6 +220,14 @@ DCT.sim.incidents = (function () {
         const working = DCT.sim.dcim.feedsOf(dev).map((f, i) => i).filter((i) => !failed.has(i));
         if (!working.length) return null;
         extra.psu = U.pick(working);
+      }
+      if (kind === 'gpu_failure' && extra.gpu == null) {
+        const dev = DCT.sim.infra.deviceById(state, targetId);
+        const failed = new Set(api.activeOn(state, targetId, 'gpu_failure').map((i) => i.gpu));
+        const working = Array.from({ length: dev.config.gpuCount || 0 }, (_, i) => i).filter((i) => !failed.has(i));
+        if (!working.length) return null;
+        extra.gpu = U.pick(working);
+        extra.slot = extra.gpu;
       }
       if (kind === 'pdu_trip' && api.activeOn(state, targetId, kind).some((i) => i.feed === extra.feed)) return null;
       const inc = Object.assign({
@@ -385,6 +411,10 @@ DCT.sim.incidents = (function () {
           if (!ce && U.chance(0.6)) api.open(state, 'memory_ce', d.id, { dimm: 'ABCD'[U.randInt(0, 3)] + U.randInt(1, Math.max(1, Math.floor(c.memCount / 2))) });
           else api.open(state, 'memory_failure', d.id);
           continue;
+        }
+        if (c.gpu && m.gpuSlots) {
+          const workingGpus = c.gpuCount - api.activeOn(state, d.id, 'gpu_failure').length;
+          if (workingGpus > 0 && U.chance(hourlyP(HW.gpus[c.gpu].afr, workingGpus) * f)) { api.open(state, 'gpu_failure', d.id); continue; }
         }
         if (U.chance(hourlyP(FAN_AFR, m.units) * f)) { api.open(state, 'fan_failure', d.id); continue; }
         if (U.chance(hourlyP(BOARD_AFR, 1) * f)) api.open(state, 'board_failure', d.id);

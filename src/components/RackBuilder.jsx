@@ -35,14 +35,38 @@ function Faceplate({ state, d, model, config, face, off }) {
   if (face === 'front' && m.category === 'server') {
     const bays = m.bays, n = config ? config.driveCount : 0;
     const dsk = d ? diskStates(state, d.id) : [];
-    const x0 = 26, x1 = 330, w = (x1 - x0) / bays;
+    const hgx = m.gpuSlots && m.units >= 4, pcieGpu = m.gpuSlots && !hgx;
+    const bh = hgx ? 34 : H - 10;
+    const gx = pcieGpu ? 26 + 304 * 0.42 : 26;
+    const x0 = gx, x1 = 330, w = (x1 - x0) / bays;
     for (let k = 0; k < bays; k++) {
       const x = x0 + k * w;
-      els.push(<rect key={'b' + k} x={x + 1} y={5} width={w - 2} height={H - 10} rx="1.5" fill={k < n ? '#39414c' : '#0b0e12'} />);
+      els.push(<rect key={'b' + k} x={x + 1} y={5} width={w - 2} height={bh} rx="1.5" fill={k < n ? '#39414c' : '#0b0e12'} />);
       if (k < n && !off) {
         const st = dsk[k];
-        els.push(<rect key={'l' + k} x={x + w / 2 - 2} y={H - 11} width="4" height="3" fill={st === 'failed' ? '#ef4444' : st === 'rebuilding' ? '#f59e0b' : '#4ade80'} className={st ? 'fp-blink' : ''} />);
+        els.push(<rect key={'l' + k} x={x + w / 2 - 2} y={5 + bh - 6} width="4" height="3" fill={st === 'failed' ? '#ef4444' : st === 'rebuilding' ? '#f59e0b' : '#4ade80'} className={st ? 'fp-blink' : ''} />);
       }
+    }
+    if (hgx) {
+      // Parede de ventoinhas do HGX abaixo das baias.
+      const top = 44, rows = m.units >= 8 ? 3 : m.units >= 6 ? 2 : 1;
+      const r = Math.min(20, (H - top - 6) / rows / 2 - 3);
+      const cols = Math.floor(304 / (r * 2 + 6));
+      for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+        els.push(<circle key={'gf' + i + '-' + j} cx={26 + r + 3 + j * (r * 2 + 6)} cy={top + (H - top - 6) / rows * (i + 0.5)} r={r} fill="#0b0e12" stroke="#3b4250" />);
+      }
+      if (m.dlc) els.push(<rect key="dlc" x="26" y={top - 4} width="304" height="2" fill="#3aa0ff" />);
+    }
+    if (pcieGpu) {
+      const gpus = config ? config.gpuCount || 0 : 0;
+      const per = m.units >= 3 ? Math.ceil(m.gpuSlots / 2) : 2;
+      const gw = (gx - 30) / 2, gh = (H - 10) / Math.ceil(m.gpuSlots / 2);
+      for (let k = 0; k < m.gpuSlots; k++) {
+        const col = k % 2, row = Math.floor(k / 2);
+        const on = k < gpus;
+        els.push(<rect key={'g' + k} x={26 + col * gw + 1} y={5 + row * gh + 1} width={gw - 2} height={gh - 2} rx="1.5" fill={on ? '#1f2a1f' : '#0b0e12'} stroke={on ? '#4d7c0f' : '#1f2937'} strokeWidth=".8" />);
+      }
+      void per;
     }
     els.push(<rect key="acc" x="338" y="6" width="3" height={H - 12} fill={vd.accent} />);
     els.push(<rect key="lcd" x="350" y={H / 2 - 7} width="58" height="14" rx="2" fill="#0b1220" />);
@@ -81,11 +105,19 @@ function Faceplate({ state, d, model, config, face, off }) {
       if (lit) els.push(<rect key={'nl' + k} x={x + 3} y={H / 2 - 7} width="5" height="3" fill="#4ade80" className="fp-act" />);
     });
     const psus = config ? config.psuCount : 1;
-    const failed = d ? DCT.sim.incidents.activeOn(state, d.id, 'psu_failure').length : 0;
+    const failedSet = new Set(d ? DCT.sim.incidents.activeOn(state, d.id, 'psu_failure').map((i, k) => (i.psu != null ? i.psu : k)) : []);
+    const many = m.psuSlots > 2;
+    const pw = many ? Math.min(64, 300 / m.psuSlots - 4) : 64, ph = many && m.units >= 4 ? 36 : H - 10;
+    const px0 = many ? 458 - m.psuSlots * (pw + 4) : 330, py = many && m.units >= 4 ? H - ph - 5 : 5;
     for (let k = 0; k < m.psuSlots; k++) {
-      const present = k < psus, bad = k < failed;
-      els.push(<rect key={'ps' + k} x={330 + k * 70} y="5" width="64" height={H - 10} rx="2" fill={present ? '#11151b' : '#0a0c10'} stroke={bad ? '#ef4444' : present ? '#475569' : '#1f2937'} />);
-      if (present) els.push(<circle key={'pl' + k} cx={384 + k * 70} cy={H / 2} r="3" fill={bad ? '#ef4444' : off ? '#334155' : '#22c55e'} />);
+      const present = k < psus, bad = failedSet.has(k);
+      const x = px0 + k * (pw + (many ? 4 : 6));
+      els.push(<rect key={'ps' + k} x={x} y={py} width={pw} height={ph} rx="2" fill={present ? '#11151b' : '#0a0c10'} stroke={bad ? '#ef4444' : present ? '#475569' : '#1f2937'} />);
+      if (present) els.push(<circle key={'pl' + k} cx={x + pw - 8} cy={py + ph / 2} r="3" fill={bad ? '#ef4444' : off ? '#334155' : '#22c55e'} />);
+    }
+    if (m.dlc) {
+      els.push(<rect key="dlcA" x="40" y={H - 22} width="120" height="6" rx="3" fill="#3aa0ff" />);
+      els.push(<rect key="dlcB" x="40" y={H - 12} width="120" height="6" rx="3" fill="#e5533d" />);
     }
   }
   return (

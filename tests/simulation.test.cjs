@@ -1357,5 +1357,145 @@ test('peças: comprar e fazer upgrade de RAM, discos, fontes e CPU', () => {
   assert(!r.ok && /compatível/.test(r.msg), 'soquete errado');
 });
 
+// ---------- IA e GPUs ----------
+/** Sala nível 3 com rack refrigerado a água, CDU e um servidor de GPU. */
+function gpuSetup(DCT, opts = {}) {
+  const s = DCT.sim.newGame();
+  const I = DCT.sim.infra;
+  const must = (r) => { assert(r.ok, r.msg); return r; };
+  s.level = 3; s.money = 1e8; s.reputation = 90;
+  const lv = DCT.data.levels[2];
+  s.room.width = lv.room.w; s.room.height = lv.room.h; s.room.baseSupplyKW = lv.supplyKW;
+  must(I.buy(s, 'rack_sx42'));
+  must(I.buy(s, 'rack_liq48'));
+  must(I.buy(s, 'rt_ccr2004'));
+  must(I.buy(s, 'sw_crs326'));
+  must(I.buy(s, 'sw_crs326'));
+  const net = must(I.placeFloor(s, 'rack_sx42', 5, 5)).id;
+  const liq = must(I.placeFloor(s, 'rack_liq48', 7, 5)).id;
+  must(I.installDevice(s, 'rt_ccr2004', net));
+  must(I.installDevice(s, 'sw_crs326', net));
+  must(I.installDevice(s, 'sw_crs326', liq));
+  const model = opts.model || 'dell_xe9680';
+  const inv = must(I.buy(s, model, opts.config || preset(DCT, model, opts.preset || Object.keys(DCT.data.equipment[model].presets)[0]))).id;
+  const serverId = must(I.installDevice(s, inv, opts.rack === 'air' ? net : liq)).id;
+  for (let i = 0; i < 3; i++) { must(I.buy(s, 'crac_pdx25')); must(I.placeFloor(s, 'crac_pdx25', 4 + i * 3, 3)); }
+  if (opts.cdu !== false) { must(I.buy(s, 'cdu_100')); must(I.placeFloor(s, 'cdu_100', 9, 5)); }
+  must(DCT.sim.network.setPlan(s, 'isp_100'));
+  if (DCT.sim.dcim.publicFree(s) < 12) must(DCT.sim.dcim.buyBlock(s, 'b27'));
+  return { s, serverId, net, liq, must, I };
+}
+
+test('GPU: formato SXM/PCIe, placa HGX de 8 e fontes N+N são validados', () => {
+  const DCT = loadGame();
+  const H = DCT.sim.hw;
+  const xe = preset(DCT, 'dell_xe9680', Object.keys(DCT.data.equipment.dell_xe9680.presets)[0]);
+  const err = (model, base, patch) => H.configErrors(model, Object.assign({}, base, patch)).join(' | ');
+  assert(/8/.test(err('dell_xe9680', xe, { gpuCount: 4 })), 'HGX é sempre 8 GPUs');
+  assert(/PCIe|aceita/.test(err('dell_xe9680', xe, { gpu: 'l40s' })), 'L40S PCIe não entra no HGX');
+  const ra = preset(DCT, 'dell_r760xa', 'Inferência (L40S)');
+  assert(/aceita/.test(err('dell_r760xa', ra, { gpu: 'h100' })), 'SXM não entra no R760xa');
+  assert(/fonte/i.test(err('dell_xe9680', xe, { psuCount: 2 })), '2 fontes não seguram 8 GPUs');
+  assert(/GPU/.test(err('dell_r660', preset(DCT, 'dell_r660', 'Equilibrado'), { gpu: 'l4', gpuCount: 1 })), 'chassi sem GPU');
+  const sp = H.specs({ model: 'dell_xe9680', config: xe });
+  eq(sp.gpus, 8);
+  assert(sp.nominalW > 6000 && sp.nominalW < 12000, 'XE9680 consome ~10 kW: ' + sp.nominalW);
+  eq(H.psuCapacityW(xe), DCT.data.hw.psus[xe.psu].w * 3, '6 fontes N+N = 3 seguram a carga');
+});
+
+test('GPU: ofertas de IA exigem GPUs do tipo certo; NVLink só em HGX/OAM', () => {
+  const DCT = loadGame();
+  const { s, serverId, must, I, liq } = gpuSetup(DCT);
+  const C = DCT.sim.customers;
+  const tr = C.generateOffer(s, 'ai_training');
+  eq(tr.req.gpus, 8); assert(tr.req.nvlink, 'treino exige NVLink');
+  const xe = I.deviceById(s, serverId);
+  assert(C.fits(s, xe, tr.req), 'treino cabe no XE9680');
+  const inv = must(I.buy(s, 'lenovo_sr675', preset(DCT, 'lenovo_sr675', '8× H100 PCIe'))).id;
+  const sr = I.deviceById(s, must(I.installDevice(s, inv, liq)).id);
+  assert(!C.fits(s, sr, tr.req), 'H100 PCIe sem NVLink não serve para treino');
+  const inf = C.generateOffer(s, 'ai_inference');
+  assert(C.fits(s, sr, inf.req), 'inferência cabe nas H100 PCIe');
+  const l4 = must(I.buy(s, 'dell_r760xa', preset(DCT, 'dell_r760xa', 'Visão (L4)'))).id;
+  const ra = I.deviceById(s, must(I.installDevice(s, l4, liq)).id);
+  assert(!C.fits(s, ra, inf.req), 'L4 (24 GB) não atende inferência de 48 GB');
+  assert(C.fits(s, ra, C.generateOffer(s, 'ai_vision').req), 'L4 atende visão');
+  // 8 GPUs: o treino ocupa todas
+  s.offers.push(tr);
+  must(C.accept(s, tr.id, serverId));
+  assert(!C.fits(s, xe, inf.req), 'sem GPU livre');
+  const ct = s.contracts.find((c) => c.client === tr.client);
+  eq(C.gpuMap(s, xe).filter((x) => x === ct.id).length, 8);
+});
+
+test('GPU: Xid 79 derruba só o cliente da GPU; nvidia-smi e dmesg mostram a falha', () => {
+  const DCT = loadGame();
+  DCT.config.INCIDENT_GRACE_HOURS = 1e9;
+  const { s, must, I, liq } = gpuSetup(DCT);
+  const C = DCT.sim.customers;
+  const inv = must(I.buy(s, 'lenovo_sr675', preset(DCT, 'lenovo_sr675', '8× H100 PCIe'))).id;
+  const id = must(I.installDevice(s, inv, liq)).id;
+  run(DCT, s, 2);
+  const a = C.generateOffer(s, 'ai_inference'), b = C.generateOffer(s, 'ai_inference');
+  s.offers.push(a, b);
+  must(C.accept(s, a.id, id)); must(C.accept(s, b.id, id));
+  const ca = s.contracts.find((c) => c.client === a.client), cb = s.contracts.find((c) => c.client === b.client);
+  run(DCT, s, 2);
+  let snap = DCT.sim.snapshot(s);
+  assert(snap.contracts[ca.id].up && snap.contracts[cb.id].up, 'ambos no ar');
+  const inc = DCT.sim.incidents.open(s, 'gpu_failure', id, { gpu: 0, slot: 0 });
+  snap = DCT.sim.snapshot(s);
+  assert(!snap.contracts[ca.id].up, 'cliente da GPU 0 caiu');
+  assert(/GPU com falha/.test(snap.contracts[ca.id].label), snap.contracts[ca.id].label);
+  assert(snap.contracts[cb.id].up, 'o outro cliente segue no ar');
+  const T = DCT.term, sess = T.newSession();
+  const x = (line) => T.exec(s, sess, line).out.map((l) => (typeof l === 'string' ? l : l.t)).join('\n');
+  x('ssh ' + I.deviceById(s, id).name.toLowerCase());
+  const smi = x('nvidia-smi');
+  assert(/ERR!/.test(smi) && /NVIDIA-SMI/.test(smi), smi);
+  assert(/qemu-system-x86_64/.test(smi), 'processos das VMs');
+  assert(/Xid .*79/.test(x('dmesg')), 'Xid 79 no dmesg');
+  assert(/rev ff/.test(x('lspci')), 'GPU some do barramento');
+  assert(/not found/.test(x('rocm-smi')), 'rocm-smi só em AMD');
+  must(DCT.sim.incidents.startRepair(s, inc.id, 'swap'));
+  assert(!DCT.sim.snapshot(s).servers[id].online, 'a troca desliga o servidor');
+  run(DCT, s, 9);
+  eq(inc.status, 'resolved');
+  assert(DCT.sim.snapshot(s).contracts[ca.id].up, 'cliente volta');
+});
+
+test('fontes N+N: XE9680 com 6 fontes aguenta 3 falhas, cai com 4', () => {
+  const DCT = loadGame();
+  DCT.config.INCIDENT_GRACE_HOURS = 1e9;
+  const { s, serverId } = gpuSetup(DCT);
+  run(DCT, s, 2);
+  const open = () => DCT.sim.incidents.open(s, 'psu_failure', serverId);
+  open(); open(); open();
+  assert(DCT.sim.snapshot(s).servers[serverId].online, '3 de 6 fontes seguram');
+  open();
+  assert(!DCT.sim.snapshot(s).servers[serverId].online, 'com 2 fontes cai');
+});
+
+test('refrigeração líquida: DLC só em rack com água; CDU leva o calor e alerta quando falta', () => {
+  const DCT = loadGame();
+  const { s, must, I, net, liq, serverId } = gpuSetup(DCT, { cdu: false });
+  const inv = must(I.buy(s, 'dell_xe9680l', preset(DCT, 'dell_xe9680l', Object.keys(DCT.data.equipment.dell_xe9680l.presets)[0]))).id;
+  const r = I.installDevice(s, inv, net);
+  assert(!r.ok && /líquid|água/i.test(r.msg), 'DLC em rack a ar: ' + r.msg);
+  must(I.installDevice(s, inv, liq));
+  run(DCT, s, 2);
+  let snap = DCT.sim.snapshot(s);
+  assert(snap.liquid.demandKW > 2, 'demanda de água: ' + snap.liquid.demandKW);
+  eq(snap.liquid.capturedKW, 0);
+  assert(snap.alerts.some((a) => /sem CDU/.test(a.text || a.msg || a)), 'alerta sem CDU');
+  const air0 = snap.heatKW;
+  must(I.buy(s, 'cdu_100')); must(I.placeFloor(s, 'cdu_100', 9, 5));
+  run(DCT, s, 1);
+  snap = DCT.sim.snapshot(s);
+  assert(Math.abs(snap.liquid.capturedKW - snap.liquid.demandKW) < 0.01, 'CDU leva todo o calor: ' + snap.liquid.capturedKW);
+  assert(snap.heatKW < air0 - snap.liquid.capturedKW * 0.9, 'menos calor no ar: ' + air0 + ' → ' + snap.heatKW);
+  void serverId;
+});
+
 console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');
 process.exit(failed ? 1 : 0);

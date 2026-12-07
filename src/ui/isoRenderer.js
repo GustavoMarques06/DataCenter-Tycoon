@@ -128,7 +128,7 @@ function stepParticles(state, snap, t, reduced) {
   const racks = infra.racks(state);
   if (state.power.coolingPowered) {
     for (const c of infra.floorOf(state, 'cooling')) {
-      if (c.status !== 'ok') continue;
+      if (c.status !== 'ok' || EQ[c.model].liquid) continue; // CDU: o calor vai pela água, sem sopro de ar
       const rate = 3 + (EQ[c.model].coolingKW / 35) * 7;
       if (Math.random() < rate * dt) {
         const tgt = racks.length ? racks[Math.floor(Math.random() * racks.length)] : null;
@@ -185,6 +185,16 @@ function drawRack(ctx, v, state, snap, f, t, detail, opts) {
 
   // Interior / painéis cegos
   poly(ctx, quad(F, 0.07, 0.93, 0.03, 0.97), '#0a0f16', 'rgba(148,163,184,.12)');
+  if (m.liquid) {
+    // Rack com porta traseira refrigerada: faixa azul no topo e mangueiras saindo por cima.
+    poly(ctx, quad(F, 0.07, 0.93, 0.975, 1), '#3aa0ff');
+    const tc = B.topC;
+    for (const [dx, col] of [[-0.12, '#3aa0ff'], [0.12, '#e5533d']]) {
+      ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, v.th * 0.08); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(tc[0] + dx * v.th, tc[1]); ctx.lineTo(tc[0] + dx * v.th, tc[1] - v.th * 0.4); ctx.stroke();
+    }
+    ctx.lineWidth = 1; ctx.lineCap = 'butt';
+  }
   if (fine && detail) {
     ctx.strokeStyle = 'rgba(148,163,184,.06)';
     for (let k = 1; k < m.units; k++) { const a = F(0.09, vOf(k)), b = F(0.91, vOf(k)); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
@@ -330,7 +340,28 @@ function drawCooler(ctx, v, state, f, t, detail) {
   const failed = f.status === 'failed' || f.status === 'repairing';
   const running = !failed && state.power.coolingPowered;
   let B;
-  if (m.inrow) {
+  if (m.liquid) {
+    // CDU: gabinete claro com manifolds de água (azul = fria, vermelho = quente) no topo.
+    B = box(ctx, v, f.x, f.y, 0.1, v.th * 2.4, { left: '#dfe5ec', right: '#aeb9c6', top: '#f1f5f9', rim: 'rgba(255,255,255,.4)' });
+    poly(ctx, quad(B.front, 0.16, 0.84, 0.72, 0.88), '#0f172a');
+    const s = B.front(0.24, 0.8);
+    ctx.fillStyle = failed ? '#ef4444' : running ? '#38bdf8' : '#64748b';
+    ctx.fillRect(s[0], s[1] - 1, Math.max(2, v.th * 0.2), 2);
+    for (let k = 0; k < 2; k++) {
+      const c = B.front(0.32 + k * 0.36, 0.38);
+      ctx.fillStyle = '#334155';
+      ctx.beginPath(); ctx.ellipse(c[0], c[1], v.th * 0.13, v.th * 0.17, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = running ? '#3aa0ff' : '#475569';
+      ctx.beginPath(); ctx.ellipse(c[0], c[1], v.th * 0.05, v.th * 0.065, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    const tc = B.topC;
+    for (const [dx, col] of [[-0.18, '#3aa0ff'], [0.18, '#e5533d']]) {
+      const x0 = tc[0] + dx * v.th * 1.6, y0 = tc[1];
+      ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, v.th * 0.12); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0, y0 - v.th * 0.55); ctx.stroke();
+    }
+    ctx.lineWidth = 1; ctx.lineCap = 'butt';
+  } else if (m.inrow) {
     B = box(ctx, v, f.x, f.y, 0.12, v.th * 2.9, { left: '#1b2230', right: '#121822', top: '#2b3546' });
     for (let k = 0; k < 3; k++) {
       const c = B.front(0.5, 0.2 + k * 0.28);

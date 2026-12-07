@@ -19,16 +19,18 @@ export function portSummary(modelId) {
 }
 
 /** Linha de especificações de um modelo do catálogo. */
+const GPU_FORM = { pcie: 'PCIe', sxm: 'SXM (HGX)', oam: 'OAM' };
 export function specsOf(modelId) {
   const m = EQ[modelId];
   const btu = (w) => U.fmtNum(w * 3.412) + ' BTU/h';
   switch (m.category) {
-    case 'rack': return [m.units + 'U', 'PDU ' + m.maxKW + ' kW'];
-    case 'cooling': return ['Resfria ' + m.coolingKW + ' kW', 'Consome ' + U.fmtNum(m.powerKW, 1) + ' kW'];
+    case 'rack': return [m.units + 'U', 'PDU ' + m.maxKW + ' kW'].concat(m.liquid ? ['Porta traseira ' + m.liquid.doorKW + ' kW (água)'] : []);
+    case 'cooling': return m.liquid ? ['CDU: ' + m.liquidKW + ' kW no circuito de água', 'Bombas ' + U.fmtNum(m.powerKW, 1) + ' kW'] : ['Resfria ' + m.coolingKW + ' kW', 'Consome ' + U.fmtNum(m.powerKW, 1) + ' kW'];
     case 'ups': return [m.capacityKW + ' kW', 'Bateria ' + m.batteryKWh + ' kWh'];
     case 'panel': return ['+' + m.supplyKW + ' kW de capacidade'];
     case 'generator': return [m.capacityKW + ' kW', 'Diesel ' + U.fmtMoney(m.fuelPerHour) + '/h'];
-    case 'server': return [m.units + 'U', m.sockets + '× ' + m.cpuSocket, m.dimmSlots + ' slots ' + m.memType, m.bays + ' baias ' + m.ifaces.join('/'), portSummary(modelId), (m.psuSlots > 1 ? 'Fontes 1+1' : 'Fonte única')];
+    case 'server': return [m.units + 'U'].concat(m.gpuSlots ? [m.gpuSlots + ' GPUs ' + m.gpuForms.map((f) => GPU_FORM[f]).join('/')] : [], m.dlc ? ['Refrigeração líquida (DLC)'] : [],
+      [m.sockets + '× ' + m.cpuSocket, m.dimmSlots + ' slots ' + m.memType, m.bays + ' baias ' + m.ifaces.join('/'), portSummary(modelId), (m.psuSlots > 2 ? m.psuSlots + ' fontes N+N' : m.psuSlots > 1 ? 'Fontes 1+1' : 'Fonte única')]);
     case 'switch': return [m.units + 'U', portSummary(modelId), m.psus > 1 ? 'Fontes 1+1' : 'Fonte única', m.powerW + ' W'];
     case 'router': return [m.units + 'U', U.fmtNum(m.throughputMbps / 1000, m.throughputMbps < 10000 ? 1 : 0) + ' Gbps roteados', portSummary(modelId), m.psus > 1 ? 'Fontes 1+1' : 'Fonte única', m.powerW + ' W'];
     default: return [];
@@ -39,10 +41,10 @@ export function specsOf(modelId) {
 export function itemSpecs(item) {
   if (EQ[item.model].category !== 'server') return specsOf(item.model);
   const sp = DCT.sim.hw.specs(item);
-  return [
-    sp.units + 'U', sp.vcpu + ' vCPU', U.fmtRam(sp.ramGB) + ' RAM', U.fmtStorage(sp.storageGB) + ' úteis',
+  return [sp.units + 'U'].concat(sp.gpus ? [sp.gpus + '× ' + DCT.data.hw.gpus[item.config.gpu].name.replace(/^(NVIDIA|AMD Instinct) /, '')] : [], [
+    sp.vcpu + ' vCPU', U.fmtRam(sp.ramGB) + ' RAM', U.fmtStorage(sp.storageGB) + ' úteis',
     DCT.data.hw.raid[item.config.raid].name.split(' (')[0], U.fmtNum(sp.nominalW) + ' W',
-  ];
+  ]);
 }
 
 /** Estado de cada baia de disco de um servidor: 'failed' | 'rebuilding'. */
