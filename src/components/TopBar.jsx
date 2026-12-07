@@ -3,8 +3,9 @@ import { useGame } from '../ui/useGame';
 import { useUI } from '../ui/UIContext';
 import { U, CFG, POWER_MODE, tempTone } from '../ui/helpers';
 import { Meter } from './common';
+import { CompanyLogo } from './CompanyIdentity';
 import { useEffect, useState } from 'react';
-import { Pause, Play, FastForward, ChevronsRight, Save, FolderOpen, FilePlus, Volume2, VolumeX, Server } from 'lucide-react';
+import { Pause, Play, FastForward, ChevronsRight, Save, FolderOpen, FilePlus, Volume2, VolumeX } from 'lucide-react';
 import { play, isMuted, setMuted, onMuteChange } from '../ui/sound';
 
 const SPEED_ICONS = [Play, FastForward, ChevronsRight];
@@ -36,7 +37,9 @@ export default function TopBar() {
 
   return (
     <header className="topbar">
-      <div className="brand"><Server size={20} className="logo" />Data Center Tycoon</div>
+      <button className="brand co-brand" onClick={() => ui.setView('company')} title={DCT.sim.company.name(state) + (state.company && state.company.slogan ? ': ' + state.company.slogan : '') + ' (Empresa)'}>
+        <CompanyLogo company={state.company} size={26} /><span>{DCT.sim.company.name(state)}</span>
+      </button>
       <button className="lvl-pill" onClick={() => ui.setView('company')} title={'Nível ' + state.level + ': ' + DCT.sim.progression.level(state).name + ' (Empresa)'}>Nv {state.level}<span className="lvl-pill-name"> · {DCT.sim.progression.level(state).short}</span></button>
       <TopStat label="Saldo" tone={state.money < 0 ? 'red' : undefined}>{U.fmtMoney(state.money)}</TopStat>
       <TopStat label="Receita recorrente">{U.fmtMoney(DCT.sim.customers.mrr(state))}/mês</TopStat>

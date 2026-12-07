@@ -49,6 +49,7 @@ DCT.save = (function () {
       racks: (data.floor || []).filter((f) => DCT.data.equipment[f.model] && DCT.data.equipment[f.model].category === 'rack').length,
       savedAt: data.savedAt || null,
       gameOver: !!data.gameOver,
+      company: data.company ? { name: data.company.name, logo: data.company.logo, color: data.company.color } : null,
     };
   }
 

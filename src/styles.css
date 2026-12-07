@@ -2207,3 +2207,47 @@ button.linkish:hover { text-decoration: underline; }
 .inc-sec { margin-top: 6px; }
 .sec-atk .ev-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .sec .ev-hist li { grid-template-columns: 26px minmax(0, 1.1fr) minmax(0, 1fr); }
+
+/* ---------------- Identidade da empresa ---------------- */
+.co-logo { display: inline-grid; place-items: center; flex: none; color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18), 0 2px 8px rgba(0,0,0,.35); }
+.co-brand { background: none; border: 0; padding: 0; cursor: pointer; color: inherit; max-width: 260px; }
+.co-brand span { overflow: hidden; text-overflow: ellipsis; }
+.co-brand:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.co-profile { display: grid; grid-template-columns: auto 1fr auto; gap: 18px; align-items: center; padding: 18px 20px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--c) 40%, var(--border)); background: linear-gradient(120deg, color-mix(in srgb, var(--c) 16%, var(--panel)), var(--panel) 60%); }
+.co-profile h1 { font-size: 24px; margin: 0; }
+.co-slogan { margin: 2px 0 8px; font-size: 14px; font-style: italic; color: #cbd5e1; }
+.co-profile-facts { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: #b6c2d3; }
+.co-profile-facts span { display: inline-flex; align-items: center; gap: 5px; }
+.co-profile-facts svg { color: var(--c); }
+.co-profile-side { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.co-profile-side > div { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+.co-profile-side > div span { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; color: var(--muted); }
+.co-profile-side > div b { font: 700 24px var(--mono); }
+.co-profile-side .btn { display: inline-flex; align-items: center; gap: 6px; }
+.co-id-form { display: flex; flex-direction: column; gap: 11px; margin: 4px 0 10px; }
+.co-id-form.compact { gap: 9px; }
+.co-id-preview { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 12px; background: rgba(148,163,184,.07); border: 1px solid var(--border); }
+.co-id-preview > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.co-id-preview b { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.co-id-preview small { font-size: 12.5px; display: inline-flex; align-items: center; gap: 4px; }
+.co-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.co-field > span { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
+.co-field input[type=text], .co-field select { font: inherit; font-size: 13.5px; color: var(--text); background: var(--panel-3); border: 1px solid var(--border-2); border-radius: 7px; padding: 7px 9px; width: 100%; box-sizing: border-box; }
+.co-field input[type=text]:focus, .co-field select:focus { outline: none; border-color: var(--blue); }
+.co-field-row { display: flex; gap: 6px; }
+.co-field-row .btn { flex: none; }
+.co-field-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.co-city-note { font-size: 11.5px; margin-top: -5px; }
+.co-logos { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+.co-logos button { height: 34px; border-radius: 8px; border: 1px solid var(--border-2); background: var(--panel-3); color: #cbd5e1; cursor: pointer; display: grid; place-items: center; }
+.co-logos button:hover { border-color: var(--c); }
+.co-logos button.on { background: var(--c); border-color: var(--c); color: #fff; }
+.co-colors { display: flex; gap: 8px; }
+.co-colors button { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+.co-colors button.on { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.25); }
+.modal.co-edit-modal { width: min(600px, 94vw); }
+.modal.welcome-modal { width: min(640px, 94vw); max-height: 94vh; display: flex; flex-direction: column; }
+.modal.welcome-modal .modal-body { overflow-y: auto; }
+.welcome-err { margin-right: auto; align-self: center; }
+.save-co { font-weight: 500; color: #b6c2d3; }
+.modal.welcome-modal .game-logo.welcome { max-height: 130px; width: auto; display: block; margin: 0 auto 8px; }

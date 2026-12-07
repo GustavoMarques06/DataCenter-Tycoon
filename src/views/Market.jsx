@@ -9,11 +9,11 @@ import { useUI } from '../ui/UIContext';
 import { U, CFG } from '../ui/helpers';
 import { Empty } from '../components/common';
 import { TimeChart } from '../components/charts';
-import { PieChart, Trophy, Swords, UserMinus, Zap, Tag, Building2, Award, Newspaper, TrendingUp, TrendingDown } from 'lucide-react';
+import { PieChart, Trophy, Swords, UserMinus, Zap, Tag, Building2, Award, Newspaper, TrendingUp, TrendingDown, PenLine } from 'lucide-react';
 
 const RIV = DCT.data.rivals;
 const TYPES = DCT.data.clientTypes;
-const NEWS_ICON = { outage: Zap, promo: Tag, expansion: Building2, award: Award };
+const NEWS_ICON = { outage: Zap, promo: Tag, expansion: Building2, award: Award, rebrand: PenLine };
 const MONTH_H = CFG.HOURS_PER_DAY * CFG.DAYS_PER_MONTH;
 
 /** Barra 100% empilhada com a fatia de cada empresa (rótulo direto quando cabe). */
@@ -114,7 +114,7 @@ export default function Market() {
         <div className="mk-side">
           <section className="mk-panel">
             <h3>Sua fatia por mês</h3>
-            <TimeChart series={[{ label: 'Sua fatia', color: DCT.data.playerColor, values: shareSeries }]} height={150}
+            <TimeChart series={[{ label: 'Sua fatia', color: DCT.sim.company.color(state), values: shareSeries }]} height={150}
               format={(v) => U.fmtPct(v, 1)} axisFormat={(v) => U.fmtNum(v, 0) + '%'} minZero xLabel={(i) => 'mês ' + (first + i)}
               empty="O histórico começa no fechamento do primeiro mês." />
           </section>
@@ -126,7 +126,7 @@ export default function Market() {
                   const Ic = NEWS_ICON[n.kind] || Newspaper;
                   return (
                     <li key={i} className={n.kind}>
-                      <span className="mk-news-ico" style={{ color: RIV[n.rival] ? RIV[n.rival].color : undefined }}><Ic size={13} /></span>
+                      <span className="mk-news-ico" style={{ color: RIV[n.rival] ? RIV[n.rival].color : n.rival === 'player' ? DCT.sim.company.color(state) : undefined }}><Ic size={13} /></span>
                       <div><p>{n.text}</p><small className="muted">{U.fmtDuration(state.time.hour - n.h)} atrás · mês {Math.floor(n.h / MONTH_H) + 1}</small></div>
                     </li>
                   );

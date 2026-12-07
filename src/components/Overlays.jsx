@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react';
 import DCT from '../game';
 import { U } from '../ui/helpers';
 import { GraduationCap } from 'lucide-react';
+import { IdentityForm } from './CompanyIdentity';
 
 export function Toasts({ toasts }) {
   return (
@@ -39,14 +40,25 @@ export function GameLogo({ className = '' }) {
 }
 
 export function WelcomeModal({ onClose, onTutorial }) {
+  const [id, setId] = useState(() => ({ city: 'sao_paulo', ...DCT.sim.company.suggest(), founder: '' }));
+  const err = DCT.sim.company.invalid(id);
+  const go = (next) => () => {
+    const r = DCT.sim.company.found(DCT.engine.state, id);
+    if (!r.ok) return;
+    DCT.save.save(DCT.engine.state);
+    DCT.engine.refresh();
+    next();
+  };
   return (
-    <Modal title="Bem-vindo ao Data Center Tycoon"
+    <Modal title="Bem-vindo ao Data Center Tycoon" className="welcome-modal"
       actions={<>
-        <button className="btn" onClick={onClose}>Jogar sem tutorial</button>
-        <button className="btn primary" onClick={onTutorial}><GraduationCap size={15} /> Começar com tutorial</button>
+        {err && <span className="c-amber small welcome-err">{err}</span>}
+        <button className="btn" disabled={!!err} onClick={go(onClose)}>Jogar sem tutorial</button>
+        <button className="btn primary" disabled={!!err} onClick={go(onTutorial)}><GraduationCap size={15} /> Começar com tutorial</button>
       </>}>
       <GameLogo className="welcome" />
-      <p>Você tem <b>{U.fmtMoney(DCT.config.START_MONEY)}</b> e uma sala vazia. Transforme-a em um datacenter lucrativo.</p>
+      <p>Você tem <b>{U.fmtMoney(DCT.config.START_MONEY)}</b> e uma sala vazia. Transforme-a em um datacenter lucrativo. Primeiro, dê um nome à sua empresa (dá para mudar depois em Empresa).</p>
+      <IdentityForm value={id} onChange={setId} compact />
       <ol className="welcome-steps">
         <li><b>Loja</b>: compre um rack, um roteador, um switch e um servidor (use um preset ou monte peça por peça: CPU, memória, discos, RAID e fontes).</li>
         <li><b>Construção</b>: posicione o rack na planta e instale os equipamentos nele.</li>

@@ -10,9 +10,10 @@ import { U } from '../ui/helpers';
 import { Panel, Empty } from '../components/common';
 import { useWidth } from '../components/charts';
 import BuildingArt from '../components/BuildingArt';
+import { CompanyLogo, CompanyEditModal } from '../components/CompanyIdentity';
 import {
   Building2, Users, Check, Lock, UserPlus, Wrench, Network, SquareTerminal, Fan, Trophy, Star,
-  MapPin, Zap, Ruler, Wallet, Gift, ChevronRight, X, Clock, Moon, Sun,
+  MapPin, Zap, Ruler, Wallet, Gift, ChevronRight, X, Clock, Moon, Sun, Pencil, CalendarDays, Medal, UserRound,
 } from 'lucide-react';
 
 const SD = DCT.data.staff;
@@ -51,6 +52,45 @@ function Face({ name, role, size = 30, dim }) {
 
 function Stars({ n }) {
   return <span className="co-stars" title={['', 'Júnior', 'Pleno', 'Sênior'][n]}>{[1, 2, 3].map((i) => <Star key={i} size={11} className={i <= n ? 'on' : ''} />)}</span>;
+}
+
+/* ---------- perfil ---------- */
+
+function age(hours) {
+  const d = Math.floor(hours / 24);
+  if (d < 30) return d + (d === 1 ? ' dia' : ' dias');
+  const m = Math.floor(d / 30);
+  if (m < 12) return m + (m === 1 ? ' mês' : ' meses');
+  const y = Math.floor(m / 12), r = m % 12;
+  return y + (y === 1 ? ' ano' : ' anos') + (r ? ' e ' + r + (r === 1 ? ' mês' : ' meses') : '');
+}
+
+function Profile({ state }) {
+  const [edit, setEdit] = useState(false);
+  const C = DCT.sim.company.ensure(state);
+  const city = DCT.sim.company.city(state);
+  const sh = DCT.sim.rivals.shares(state);
+  const lv = DCT.sim.progression.level(state);
+  return (
+    <section className="co-profile" style={{ '--c': C.color }}>
+      <CompanyLogo company={C} size={76} />
+      <div className="co-profile-main">
+        <h1>{C.name}</h1>
+        {C.slogan ? <p className="co-slogan">“{C.slogan}”</p> : <p className="co-slogan muted">Sem slogan: defina um em Editar perfil.</p>}
+        <div className="co-profile-facts">
+          <span><UserRound size={13} /> {C.founder ? C.founder + ', fundador(a) e CEO' : 'Fundador(a) sem nome'}</span>
+          <span><MapPin size={13} /> Sede em {city.name} ({city.uf})</span>
+          <span><CalendarDays size={13} /> Fundada em {U.fmtDate(C.founded || 0, false)} · {age(state.time.hour - (C.founded || 0))}</span>
+          <span><Building2 size={13} /> {lv.name}</span>
+        </div>
+      </div>
+      <div className="co-profile-side">
+        <div><span><Medal size={13} /> Posição na região</span><b>{sh.rank}º</b><small className="muted">{U.fmtPct(sh.player * 100, 1)} da receita do mercado</small></div>
+        <button className="btn small" onClick={() => setEdit(true)}><Pencil size={13} /> Editar perfil</button>
+      </div>
+      {edit && <CompanyEditModal onClose={() => setEdit(false)} />}
+    </section>
+  );
 }
 
 /* ---------- expansão ---------- */
@@ -526,7 +566,7 @@ export default function Company() {
   const LIST = DCT.sim.objectives.LIST;
   return (
     <div className="view-scroll co">
-      <h1 className="view-title">Empresa</h1>
+      <Profile state={state} />
       <div className="ct-kpis">
         <div className="ct-kpi"><span><Building2 size={13} /> Instalação</span><b>Nível {cur.id}</b><small className="muted">{cur.name}</small></div>
         <div className="ct-kpi"><span><ChevronRight size={13} /> Próxima expansão</span><b>{nx ? Math.round(avgProgress(nxReqs) * 100) + '%' : '—'}</b>

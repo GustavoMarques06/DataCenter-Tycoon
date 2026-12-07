@@ -2200,5 +2200,39 @@ test('hosts: patch do kernel só vale depois do reboot; OpenSSH vale na hora', (
   eq(SEC.openFor(s, srv.id).length, 0);
 });
 
+// ---------- Identidade da empresa ----------
+test('empresa: fundação, validação, renomear vira notícia e a sede trava depois do primeiro rack', () => {
+  const DCT = loadGame();
+  const s = DCT.sim.newGame();
+  const C = DCT.sim.company;
+  eq(s.company.logo, 'server');
+  const sug = C.suggest();
+  assert(sug.name.length >= 2 && DCT.data.company.colors.includes(sug.color), 'sugestão válida');
+  assert(!C.found(s, { name: 'x' }).ok, 'nome curto');
+  assert(!C.found(s, { name: 'Nimbo Hosting' }).ok, 'nome de concorrente');
+  assert(!C.found(s, { name: 'Atlas Infra', color: '#ff00ff' }).ok, 'cor fora da paleta');
+  assert(C.found(s, { name: '  Atlas   Infra ', founder: 'Ana Ribeiro', slogan: 'Sempre no ar.', city: 'fortaleza', logo: 'globe', color: '#8b5cf6' }).ok);
+  eq(s.company.name, 'Atlas Infra', 'espaços normalizados');
+  eq(C.cityLabel(s), 'Fortaleza (CE)');
+  assert(JSON.stringify(s.log).includes('Atlas Infra foi fundada em Fortaleza (CE) por Ana Ribeiro'), 'log da fundação');
+  eq(DCT.sim.rivals.shares(s).rows[0].name, 'Atlas Infra');
+  eq(DCT.sim.rivals.shares(s).rows[0].color, '#8b5cf6');
+  const { s: s2 } = basicSetup(DCT);
+  run(DCT, s2, 2);
+  assert(!C.update(s2, { city: 'recife' }).ok, 'sede travada com a sala montada');
+  assert(C.update(s2, { name: 'Prisma Cloud' }).ok);
+  const news = s2.rivals.news[0];
+  eq(news.rival, 'player');
+  assert(/Minha Data Center muda de nome e passa a se chamar Prisma Cloud/.test(news.text), news.text);
+  // Save antigo sem empresa ganha a identidade padrão; a lista de saves mostra o nome
+  const raw = JSON.parse(JSON.stringify(s2));
+  delete raw.company;
+  const r = DCT.save.parse(JSON.stringify(raw));
+  assert(r.ok, r.msg);
+  eq(r.state.company.name, 'Minha Data Center');
+  assert(DCT.save.save(s2).ok);
+  eq(DCT.save.slots().find((x) => x.id === 'auto').meta.company.name, 'Prisma Cloud');
+});
+
 console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');
 process.exit(failed ? 1 : 0);

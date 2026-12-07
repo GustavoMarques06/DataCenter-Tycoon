@@ -246,7 +246,7 @@ DCT.sim.rivals = (function () {
     shares(state) {
       const L = api.ensure(state);
       const player = DCT.sim.customers.mrr(state);
-      const rows = [{ id: 'player', name: 'Sua empresa', mrr: player, color: DCT.data.playerColor }]
+      const rows = [{ id: 'player', name: DCT.sim.company.name(state), mrr: player, color: DCT.sim.company.color(state) }]
         .concat(Object.entries(L.list).map(([id, s]) => ({ id, name: R[id].name, mrr: s.mrr, color: R[id].color })));
       const total = U.sum(rows, (r) => r.mrr) || 1;
       for (const r of rows) r.share = r.mrr / total;

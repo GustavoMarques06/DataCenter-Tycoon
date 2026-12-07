@@ -113,6 +113,8 @@ DCT.sim.progression = (function () {
       state.room.baseSupplyKW = Math.max(state.room.baseSupplyKW, nx.supplyKW);
       DCT.sim.customers.changeReputation(state, 3);
       DCT.log(state, 'success', 'Expansão concluída: agora você opera um ' + nx.name + ' (' + nx.room.w + '×' + nx.room.h + ', ' + U.fmtNum(nx.supplyKW) + ' kW de entrada, aluguel de ' + U.fmtMoney(nx.rent) + '/mês).');
+      const C = DCT.sim.company.ensure(state);
+      if (state.rivals) DCT.sim.rivals.news(state, 'player', 'expansion', C.name + ' inaugura um ' + nx.name + ' em ' + DCT.sim.company.cityLabel(state) + (C.founder ? '. "' + (C.slogan || 'Estamos só começando.') + '", diz ' + C.founder + ', fundador(a) e CEO' : '') + '.');
       return ok('Bem-vindo ao nível ' + nx.id + ': ' + nx.name + '!');
     },
   };

@@ -4,6 +4,7 @@
  */
 import { useRef, useState } from 'react';
 import DCT from '../game';
+import { CompanyLogo } from './CompanyIdentity';
 import { U } from '../ui/helpers';
 import { play } from '../ui/sound';
 import { Modal, ConfirmModal } from './Overlays';
@@ -104,9 +105,9 @@ export default function SaveManager({ onClose, onLoaded, toast }) {
       <ul className="save-slots">
         {slots.map((sl) => (
           <li key={sl.id} className={'save-slot' + (sl.empty ? ' empty' : '') + (sl.id === 'auto' ? ' auto' : '')}>
-            <span className="save-ico">{sl.id === 'auto' ? <Clock size={18} /> : <HardDrive size={18} />}</span>
+            <span className="save-ico">{sl.meta && sl.meta.company ? <CompanyLogo company={sl.meta.company} size={30} /> : sl.id === 'auto' ? <Clock size={18} /> : <HardDrive size={18} />}</span>
             <div className="save-info">
-              <b>{sl.label}</b>
+              <b>{sl.label}{sl.meta && sl.meta.company ? <span className="save-co"> · {sl.meta.company.name}</span> : null}</b>
               {sl.empty ? <small className="muted">{sl.broken ? 'Save corrompido' : 'Vazio'}</small> : (
                 <>
                   <small>{U.fmtDate(sl.meta.hour, false)} · Nv {sl.meta.level} {sl.meta.levelName} · {sl.meta.racks} rack(s) · {sl.meta.contracts} cliente(s){sl.meta.gameOver ? ' · faliu' : ''}</small>
