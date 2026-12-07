@@ -1,3 +1,5 @@
+<p align="center"><img src="public/images/logo-720.png" alt="Data Center Tycoon" width="560"></p>
+
 # Data Center Tycoon
 
 Jogo de simulação e gerenciamento no navegador: comece com uma sala vazia e R$ 100.000 e transforme-a em um data center hyperscale. Tudo é baseado no mundo real: equipamentos de fabricantes reais com suas configurações, falhas com taxas reais, cabeamento porta a porta no estilo NetBox, um terminal com os comandos de cada sistema (Linux, iDRAC/iLO/XCC, Cisco, RouterOS, Junos) e clusters de virtualização com live migration, Ceph e HA.

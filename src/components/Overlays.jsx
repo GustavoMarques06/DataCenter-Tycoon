@@ -30,11 +30,11 @@ export function Modal({ title, children, actions, onClose, className }) {
   );
 }
 
-/** Logo do jogo (public/images/logo.png). Sem o arquivo, não mostra nada. */
+/** Logo do jogo (public/images/logo-720.png, reduzida de logo.png). Sem o arquivo, não mostra nada. */
 export function GameLogo({ className = '' }) {
   const [ok, setOk] = useState(true);
   if (!ok) return null;
-  return <img className={'game-logo ' + className} src={import.meta.env.BASE_URL + 'images/logo.png'} alt="Data Center Tycoon" onError={() => setOk(false)} />;
+  return <img className={'game-logo ' + className} src={import.meta.env.BASE_URL + 'images/logo-720.png'} alt="Data Center Tycoon" onError={() => setOk(false)} />;
 }
 
 export function WelcomeModal({ onClose }) {
