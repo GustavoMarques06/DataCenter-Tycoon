@@ -1659,5 +1659,149 @@ test('pesquisa: automação resolve VM travada; estoque de peças acelera o repa
   assert(Rv.winChance(s, o, o.monthly) > before, 'ISO 27001 aumenta a chance com banco');
 });
 
+test('eventos: onda de calor tira capacidade e desliga o free cooling; chiller alugado ajuda', () => {
+  const DCT = loadGame();
+  const { s, serverId } = basicSetup(DCT, { money: 1e7 });
+  loadServer(DCT, s, serverId);
+  s.research.done.push('containment', 'setpoint', 'freecooling');
+  const a = run(DCT, s, 4);
+  const E = DCT.sim.events;
+  const ev = E.schedule(s, 'heatwave', { lead: 2, hours: 48 });
+  eq(ev.status, 'announced');
+  const b = run(DCT, s, 4);
+  eq(ev.status, 'active');
+  assert(b.coolingCapKW < a.coolingCapKW, 'capacidade cai: ' + a.coolingCapKW + ' → ' + b.coolingCapKW);
+  assert(b.coolingKW > a.coolingKW * 1.5, 'free cooling desligado e +20%: ' + a.coolingKW + ' → ' + b.coolingKW);
+  assert(E.act(s, ev.id, 'chiller').ok);
+  assert(!E.act(s, ev.id, 'chiller').ok, 'só uma vez');
+  eq(DCT.sim.snapshot(s).coolingCapKW, b.coolingCapKW + 30);
+  run(DCT, s, 48);
+  eq(ev.status, 'done');
+  eq(DCT.sim.snapshot(s).coolingCapKW, a.coolingCapKW, 'volta ao normal');
+});
+
+test('eventos: bandeira vermelha encarece o kWh, exceto no mercado livre', () => {
+  const DCT = loadGame();
+  const s = DCT.sim.newGame();
+  const Ec = DCT.sim.economy;
+  const base = Ec.kwhPrice(s);
+  const ev = DCT.sim.events.schedule(s, 'red_flag', { lead: 0, data: { add: 0.079 } });
+  eq(ev.status, 'active');
+  assert(Math.abs(Ec.kwhPrice(s) - (base + 0.079)) < 1e-9, 'tarifa + adicional');
+  s.research.done.push('eco_ups', 'free_market');
+  assert(Math.abs(Ec.kwhPrice(s) - base * 0.82) < 1e-9, 'mercado livre não paga bandeira');
+});
+
+test('eventos: Black Friday triplica o tráfego das lojas; banda de pico e pacote pago', () => {
+  const DCT = loadGame();
+  const { s, serverId } = basicSetup(DCT, { money: 1e7 });
+  const C = DCT.sim.customers, E = DCT.sim.events;
+  const o = C.generateOffer(s, 'ecommerce');
+  s.offers.push(o);
+  const r = C.accept(s, o.id, serverId);
+  assert(r.ok, r.msg);
+  const c = s.contracts.find((x) => x.id === r.id);
+  run(DCT, s, 2);
+  const d0 = DCT.sim.snapshot(s).demandMbps;
+  const link0 = DCT.sim.snapshot(s).net.linkMbps;
+  const ev = E.schedule(s, 'black_friday', { lead: 1, hours: 24 });
+  assert(E.act(s, ev.id, 'pack').ok, 'pacote vendido antes de começar');
+  assert(E.act(s, ev.id, 'burst').ok);
+  run(DCT, s, 2);
+  eq(ev.status, 'active');
+  const snap = DCT.sim.snapshot(s);
+  eq(snap.demandMbps, d0 * 3, 'tráfego 3×');
+  assert(snap.net.linkMbps > link0, 'banda de pico: ' + link0 + ' → ' + snap.net.linkMbps);
+  const m0 = s.money;
+  run(DCT, s, 24);
+  eq(ev.status, 'done');
+  assert(ev.data.track[c.id].avail >= 0.999, 'loja no ar: ' + ev.data.track[c.id].avail);
+  assert(s.money > m0, 'pacote pago');
+  eq(ev.outcome.level, 'good');
+  eq(DCT.sim.snapshot(s).demandMbps, d0, 'tráfego normal depois');
+});
+
+test('eventos: auditoria confere a infraestrutura do cliente; reprovado perde reputação', () => {
+  const DCT = loadGame();
+  const { s, serverId } = basicSetup(DCT, { money: 1e7 });
+  s.reputation = 80; s.level = 3;
+  const C = DCT.sim.customers, E = DCT.sim.events;
+  const o = C.generateOffer(s, 'corporate');
+  o.req = { vcpu: 1, ramGB: 1, storageGB: 10, mbps: 1, ips: 1 };
+  s.offers.push(o);
+  const r = C.accept(s, o.id, serverId);
+  assert(r.ok, r.msg);
+  run(DCT, s, 2);
+  const ev = E.schedule(s, 'audit', { lead: 3 });
+  eq(ev.data.contract, r.id);
+  const checks = E.auditChecks(s, ev);
+  eq(checks.length, 6);
+  assert(!checks.find((k) => k.id === 'power').ok, 'sem UPS/gerador');
+  assert(!checks.find((k) => k.id === 'oob').ok, 'BMC fora da rede de gerência');
+  const rep0 = s.reputation;
+  run(DCT, s, 4);
+  eq(ev.status, 'active');
+  eq(ev.outcome.level, 'bad');
+  eq(s.contracts[0].audit, 'fail');
+  assert(s.reputation < rep0, 'reputação cai');
+  const R = DCT.sim.rivals;
+  const c = s.contracts[0];
+  const pFail = R.renewChance(s, c);
+  c.audit = 'ok';
+  assert(R.renewChance(s, c) > pFail, 'auditoria aprovada ajuda a renovar');
+});
+
+test('eventos: pedido urgente sem disputa, com taxa de implantação e prazo de 48 h', () => {
+  const DCT = loadGame();
+  const { s, serverId } = basicSetup(DCT, { money: 1e7 });
+  const E = DCT.sim.events;
+  const ev = E.schedule(s, 'urgent', { type: 'small_biz' });
+  const o = s.offers.find((x) => x.id === ev.data.offer);
+  assert(o && o.urgent && o.bids.length === 0, 'sem concorrentes');
+  eq(o.expiresAt, s.time.hour + 48);
+  const m0 = s.money;
+  const r = DCT.sim.rivals.propose(s, o.id, serverId, o.monthly);
+  assert(r.ok && r.won !== false, r.msg);
+  eq(s.money, m0 + o.setupFee, 'taxa de implantação expressa');
+  eq(ev.status, 'done');
+  eq(ev.outcome.level, 'good');
+  const ev2 = E.schedule(s, 'urgent', { type: 'small_biz' });
+  DCT.sim.customers.decline(s, ev2.data.offer);
+  run(DCT, s, 49);
+  eq(ev2.status, 'done');
+  eq(ev2.outcome.level, 'bad', 'prazo perdido');
+});
+
+test('eventos: corte de carga anunciado; gerador testado não falha; campanhas puxam o segmento', () => {
+  const DCT = loadGame();
+  const { s } = basicSetup(DCT, { money: 1e7 });
+  const E = DCT.sim.events, I = DCT.sim.infra;
+  const ev = E.schedule(s, 'grid_alert', { lead: 2, hours: 3 });
+  eq(E.actionBlock(s, ev, DCT.data.events.grid_alert.actions[0]), 'sem gerador instalado');
+  assert(I.buy(s, 'gen_55').ok);
+  assert(I.placeFloor(s, 'gen_55', 12, 8).ok);
+  assert(E.act(s, ev.id, 'prep').ok);
+  const U = DCT.util, rnd = U.random;
+  U.random = () => 0; // toda chance de falha "acontece"
+  run(DCT, s, 2);
+  U.random = rnd;
+  assert(!s.power.utilityUp, 'concessionária caiu');
+  assert(!s.incidents.some((i) => i.kind === 'gen_failure'), 'gerador testado partiu');
+  run(DCT, s, 4);
+  assert(s.power.utilityUp, 'energia voltou');
+
+  const m0 = s.money;
+  assert(!E.launchCampaign(s, 'ads', 'bank').ok, 'segmento fechado');
+  assert(E.launchCampaign(s, 'ads', 'ecommerce').ok);
+  eq(s.money, m0 - DCT.data.campaigns.ads.cost);
+  assert(!E.launchCampaign(s, 'ads', 'ecommerce').ok, 'uma de cada vez');
+  assert(DCT.sim.mods.mult(s, 'offerRate') > 1.3);
+  let hits = 0;
+  for (let i = 0; i < 200; i++) if (E.pickSegment(s) === 'ecommerce') hits++;
+  assert(hits > 80 && hits < 160, '~60% puxadas para o segmento: ' + hits);
+  s.time.hour += 16 * 24;
+  eq(E.activeCampaigns(s).length, 0, 'campanha acaba');
+});
+
 console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');
 process.exit(failed ? 1 : 0);

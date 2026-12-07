@@ -65,7 +65,7 @@ DCT.sim.cooling = (function () {
       const P = DCT.sim.power;
       const liquid = api.liquid(state);
       const rackKW = {};
-      const capX = DCT.sim.research.mult(state, 'coolingCap'); // contenção de corredor
+      const capX = DCT.sim.mods.mult(state, 'coolingCap'); // contenção de corredor
       for (const [id, r] of Object.entries(liquid.racks)) if (r.kw > 0) rackKW[id] = r.kw;
       // Para o ar da sala e os pontos quentes conta só o calor que a água não levou.
       const racks = DCT.sim.infra.racks(state).map((r) => ({ id: r.id, x: r.x, y: r.y, kw: liquid.racks[r.id] ? liquid.racks[r.id].airKW : 0 }));
@@ -74,7 +74,7 @@ DCT.sim.cooling = (function () {
         .map((c) => ({ x: c.x, y: c.y, f: (EQ[c.model].coolingKW / 15) * (EQ[c.model].inrow ? 1.6 : 1) * capX }));
       const itKW = U.sum(Object.values(rackKW));
       const heatKW = U.sum(racks, (r) => r.kw) + itKW * P.loss(state);
-      const capKW = U.sum(DCT.sim.infra.floorOf(state, 'cooling').filter((c) => P.coolerRunning(state, c)), (c) => EQ[c.model].coolingKW) * capX;
+      const capKW = U.sum(DCT.sim.infra.floorOf(state, 'cooling').filter((c) => P.coolerRunning(state, c)), (c) => EQ[c.model].coolingKW) * capX + DCT.sim.mods.add(state, 'extraCoolingKW');
       return { racks, coolers, rackKW, heatKW, capKW, liquid };
     },
 
@@ -113,7 +113,7 @@ DCT.sim.cooling = (function () {
     /** Avança 1 hora do sistema térmico: sala e estado térmico dos equipamentos. */
     tick(state) {
       const ctx = api.context(state);
-      const eq = api.equilibrium(ctx.heatKW, ctx.capKW) + DCT.sim.research.add(state, 'tempOffset');
+      const eq = api.equilibrium(ctx.heatKW, ctx.capKW) + DCT.sim.mods.add(state, 'tempOffset');
       const t = state.thermal.roomTemp;
       state.thermal.roomTemp = Math.round((t + (eq - t) * 0.25) * 100) / 100;
 

@@ -165,7 +165,7 @@ export default function Research() {
   const { tech: sel, setTech: setSel } = useUI();
   const cur = Rs.current, curSt = cur ? R.status(state, cur.id) : null;
   const total = Object.keys(T).length;
-  const kwh = CFG.ENERGY_PRICE_KWH * R.mult(state, 'energyPrice');
+  const kwh = DCT.sim.economy.kwhPrice(state);
   const avail = Object.keys(T).filter((id) => R.status(state, id).state === 'available').length;
   return (
     <div className="view-scroll mk rs">
@@ -177,7 +177,7 @@ export default function Research() {
             : <><b className="muted">—</b><small className="muted">escolha um projeto na árvore</small></>}
         </div>
         <div className="ct-kpi"><span><Gauge size={13} /> PUE agora</span><b>{snap.pue ? U.fmtNum(snap.pue, 2) : '—'}</b><small className="muted">energia total ÷ energia de TI</small></div>
-        <div className="ct-kpi"><span><Zap size={13} /> Preço do kWh</span><b>R$ {U.fmtNum(kwh, 2)}</b><small className="muted">{kwh < CFG.ENERGY_PRICE_KWH ? 'tarifa cheia: R$ ' + U.fmtNum(CFG.ENERGY_PRICE_KWH, 2) : 'tarifa da distribuidora'}</small></div>
+        <div className="ct-kpi"><span><Zap size={13} /> Preço do kWh</span><b>R$ {U.fmtNum(kwh, 2)}</b><small className="muted">{kwh > CFG.ENERGY_PRICE_KWH + 0.001 ? 'com bandeira vermelha' : kwh < CFG.ENERGY_PRICE_KWH ? 'tarifa cheia: R$ ' + U.fmtNum(CFG.ENERGY_PRICE_KWH, 2) : 'tarifa da distribuidora'}</small></div>
       </div>
 
       <section className="mk-panel rs-tree-wrap">

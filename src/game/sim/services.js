@@ -64,7 +64,7 @@ DCT.sim.snapshot = function (state) {
   const contracts = {};
   let demandMbps = 0;
   for (const c of state.contracts) {
-    if (servers[c.serverId] && servers[c.serverId].online) demandMbps += c.req.mbps;
+    if (servers[c.serverId] && servers[c.serverId].online) demandMbps += c.req.mbps * DCT.sim.events.traffic(state, c.type);
   }
   const congestion = net.internetUp && net.linkMbps > 0 ? demandMbps / net.linkMbps : 0;
   const bwFactor = congestion > 1 ? 1 / congestion : 1;
@@ -146,6 +146,12 @@ DCT.sim.snapshot = function (state) {
   for (const cl of state.clusters) {
     const hl = clusters[cl.id];
     if (hl.level) add(hl.level === 2 ? 'error' : 'warn', 'Cluster ' + cl.name + ': ' + hl.msgs[0]);
+  }
+  for (const ev of DCT.sim.events.live(state)) {
+    const d = DCT.data.events[ev.kind];
+    if (ev.kind === 'urgent') continue;
+    if (ev.status === 'active') add('warn', 'Evento em andamento: ' + d.name + ' (termina em ' + U.fmtDuration(ev.endsAt - h) + ').');
+    else if (ev.startsAt - h <= 24) add('warn', 'Em menos de 24 h: ' + d.name + (ev.kind === 'audit' ? ' de ' + ev.data.client : '') + ' (Eventos).');
   }
   if (state.money < 0) add('error', 'Saldo negativo há ' + state.finance.negativeDays + ' dia(s).');
   for (const i of openIncidents) if (i.status === 'open' && !DCT.sim.incidents.KINDS[i.kind].auto) add('error', 'Incidente aguardando ação: ' + DCT.sim.incidents.title(state, i) + '.');

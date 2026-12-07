@@ -280,7 +280,7 @@ DCT.sim.incidents = (function () {
       const dev = inc.targetId ? DCT.sim.infra.deviceById(state, inc.targetId) : null;
       const oob = dev && EQ[dev.model].category === 'server' && DCT.sim.dcim.oobReachable(state, dev);
       const base = opts.hours != null ? opts.hours : action.hours;
-      const spares = HW_KINDS.has(inc.kind) && !/rma/.test(action.id) ? DCT.sim.research.mult(state, 'repairHw') : 1; // peças em estoque
+      const spares = HW_KINDS.has(inc.kind) && !/rma/.test(action.id) ? DCT.sim.mods.mult(state, 'repairHw') : 1; // peças em estoque
       const hours = Math.max(1, Math.round((oob ? Math.max(1, Math.round(base * DCT.data.dcim.OOB_REPAIR_FACTOR)) : base) * spares));
       inc.staff = opts.by || null;
       inc.staffName = opts.byName || null;
@@ -316,6 +316,19 @@ DCT.sim.incidents = (function () {
       inc.paused = inc.paused.filter((x) => x !== contractId);
       if (!inc.paused.length) api.resolve(state, inc, 'Disco do host liberado e VMs retomadas em ' + DCT.sim.infra.deviceById(state, devId).name + '.');
       return 'resumed';
+    },
+    /** Queda da concessionária por algumas horas; genSafe: gerador testado, não falha na partida. */
+    utilityOutage(state, hours, opts) {
+      if (!state.power.utilityUp) return null;
+      state.power.utilityUp = false;
+      const inc = api.open(state, 'power_outage', null, { autoEndsAt: state.time.hour + hours });
+      // Geradores podem falhar na partida (bateria de partida, combustível velho...).
+      if (!(opts && opts.genSafe)) {
+        for (const g of DCT.sim.infra.floorOf(state, 'generator')) {
+          if (g.status === 'ok' && U.chance((EQ[g.model].afr * 2) / 100)) api.open(state, 'gen_failure', g.id);
+        }
+      }
+      return inc;
     },
     /** Contrato removido/migrado: encerra os efeitos sobre ele. */
     forgetContract(state, contractId) {
@@ -399,7 +412,7 @@ DCT.sim.incidents = (function () {
 
       if (h < cfg.INCIDENT_GRACE_HOURS) return;
       const P = DCT.sim.power;
-      const hwX = DCT.sim.research.mult(state, 'hwFailure');
+      const hwX = DCT.sim.mods.mult(state, 'hwFailure');
 
       for (const d of state.devices) {
         if (d.status === 'failed' || d.status === 'repairing' || !P.deviceRunning(state, d)) continue;
@@ -488,12 +501,7 @@ DCT.sim.incidents = (function () {
         if (state.isp.redundant) DCT.log(state, 'info', 'Failover automático: o tráfego seguiu pelo link redundante.');
       }
       if (state.power.utilityUp && state.floor.length && U.chance(KINDS.power_outage.rate)) {
-        state.power.utilityUp = false;
-        api.open(state, 'power_outage', null, { autoEndsAt: h + U.randInt(...KINDS.power_outage.duration) });
-        // Geradores podem falhar na partida (bateria de partida, combustível velho...).
-        for (const g of infra.floorOf(state, 'generator')) {
-          if (g.status === 'ok' && U.chance((EQ[g.model].afr * 2) / 100)) api.open(state, 'gen_failure', g.id);
-        }
+        api.utilityOutage(state, U.randInt(...KINDS.power_outage.duration));
       }
     },
   };

@@ -8,6 +8,7 @@ DCT.sim = DCT.sim || {};
 DCT.sim.objectives = (function () {
   const infra = () => DCT.sim.infra;
 
+  const evDone = (s, kind, extra) => !!s.events && s.events.list.some((e) => e.kind === kind && e.outcome && e.outcome.level === 'good' && (!extra || extra(e)));
   const LIST = [
     { id: 'rack', text: 'Posicione o primeiro rack na planta', reward: 1000, check: (s) => infra().racks(s).length > 0 },
     { id: 'network', text: 'Instale um roteador e um switch em um rack', reward: 2000, check: (s) => infra().devicesOf(s, 'router').length > 0 && infra().devicesOf(s, 'switch').length > 0 },
@@ -29,6 +30,10 @@ DCT.sim.objectives = (function () {
     { id: 'rival_win', text: 'Vença uma concorrência contra um rival (Contratos)', reward: 5000, check: (s) => (s.rivals && s.rivals.won) > 0 },
     { id: 'share_5', text: 'Conquiste 5% da receita do mercado regional', reward: 15000, check: (s) => DCT.sim.rivals.shares(s).player >= 0.05 },
     { id: 'top_3', text: 'Fique entre as 3 maiores empresas da região', reward: 60000, check: (s) => DCT.sim.rivals.shares(s).rank <= 3 },
+    { id: 'campaign', text: 'Lance uma campanha de marketing (Eventos)', reward: 3000, check: (s) => !!(s.events && s.events.campaigns.length) },
+    { id: 'urgent_ok', text: 'Entregue um pedido urgente dentro do prazo', reward: 5000, check: (s) => evDone(s, 'urgent') },
+    { id: 'audit_ok', text: 'Seja aprovado sem ressalvas numa auditoria de cliente', reward: 15000, check: (s) => evDone(s, 'audit') },
+    { id: 'bf_ok', text: 'Atravesse a Black Friday com todas as lojas virtuais ≥ 99,9% no ar', reward: 30000, check: (s) => evDone(s, 'black_friday', (e) => Object.keys(e.data.track || {}).length > 0) },
     { id: 'tech_first', text: 'Implante a primeira tecnologia (Tecnologia)', reward: 5000, check: (s) => s.research && s.research.done.length > 0 },
     { id: 'pue_15', text: 'Opere com PUE de 1,5 ou menos e ao menos 20 kW de TI', reward: 20000, check: (s, snap) => snap && snap.pue && snap.itKW >= 20 && snap.pue <= 1.5 },
     { id: 'tech_6', text: 'Implante 6 tecnologias', reward: 40000, check: (s) => s.research && s.research.done.length >= 6 },

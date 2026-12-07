@@ -106,7 +106,7 @@ DCT.sim.customers = (function () {
         sla: t.sla,
         monthly: Math.max(100, U.round(t.monthly * s * U.rand(0.9, 1.15), 50)),
         months: U.randInt(t.months[0], t.months[1]),
-        expiresAt: state.time.hour + (U.randInt(3, 6) + DCT.sim.research.add(state, 'offerDays')) * cfg.HOURS_PER_DAY,
+        expiresAt: state.time.hour + (U.randInt(3, 6) + DCT.sim.mods.add(state, 'offerDays')) * cfg.HOURS_PER_DAY,
       };
       // Concorrentes do segmento mandam propostas para o mesmo cliente.
       offer.bids = DCT.sim.rivals.makeBids(state, offer, { skip: opts && opts.skipRival });
@@ -121,9 +121,9 @@ DCT.sim.customers = (function () {
       if (expired.length) DCT.log(state, 'info', expired.length + ' oferta(s) de contrato expiraram.');
       // Um rival em apagão empurra clientes para o mercado.
       const outage = Object.keys(DCT.data.rivals).some((id) => DCT.sim.rivals.inOutage(state, id));
-      const p = (0.35 + state.reputation / 250 + (outage ? 0.2 : 0)) * DCT.sim.research.mult(state, 'offerRate');
+      const p = (0.35 + state.reputation / 250 + (outage ? 0.2 : 0)) * DCT.sim.mods.mult(state, 'offerRate');
       if (state.offers.length < cfg.MAX_OFFERS && U.chance(p)) {
-        const o = api.generateOffer(state);
+        const o = api.generateOffer(state, DCT.sim.events.pickSegment(state));
         state.offers.push(o);
         DCT.log(state, 'info', 'Nova oferta: ' + o.client + ' (' + TYPES[o.type].label + ') — ' + U.fmtMoney(o.monthly) + '/mês.');
       }
@@ -156,6 +156,7 @@ DCT.sim.customers = (function () {
       };
       state.contracts.push(c);
       DCT.sim.dcim.assignTenant(state, c);
+      DCT.sim.events.onAccept(state, o, c);
       DCT.log(state, 'success', 'Contrato assinado com ' + c.client + ' (' + U.fmtMoney(c.monthly) + '/mês, SLA ' + U.fmtPct(c.sla) + ') hospedado em ' + srv.name + '.');
       return ok('Contrato com ' + c.client + ' assinado.', { id: c.id });
     },

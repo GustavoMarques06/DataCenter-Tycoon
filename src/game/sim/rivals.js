@@ -150,7 +150,9 @@ DCT.sim.rivals = (function () {
       let p = c.breaches === 0 ? 0.85 : 0.3;
       const cheaper = api.bidders(state, c.type).some((id) => api.priceOf(state, id) < 0.95);
       if (cheaper) p -= 0.1;
-      p += (state.reputation - 60) / 400 + DCT.sim.research.add(state, 'renew');
+      p += (state.reputation - 60) / 400 + DCT.sim.mods.add(state, 'renew');
+      if (c.audit === 'ok') p += 0.1;
+      else if (c.audit === 'fail') p -= 0.2;
       return U.clamp(p, 0.05, 0.95);
     },
     /** Rival que recebe um cliente que saiu (ou null, se ninguém atende o segmento). */

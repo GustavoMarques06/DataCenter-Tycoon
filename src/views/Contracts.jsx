@@ -10,7 +10,7 @@ import { useUI, useAct } from '../ui/UIContext';
 import { U, CFG } from '../ui/helpers';
 import { Badge, Empty } from '../components/common';
 import { Sparkline, SERIES } from '../components/charts';
-import { Server, Clock, ShieldCheck, AlertTriangle, TrendingUp, Inbox, ArrowRightLeft, X, Check, Globe, Cpu, MemoryStick, HardDrive, CircuitBoard } from 'lucide-react';
+import { Server, Clock, ShieldCheck, AlertTriangle, TrendingUp, Inbox, ArrowRightLeft, X, Check, Globe, Cpu, MemoryStick, HardDrive, CircuitBoard, Timer } from 'lucide-react';
 
 const TYPES = DCT.data.clientTypes;
 const DIFF_TONE = { Baixa: 'green', Média: 'blue', Alta: 'amber', 'Muito alta': 'red' };
@@ -90,7 +90,8 @@ function OfferCard({ state, snap, offer }) {
   const left = offer.expiresAt - state.time.hour;
   const ipsFree = DCT.sim.dcim.publicFree(state);
   return (
-    <div className="ct-offer">
+    <div className={'ct-offer' + (offer.urgent ? ' urgent' : '')}>
+      {offer.urgent && <div className="ct-urgent"><Timer size={12} /> Pedido urgente: no ar em até {U.fmtDuration(left)} · taxa de implantação expressa de {U.fmtMoney(offer.setupFee)}</div>}
       <header>
         <Avatar name={offer.client} type={offer.type} />
         <div className="ct-who"><b>{offer.client}</b><small>{offer.from ? 'Ex-cliente da ' + RIV[offer.from].name : t.label + ' · ' + t.service}</small></div>
@@ -104,7 +105,7 @@ function OfferCard({ state, snap, offer }) {
         </div>
       </div>
       <div className="ct-expire" title={'A proposta expira em ' + U.fmtDuration(left)}>
-        <i style={{ width: Math.min(100, (left / (6 * 24)) * 100) + '%' }} className={left < 24 ? 'urgent' : ''} />
+        <i style={{ width: Math.min(100, (left / (offer.urgent ? 48 : 6 * 24)) * 100) + '%' }} className={left < 24 ? 'urgent' : ''} />
         <span>expira em {U.fmtDuration(left)}</span>
       </div>
       <div className="ct-reqs">

@@ -43,6 +43,7 @@ DCT.sim.tick = function (state) {
   if (S.virt.tick(state, snap)) snap = S.snapshot(state);
   S.economy.hourly(state, snap);
   S.customers.hourly(state, snap);
+  S.events.hourly(state, snap);
 
   // Amostras horárias para gráficos
   state.samples.hourly.push({ h, temp: state.thermal.roomTemp, itKW: snap.itKW, totalKW: snap.totalKW });
@@ -53,6 +54,7 @@ DCT.sim.tick = function (state) {
     S.economy.daily(state);
     S.rivals.daily(state);
     S.customers.dailyOffers(state);
+    S.events.daily(state);
     S.market.daily(state);
     state.samples.daily.push({ d: h / cfg.HOURS_PER_DAY, money: Math.round(state.money), mrr: S.customers.mrr(state) });
     if (state.samples.daily.length > cfg.SAMPLE_MAX_DAYS) state.samples.daily.shift();

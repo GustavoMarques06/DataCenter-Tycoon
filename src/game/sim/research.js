@@ -23,9 +23,9 @@ DCT.sim.research = (function () {
     },
     has(state, id) { return api.ensure(state).done.includes(id); },
     /** Produto dos multiplicadores das tecnologias concluídas. */
-    mult(state, key) {
+    mult(state, key, skip) {
       let x = 1;
-      for (const id of api.ensure(state).done) { const v = T[id] && T[id].effects[key]; if (typeof v === 'number') x *= v; }
+      for (const id of api.ensure(state).done) { if (skip && skip.includes(id)) continue; const v = T[id] && T[id].effects[key]; if (typeof v === 'number') x *= v; }
       return x;
     },
     add(state, key) {

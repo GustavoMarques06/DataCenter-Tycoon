@@ -18,6 +18,7 @@ O documento de conceito completo está em [data_center_tycoon.md](data_center_ty
 | ![Financeiro](docs/screenshots/financeiro.jpg) **Financeiro**: cascata do resultado projetado, receita x despesas por mês e saldo diário. | ![Empresa](docs/screenshots/empresa.jpg) **Empresa**: caminho de expansão ilustrado, escala semanal da equipe e objetivos. |
 | ![Terminal](docs/screenshots/terminal.jpg) **Terminal**: sessões ssh e BMC em abas, com comandos reais; o que se muda aqui muda o jogo. | ![DCNet](docs/screenshots/dcnet.jpg) **Página inicial da DCNet**: busca de produtos e atalhos para todos os sites. |
 | ![Mercado](docs/screenshots/mercado.jpg) **Mercado**: fatia de cada empresa na receita da região, os concorrentes (preço, reputação, foco, apagões e promoções) e as notícias do setor. | ![Tecnologia](docs/screenshots/tecnologia.jpg) **Tecnologia**: árvore de projetos de refrigeração, energia, operação e comercial, com pré-requisitos e efeitos. |
+| ![Eventos](docs/screenshots/eventos.jpg) **Eventos e campanhas**: linha do tempo dos próximos 30 dias, decisões de cada evento, auditorias com checklist e campanhas de marketing. | |
 
 ## Como rodar
 
@@ -111,6 +112,23 @@ Projetos de engenharia e de negócio, um por vez: você paga no início e os efe
 
 As tecnologias que reduzem o consumo da refrigeração e as perdas baixam o PUE, que aparece no topo da tela. Algumas exigem nível 2 ou 3 da instalação.
 
+## Eventos e campanhas
+
+O mundo lá fora também mexe na operação. Os eventos são anunciados com antecedência e aparecem na tela **Eventos**, com a previsão do impacto e as decisões possíveis:
+
+| Evento | Quando | O que muda | O que dá para fazer |
+|---|---|---|---|
+| Onda de calor (alerta do INMET) | mais no verão | −15% de capacidade dos aparelhos de ar, +20% de consumo, free cooling desligado | alugar um chiller portátil (+30 kW) |
+| Bandeira tarifária vermelha (ANEEL) | mais na estação seca | +R$ 0,045 ou +R$ 0,079 por kWh durante 30 dias | migrar para o mercado livre, que não paga bandeira |
+| Risco de corte de carga (ONS) | o ano todo | a concessionária cai por 3 a 8 horas | testar o gerador e completar o diesel (ele não falha na partida) |
+| Black Friday | todo novembro, dia 26 | tráfego das lojas virtuais 3×, pequenas empresas 1,5×, startups 1,3× | contratar banda de pico; vender o "pacote Black Friday" (+40% se a loja ficar ≥ 99,9% no ar) |
+| Auditoria de cliente | clientes corporativos, hospitais, bancos, governo e treino de IA | o auditor confere PDUs A e B, BMC na rede de gerência, entrada de ar ≤ 27 °C, UPS e gerador, incidentes pendentes e SLA | corrigir o que estiver vermelho no checklist antes do dia |
+| Pedido urgente | o ano todo | um cliente precisa de capacidade em 48 h, paga 30% a mais e uma taxa de implantação | aceitar em Contratos dentro do prazo (não há disputa) |
+
+Aprovado na auditoria, o cliente renova com mais facilidade; reprovado, perde-se reputação e a renovação fica em risco.
+
+**Campanhas de marketing**: anúncios segmentados (+40% de ofertas, a maioria do segmento escolhido), patrocínio de evento do setor (+3 de reputação e mais ofertas de empresas grandes) e programa de indicação (+6% de renovação).
+
 ## IA e GPUs
 
 Os clientes de IA pagam bem, mas exigem hardware caro e uma sala preparada para o calor.
@@ -155,6 +173,7 @@ src/components/, src/views/   interface React (src/views/shop/ = sites da DCNet,
 - **DCIM/IPAM** (`src/game/sim/dcim.js`, catálogo em `src/game/data/dcim.js`): interfaces por modelo, cabos, circuitos, PDUs A/B, topologia (busca em largura a partir do roteador de borda, com carga por cabo) e endereçamento IP.
 - **Terminal** (`src/game/terminal/`): `core.js` (sessões em pilha, pipes, resolução de nomes/IPs, alcance pela topologia, ping/traceroute e o shell do NOC), `linux.js`, `bmc.js` e `netos.js` (Cisco, RouterOS, Junos). Saídas determinísticas (MACs e números de série derivados do id do equipamento). As VMs dos clientes ficam em `src/game/sim/vms.js`.
 - **Progressão e equipe** (`src/game/sim/progression.js`, dados em `src/game/data/progression.js`): requisitos de cada nível, obra de expansão, travas de equipamentos/links/clientes, folha de pagamento e a atribuição automática de incidentes aos postos de plantão.
+- **Eventos e campanhas** (`src/game/sim/events.js`, dados em `src/game/data/events.js`): agenda, início e fim de cada evento, ações do jogador, auditoria e campanhas. `DCT.sim.mods` junta os efeitos de tecnologias, eventos e campanhas.
 - **Tecnologia** (`src/game/sim/research.js`, dados em `src/game/data/research.js`): projeto em andamento e os efeitos (`mult`, `add`, `flag`, `bidBonus`) que energia, refrigeração, incidentes, ofertas e disputas consultam.
 - **Virtualização** (`src/game/sim/virt.js`, terminal em `src/game/terminal/cluster.js`): clusters, pool Ceph, plano e execução de migrações, saúde do cluster, evacuação e HA com fencing.
 - **React** assina o evento `changed` do motor via `useSyncExternalStore`, com no máximo cerca de 10 renderizações por segundo.

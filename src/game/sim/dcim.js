@@ -476,7 +476,7 @@ DCT.sim.dcim = (function () {
       const source = active ? byId[active.term.dev] : null;
       const portMbps = active ? ifaceOf(source, active.term.iface).mbps : 0;
       const routerMbps = source ? EQ[source.model].throughputMbps : 0;
-      const linkMbps = active ? Math.min(plan.mbps, portMbps, routerMbps) : 0;
+      const linkMbps = active ? Math.min(plan.mbps * DCT.sim.mods.mult(state, 'linkMbps'), portMbps, routerMbps) : 0;
 
       // Busca em largura a partir do roteador de borda (servidores são folhas).
       const parent = {};

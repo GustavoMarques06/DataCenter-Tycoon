@@ -20,7 +20,7 @@ DCT.sim.power = (function () {
   const api = {
     LOSS_FACTOR,
     /** Perdas de UPS/distribuição sobre a carga de TI (com o efeito das tecnologias). */
-    loss(state) { return LOSS_FACTOR * DCT.sim.research.mult(state, 'loss'); },
+    loss(state) { return LOSS_FACTOR * DCT.sim.mods.mult(state, 'loss'); },
 
     /** Dispositivo de rack ligado e consumindo energia neste momento. */
     deviceRunning(state, d) { return state.power.itPowered && deviceCanRun(d) && DCT.sim.dcim.powerFeedOk(state, d); },
@@ -41,10 +41,10 @@ DCT.sim.power = (function () {
       const L = cdus.length ? DCT.sim.cooling.liquid(state) : null;
       // CDUs: as bombas gastam pouco; o ar só precisa tirar o que a água não levou.
       const heat = api.itLoadKW(state) * (1 + api.loss(state)) - (L ? L.capturedKW : 0);
-      const cap = U.sum(air, (c) => EQ[c.model].coolingKW) * DCT.sim.research.mult(state, 'coolingCap');
+      const cap = U.sum(air, (c) => EQ[c.model].coolingKW) * DCT.sim.mods.mult(state, 'coolingCap');
       const ratio = cap > 0 ? Math.min(1, Math.max(0, heat) / cap) : 0;
       const lratio = L && L.capKW > 0 ? Math.min(1, L.capturedKW / L.capKW) : 0;
-      return (U.sum(air, (c) => EQ[c.model].powerKW) * (0.3 + 0.7 * ratio) + U.sum(cdus, (c) => EQ[c.model].powerKW) * (0.3 + 0.7 * lratio)) * DCT.sim.research.mult(state, 'coolingPower');
+      return (U.sum(air, (c) => EQ[c.model].powerKW) * (0.3 + 0.7 * ratio) + U.sum(cdus, (c) => EQ[c.model].powerKW) * (0.3 + 0.7 * lratio)) * DCT.sim.mods.mult(state, 'coolingPower');
     },
     /** Demanda que existiria se tudo estivesse alimentado (usada para decidir o modo). */
     itDemandKW(state) {
