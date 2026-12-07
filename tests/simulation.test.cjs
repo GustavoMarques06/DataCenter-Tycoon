@@ -2268,5 +2268,95 @@ test('sites: distância e latência reais, free cooling pelo clima e escolha do 
   eq(DCT.save.parse(JSON.stringify(raw)).state.expansion.planned, null, 'save antigo');
 });
 
+test('segundo data center: obra, inauguração, troca de site e os dois sites operando juntos', () => {
+  const DCT = loadGame();
+  const S = DCT.sim.sites;
+  const I = DCT.sim.infra;
+  const { s, serverId, must } = basicSetup(DCT, { money: 5000000 });
+  loadServer(DCT, s, serverId);
+  assert(!S.build(s, 'fortaleza').ok, 'obra só no nível 3');
+  s.level = 3;
+  assert(S.buildCost(s, 'fortaleza') < S.buildCost(s, 'curitiba') && S.buildCost(s, 'curitiba') < S.buildCost(s, 'frankfurt'), 'terreno barato, obra mais barata; exterior mais cara');
+  const money0 = s.money;
+  must(S.build(s, 'fortaleza'));
+  eq(Math.round(money0 - s.money), S.buildCost(s, 'fortaleza'), 'obra paga como capex');
+  assert(!S.build(s, 'curitiba').ok, 'uma obra por vez');
+  assert(!S.plan(s, 'curitiba').ok, 'não troca a cidade com a obra em andamento');
+  assert(!DCT.sim.company.canMoveHQ(s), 'sede não muda de cidade com obra');
+  run(DCT, s, (S.BUILD_DAYS - 1) * 24);
+  eq(S.list(s).length, 1, 'obra ainda não terminou');
+  assert(S.buildProgress(s) > 0.9 && S.buildProgress(s) < 1);
+  run(DCT, s, 24);
+  eq(S.list(s).length, 2, 'site inaugurado');
+  eq(S.building(s), null);
+  assert(s.log.some((l) => /inaugurado em Fortaleza/.test(l.msg)));
+  const id = S.list(s)[1].id;
+  eq(S.cityOf(s, id), 'fortaleza');
+  assert(!S.build(s, 'curitiba').ok, 'limite de sites');
+
+  // Troca de site: os campos do outro site vêm para o topo.
+  const hqDevices = s.devices.length;
+  must(S.switchTo(s, id));
+  eq(s.site, id);
+  eq(s.floor.length, 0, 'sala nova vazia');
+  eq(s.room.width, DCT.data.levels[S.START_TIER - 1].room.w);
+  eq(s.siteData.hq.devices.length, hqDevices, 'sede guardada');
+  eq(s.contracts.length, 0);
+  assert(s.ipam.prefixes.length >= 2, 'IPAM inicial do site');
+  // Monta o site novo e assina um cliente nele.
+  must(I.buy(s, 'rack_sx42')); must(I.buy(s, 'rt_ccr2004')); must(I.buy(s, 'sw_crs326'));
+  const inv = must(I.buy(s, 'dell_r660', preset(DCT, 'dell_r660', 'Equilibrado'))).id;
+  const rack = must(I.placeFloor(s, 'rack_sx42', 4, 4)).id;
+  must(I.installDevice(s, 'rt_ccr2004', rack)); must(I.installDevice(s, 'sw_crs326', rack));
+  const srv2 = must(I.installDevice(s, inv, rack)).id;
+  must(I.buy(s, 'ac_split36')); must(I.placeFloor(s, 'ac_split36', 4, 5));
+  must(DCT.sim.network.setPlan(s, 'isp_100'));
+  loadServer(DCT, s, srv2);
+  eq(s.contracts.length, 1);
+  const total = DCT.sim.customers.mrr(s);
+  eq(Math.round(total), Math.round(s.contracts[0].monthly + s.siteData.hq.contracts[0].monthly), 'receita da empresa soma os sites');
+  // Clima e custos da cidade.
+  assert(DCT.sim.economy.kwhPrice(s) < DCT.sim.sites.withSite(s, 'hq', () => DCT.sim.economy.kwhPrice(s)), 'energia de Fortaleza mais barata que a de SP');
+  assert(S.coolingMult(s) > 1, 'Fortaleza é quente: refrigeração gasta mais');
+  assert(S.rent(s) < DCT.data.levels[1].rent, 'aluguel menor que o da sede no mesmo porte');
+  DCT.log(s, 'info', 'teste');
+  eq(s.log[0].msg, '[Fortaleza] teste', 'log marca o site');
+  // Requisitos de nível olham a sede, de qualquer site.
+  const reqHere = DCT.sim.progression.requirements(s, null, 4).map((r) => r.text + r.ok).join('|');
+  const reqHq = S.withSite(s, 'hq', () => DCT.sim.progression.requirements(s, null, 4).map((r) => r.text + r.ok).join('|'));
+  eq(reqHere, reqHq);
+  // Equipe é de cada site.
+  must(DCT.sim.staff.hire(s, 'tech', 'pl', 'business'));
+  eq(s.siteData.hq.staff.posts.length, 0, 'contratação vai para o site ativo');
+
+  // De volta à sede, o site novo continua rodando.
+  must(S.switchTo(s, 'hq'));
+  const b = s.siteData[id];
+  const age = b.devices.find((d) => d.id === srv2).ageHours;
+  const h0 = b.contracts[0].hoursTotal;
+  const rent0 = s.finance.month.expense['Aluguel'] || 0;
+  run(DCT, s, 48);
+  assert(b.devices.find((d) => d.id === srv2).ageHours === age + 48, 'equipamentos do outro site envelhecem');
+  eq(b.contracts[0].hoursTotal, h0 + 48, 'uptime do outro site é apurado');
+  const rentDay = DCT.data.levels[2].rent / 30 + S.withSite(s, id, () => S.rent(s)) / 30;
+  assert(Math.abs((s.finance.month.expense['Aluguel'] || 0) - rent0 - 2 * rentDay) < 1, 'aluguel dos dois sites');
+  eq(s.site, 'hq', 'tick devolve o site ativo');
+
+  // Ampliação do site (até o nível da empresa) e obra de nível na sede vista de outro site.
+  must(S.expand(s, id));
+  eq(s.siteData[id].room.width, DCT.data.levels[2].room.w);
+  assert(!S.expand(s, id).ok, 'não passa do nível da empresa');
+
+  // Save com o site novo ativo.
+  must(S.switchTo(s, id));
+  const r = DCT.save.parse(JSON.stringify(s));
+  assert(r.ok, r.msg);
+  eq(r.state.site, id);
+  eq(r.state.siteData.hq.devices.length, hqDevices);
+  run(DCT, r.state, 24);
+  eq(r.state.site, id);
+  eq(DCT.save.metaOf(JSON.parse(JSON.stringify(s))).contracts, 2, 'lista de saves conta os dois sites');
+});
+
 console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');
 process.exit(failed ? 1 : 0);

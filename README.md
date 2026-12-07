@@ -20,6 +20,7 @@ O documento de conceito completo está em [data_center_tycoon.md](data_center_ty
 | ![Mercado](docs/screenshots/mercado.jpg) **Mercado**: fatia de cada empresa na receita da região, os concorrentes (preço, reputação, foco, apagões e promoções) e as notícias do setor. | ![Tecnologia](docs/screenshots/tecnologia.jpg) **Tecnologia**: árvore de projetos de refrigeração, energia, operação e comercial, com pré-requisitos e efeitos. |
 | ![Eventos](docs/screenshots/eventos.jpg) **Eventos e campanhas**: linha do tempo dos próximos 30 dias, decisões de cada evento, auditorias com checklist e campanhas de marketing. | ![Tutorial](docs/screenshots/tutorial.jpg) **Tutorial guiado**: o passo atual num cartão, com o lugar certo destacado na tela; o passo conclui sozinho quando a ação é feita. |
 | ![Segurança](docs/screenshots/seguranca.jpg) **Segurança**: ataques DDoS em andamento com o NetFlow e as defesas, blackholes, planos Anti-DDoS, gerência do roteador de borda e boletins de segurança dos hosts. | ![Mapa de sites](docs/screenshots/mapa.jpg) **Mapa de sites**: globo para girar e dar zoom, com 41 cidades dos principais polos de data centers do mundo; cada uma mostra latência até a sede, clima, energia, terreno e demanda. |
+| ![Segundo site](docs/screenshots/segundo-site.jpg) **Segundo data center**: troca de site no topo; cada site tem a sua sala, rede, contratos e equipe, e os dois rodam ao mesmo tempo. | |
 
 ## Como rodar
 
@@ -158,6 +159,15 @@ A tela **Mapa de sites** é um globo terrestre: arraste para girar, use a roda d
 
 Dá para marcar a cidade do segundo data center desde o começo; a obra libera no nível 3.
 
+### Segundo data center
+
+No nível 3, o card da cidade escolhida ganha o botão **Construir aqui**. A obra leva 30 dias e custa R$ 300 mil numa cidade com terreno igual ao da sede (proporcional ao terreno da cidade e 40% a mais fora do Brasil): Fortaleza sai por R$ 185 mil, Frankfurt por R$ 615 mil. O site abre como um Enterprise Data Center (26×15, 100 kW) vazio, sem link e sem equipe, e pode ser ampliado até o nível da empresa.
+
+- **Troca de site** no topo da tela: cada site tem a sua sala, equipamentos, estoque, cabos, IPAM, link, contratos, incidentes, segurança e equipe. Compras vão para o estoque do site em operação e os contratos novos usam os servidores dele. O número vermelho no botão do outro site mostra os incidentes abertos lá.
+- **Os dois sites rodam juntos**: enquanto você opera um, o outro continua envelhecendo equipamentos, tendo falhas, apurando o SLA e pagando as contas. As mensagens dele aparecem no log com o nome da cidade, por exemplo `[Fortaleza]`.
+- **Custos da cidade**: energia e aluguel seguem a proporção da cidade em relação à sede; a refrigeração gasta menos onde é mais frio (free cooling) e mais onde é mais quente.
+- **Empresa**: saldo, reputação, nível, tecnologias, ofertas e concorrentes são da empresa. Os requisitos de nível olham a infraestrutura da sede e somam contratos e receita de todos os sites. O Financeiro projeta o resultado somando os sites.
+
 ## IA e GPUs
 
 Os clientes de IA pagam bem, mas exigem hardware caro e uma sala preparada para o calor.
@@ -205,7 +215,7 @@ src/components/, src/views/   interface React (src/views/shop/ = sites da DCNet,
 - **Tutorial** (`src/game/sim/tutorial.js`, cartão em `src/components/Tutorial.jsx`): passos com verificação sobre o estado real, progresso salvo em `state.tutorial`; a interface destaca os elementos marcados com `data-tut`.
 - **Eventos e campanhas** (`src/game/sim/events.js`, dados em `src/game/data/events.js`): agenda, início e fim de cada evento, ações do jogador, auditoria e campanhas. `DCT.sim.mods` junta os efeitos de tecnologias, eventos e campanhas.
 - **Empresa** (`src/game/sim/company.js`, dados em `src/game/data/company.js`): identidade do jogador em `state.company` (nome, fundador, slogan, sede, logo e cor), validação, sugestões e as cidades com coordenadas reais.
-- **Sites** (`src/game/sim/sites.js`, cidades em `src/game/data/cities.js`, globo em `src/components/Globe.jsx`): distância (haversine), latência, free cooling e a cidade planejada em `state.expansion`. O globo usa projeção ortográfica do d3-geo sobre o mapa do Natural Earth (world-atlas) desenhado em Canvas 2D, com o mapa detalhado carregado sob demanda.
+- **Sites** (`src/game/sim/sites.js`, cidades em `src/game/data/cities.js`, globo em `src/components/Globe.jsx`): distância (haversine), latência, free cooling, obra e ampliação. Os campos de cada site (`sites.LOCAL`) ficam no topo do estado só para o site ativo; os outros esperam em `state.siteData`. O tick troca cada site para o topo (`withSite`) e roda a hora dele; o que é da empresa (eventos, ofertas, concorrentes, fechamento) roda depois, no contexto da sede. O globo usa projeção ortográfica do d3-geo sobre o mapa do Natural Earth (world-atlas) desenhado em Canvas 2D, com o mapa detalhado carregado sob demanda.
 - **Segurança** (`src/game/sim/security.js`, dados em `src/game/data/security.js`): ataques DDoS e a mitigação de cada um (`mitigation`), tráfego hostil somado ao link no snapshot, blackholes, planos Anti-DDoS, estado da gerência de cada roteador de borda e boletins por host. Os comandos ficam em `terminal/netos.js` e `terminal/linux.js`.
 - **Tecnologia** (`src/game/sim/research.js`, dados em `src/game/data/research.js`): projeto em andamento e os efeitos (`mult`, `add`, `flag`, `bidBonus`) que energia, refrigeração, incidentes, ofertas e disputas consultam.
 - **Virtualização** (`src/game/sim/virt.js`, terminal em `src/game/terminal/cluster.js`): clusters, pool Ceph, plano e execução de migrações, saúde do cluster, evacuação e HA com fencing.

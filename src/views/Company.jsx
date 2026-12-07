@@ -171,7 +171,7 @@ function LevelDetail({ state, snap, id }) {
           <Spec icon={Wallet} label="Aluguel" from={cur.rent} to={L.rent} fmt={(v) => U.fmtMoney(v) + '/mês'} lowerBetter />
           <Spec icon={Users} label="Postos de trabalho" from={cur.maxPosts} to={L.maxPosts} fmt={(v) => String(v)} />
         </div>
-        {L.id === cur.id && <div className="muted small">Você usa {state.room.width}×{state.room.height} tiles, {U.fmtNum(state.room.baseSupplyKW)} kW de entrada e {state.staff.posts.length} de {cur.maxPosts} postos.</div>}
+        {L.id === cur.id && <div className="muted small">{(() => { const hq = DCT.sim.sites.bundle(state, 'hq'); return 'A sede usa ' + hq.room.width + '×' + hq.room.height + ' tiles, ' + U.fmtNum(hq.room.baseSupplyKW) + ' kW de entrada e ' + hq.staff.posts.length + ' de ' + cur.maxPosts + ' postos.'; })()}</div>}
         {clients.length > 0 && <div className="co-clients">{L.id === 1 ? 'Clientes' : 'Novos clientes'}: {clients.map((c) => <span key={c} className="co-chip">{c}</span>)}</div>}
         {L.unlocks && <ul className="co-unlocks">{L.unlocks.map((u) => <li key={u}><Gift size={12} /> {u}</li>)}</ul>}
       </div>
@@ -387,7 +387,7 @@ function HireForm({ state, onDone }) {
   const [cov, setCov] = useState('business');
   const monthly = St.monthlyCost(role, sen, cov);
   const fee = St.hireCost(role, sen, cov);
-  const max = DCT.sim.progression.level(state).maxPosts;
+  const max = DCT.sim.sites.tierLevel(state).maxPosts;
   const full = state.staff.posts.length >= max;
   const R = SD.roles[role];
   const kinds = DCT.sim.incidents.KINDS;
@@ -453,12 +453,13 @@ function Team({ state }) {
   const P = DCT.sim.progression;
   const [hiring, setHiring] = useState(false);
   const posts = state.staff.posts;
-  const lv = P.level(state);
+  const SI = DCT.sim.sites;
+  const lv = SI.tierLevel(state);
   return (
-    <Panel title={<><Users size={14} /> Equipe</>}
+    <Panel title={<><Users size={14} /> Equipe{SI.many(state) ? ' · ' + SI.name(state) : ''}</>}
       right={<button className={'btn small' + (hiring ? '' : ' primary')} onClick={() => setHiring(!hiring)}>{hiring ? <><X size={13} /> Fechar</> : <><UserPlus size={13} /> Contratar</>}</button>}>
       <div className="co-team-head">
-        <Slots used={posts.length} max={lv.maxPosts} next={P.next(state)} />
+        <Slots used={posts.length} max={lv.maxPosts} next={SI.isHq(state) ? P.next(state) : null} />
         <span className="muted small">{St.headcount(state)} pessoa(s) · folha {U.fmtMoney(St.payroll(state))}/mês</span>
       </div>
       {hiring && <HireForm state={state} onDone={() => setHiring(false)} />}

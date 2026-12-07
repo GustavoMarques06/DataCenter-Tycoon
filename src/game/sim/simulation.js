@@ -14,19 +14,10 @@ DCT.sim.newGame = function () {
   return state;
 };
 
-/**
- * Avança a simulação em 1 hora de jogo.
- * Ordem: incidentes -> energia -> térmica -> custos/uptime -> ciclos diários e mensais.
- * @returns o snapshot atualizado
- */
-DCT.sim.tick = function (state) {
-  if (state.gameOver) return DCT.sim.snapshot(state);
+/** A hora de um site (o site já está no topo do estado). */
+function siteHour(state, h, day, month) {
   const cfg = DCT.config;
   const S = DCT.sim;
-
-  state.time.hour += 1;
-  const h = state.time.hour;
-
   for (const d of state.devices) {
     if (S.power.deviceRunning(state, d)) { d.ageHours++; if (d.bootAt == null) d.bootAt = h; }
     else d.bootAt = null; // desligado: o uptime recomeça quando voltar
@@ -35,7 +26,6 @@ DCT.sim.tick = function (state) {
 
   S.incidents.tick(state, S.snapshot(state));
   S.staff.tick(state);
-  S.research.tick(state);
   S.power.tick(state);
   S.cooling.tick(state);
 
@@ -43,32 +33,65 @@ DCT.sim.tick = function (state) {
   if (S.virt.tick(state, snap)) snap = S.snapshot(state);
   S.economy.hourly(state, snap);
   S.customers.hourly(state, snap);
-  S.events.hourly(state, snap);
   S.security.hourly(state, snap);
 
   // Amostras horárias para gráficos
   state.samples.hourly.push({ h, temp: state.thermal.roomTemp, itKW: snap.itKW, totalKW: snap.totalKW });
   if (state.samples.hourly.length > cfg.SAMPLE_MAX_HOURS) state.samples.hourly.shift();
 
-  if (h % cfg.HOURS_PER_DAY === 0) {
+  if (day) {
     S.customers.dailyBilling(state);
-    S.economy.daily(state);
-    S.rivals.daily(state);
-    S.customers.dailyOffers(state);
-    S.events.daily(state);
-    S.market.daily(state);
-    state.samples.daily.push({ d: h / cfg.HOURS_PER_DAY, money: Math.round(state.money), mrr: S.customers.mrr(state) });
-    if (state.samples.daily.length > cfg.SAMPLE_MAX_DAYS) state.samples.daily.shift();
+    S.economy.dailyCosts(state);
+  }
+  if (month) S.customers.monthlyReview(state);
+  return snap;
+}
+
+/**
+ * Avança a simulação em 1 hora de jogo.
+ * Cada site roda a sua hora (incidentes -> equipe -> energia -> térmica -> custos/uptime ->
+ * faturamento e SLA); depois, na sede, o que é da empresa (eventos, concorrentes, ofertas,
+ * mercado, insolvência e fechamento do mês).
+ * @returns o snapshot atualizado do site ativo
+ */
+DCT.sim.tick = function (state) {
+  if (state.gameOver) return DCT.sim.snapshot(state);
+  const cfg = DCT.config;
+  const S = DCT.sim;
+
+  state.time.hour += 1;
+  const h = state.time.hour;
+  const day = h % cfg.HOURS_PER_DAY === 0;
+  const month = h % (cfg.HOURS_PER_DAY * cfg.DAYS_PER_MONTH) === 0;
+
+  S.research.tick(state);
+  S.sites.tick(state);
+  let hqSnap = null;
+  for (const id of S.sites.ids(state)) {
+    const snap = S.sites.withSite(state, id, () => siteHour(state, h, day, month));
+    if (id === 'hq') hqSnap = snap;
   }
 
-  const monthHours = cfg.HOURS_PER_DAY * cfg.DAYS_PER_MONTH;
-  if (h % monthHours === 0) {
-    S.customers.monthlyReview(state);
-    S.rivals.monthly(state);
-    S.economy.closeMonth(state, h / monthHours - 1);
-  }
-
-  const finalSnap = S.snapshot(state);
-  S.objectives.check(state, finalSnap);
-  return finalSnap;
+  S.sites.withSite(state, 'hq', () => {
+    S.events.hourly(state, hqSnap);
+    if (day) {
+      S.economy.solvency(state);
+      S.rivals.daily(state);
+      S.customers.dailyOffers(state);
+      S.events.daily(state);
+      S.market.daily(state);
+      const sample = { d: h / cfg.HOURS_PER_DAY, money: Math.round(state.money), mrr: S.customers.mrr(state) };
+      for (const id of S.sites.ids(state)) {
+        const smp = S.sites.bundle(state, id).samples;
+        smp.daily.push(Object.assign({}, sample));
+        if (smp.daily.length > cfg.SAMPLE_MAX_DAYS) smp.daily.shift();
+      }
+    }
+    if (month) {
+      S.rivals.monthly(state);
+      S.economy.closeMonth(state, h / (cfg.HOURS_PER_DAY * cfg.DAYS_PER_MONTH) - 1);
+    }
+    S.objectives.check(state, S.snapshot(state));
+  });
+  return S.snapshot(state);
 };

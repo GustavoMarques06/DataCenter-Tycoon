@@ -330,7 +330,7 @@ function RoomSummary({ state, snap }) {
   const plan = DCT.data.ispPlans[state.isp.plan];
   return (
     <>
-      <div className="det-head"><h2><span className="cat-ico cat-room"><Building2 size={18} /></span>Sala principal</h2><span className="muted">{state.room.width} × {state.room.height} posições</span></div>
+      <div className="det-head"><h2><span className="cat-ico cat-room"><Building2 size={18} /></span>{DCT.sim.sites.many(state) ? 'Sala · ' + DCT.sim.sites.name(state) : 'Sala principal'}</h2><span className="muted">{state.room.width} × {state.room.height} posições</span></div>
       <h4>Energia</h4>
       <Stat label="Carga instalada (nominal)" value={U.fmtNum(snap.nominalKW, 1) + ' / ' + U.fmtNum(snap.supplyKW, 0) + ' kW'} meter={{ value: snap.nominalKW, max: snap.supplyKW }} />
       <Stat label="Consumo atual" value={U.fmtNum(snap.totalKW, 2) + ' kW'} />

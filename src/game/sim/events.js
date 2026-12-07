@@ -337,7 +337,8 @@ DCT.sim.events = (function () {
 DCT.sim.mods = {
   mult(state, key) {
     const skip = key === 'coolingPower' && DCT.sim.events.flag(state, 'noFreeCooling') ? ['freecooling'] : null;
-    return DCT.sim.research.mult(state, key, skip) * DCT.sim.events.mult(state, key);
+    const climate = key === 'coolingPower' ? DCT.sim.sites.coolingMult(state) : 1; // clima da cidade do site
+    return DCT.sim.research.mult(state, key, skip) * DCT.sim.events.mult(state, key) * climate;
   },
   add(state, key) { return DCT.sim.research.add(state, key) + DCT.sim.events.add(state, key); },
 };

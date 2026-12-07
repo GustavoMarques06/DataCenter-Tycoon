@@ -14,7 +14,10 @@ DCT.sim.customers = (function () {
   const fail = (msg) => ({ ok: false, msg });
 
   const api = {
-    mrr(state) { return U.sum(state.contracts, (c) => c.monthly); },
+    /** Receita recorrente mensal da empresa (todos os sites). */
+    mrr(state) { return DCT.sim.sites.sum(state, (b) => U.sum(b.contracts, (c) => c.monthly)); },
+    /** Receita recorrente do site ativo. */
+    siteMrr(state) { return U.sum(state.contracts, (c) => c.monthly); },
 
     /** Recursos consumidos em um servidor pelos contratos hospedados. */
     serverUsage(state, serverId, excludeContractId) {
@@ -218,7 +221,8 @@ DCT.sim.customers = (function () {
     monthlyReview(state) {
       // Reputação do mês: média ponderada pela receita, para que uma única queda
       // não multiplique a perda pelo número de clientes.
-      const total = U.sum(state.contracts, (c) => (c.hoursTotal > 0 ? c.monthly : 0));
+      // (somada em todos os sites: cada site pesa pela sua parte da receita)
+      const total = DCT.sim.sites.sum(state, (b) => U.sum(b.contracts, (c) => (c.hoursTotal > 0 ? c.monthly : 0)));
       let repDelta = 0;
       for (const c of state.contracts.slice()) {
         if (c.hoursTotal > 0) {

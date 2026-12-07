@@ -24,7 +24,7 @@ const THEMES = [
   { id: 'light', label: 'Claro' },
 ];
 
-const store = { state: null, tabs: [], active: 0, seq: 0, queue: [], listeners: new Set(), theme: 'noc', font: 13 };
+const store = { state: null, site: null, bySite: {}, tabs: [], active: 0, seq: 0, queue: [], listeners: new Set(), theme: 'noc', font: 13 };
 
 const welcome = () => [
   { t: 'Data Center Tycoon — NOC. Conectado a ' + DCT.term.NOC.name + ' (' + DCT.term.NOC.ip + ').', c: 'hl' },
@@ -38,12 +38,23 @@ function newTab() {
   store.active = t.id;
   return t;
 }
+/** As abas são de cada site: trocar de site guarda as abas e mostra as do outro. */
 function ensure() {
-  if (store.state !== DCT.engine.state || !store.tabs.length) {
-    store.state = DCT.engine.state;
+  const st = DCT.engine.state;
+  if (store.state !== st) {
+    store.state = st;
     store.tabs = [];
-    newTab();
+    store.bySite = {};
+    store.site = st.site;
   }
+  if (store.site !== st.site) {
+    store.bySite[store.site] = { tabs: store.tabs, active: store.active };
+    const saved = store.bySite[st.site];
+    store.tabs = saved ? saved.tabs : [];
+    store.active = saved ? saved.active : 0;
+    store.site = st.site;
+  }
+  if (!store.tabs.length) newTab();
   return store.tabs.find((t) => t.id === store.active) || store.tabs[0];
 }
 

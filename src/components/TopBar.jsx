@@ -5,7 +5,7 @@ import { U, CFG, POWER_MODE, tempTone } from '../ui/helpers';
 import { Meter } from './common';
 import { CompanyLogo } from './CompanyIdentity';
 import { useEffect, useState } from 'react';
-import { Pause, Play, FastForward, ChevronsRight, Save, FolderOpen, FilePlus, Volume2, VolumeX } from 'lucide-react';
+import { Pause, Play, FastForward, ChevronsRight, Save, FolderOpen, FilePlus, Volume2, VolumeX, Building2, HardHat } from 'lucide-react';
 import { play, isMuted, setMuted, onMuteChange } from '../ui/sound';
 
 const SPEED_ICONS = [Play, FastForward, ChevronsRight];
@@ -29,6 +29,30 @@ function TopStat({ label, children, tone }) {
   );
 }
 
+/** Sites da empresa: troca o site em operação; mostra a obra em andamento. */
+function SiteSwitch({ state, ui }) {
+  const S = DCT.sim.sites;
+  const sites = S.overview(state);
+  const build = S.building(state);
+  if (sites.length < 2 && !build) return null;
+  return (
+    <div className="site-switch" role="group" aria-label="Site em operação">
+      {sites.length > 1 && sites.map((s) => (
+        <button key={s.id} className={s.active ? 'on' : ''} onClick={() => !s.active && ui.switchSite(s.id)}
+          title={(s.active ? 'Operando ' : 'Ir para ') + s.name + (s.hq ? ' (sede)' : '') + ' · ' + s.contracts + ' contrato(s)' + (s.openIncidents ? ' · ' + s.openIncidents + ' incidente(s) aberto(s)' : '')}>
+          <Building2 size={13} />{s.name}{s.hq && <small>sede</small>}
+          {!s.active && s.openIncidents > 0 && <i className="site-badge">{s.openIncidents}</i>}
+        </button>
+      ))}
+      {build && (
+        <button className="site-build" onClick={() => ui.setView('sites')} title={'Obra em ' + S.label(build.city) + ': pronta em ' + U.fmtDate(build.endsAt)}>
+          <HardHat size={13} />{S.city(build.city).name}<small>{Math.round(S.buildProgress(state) * 100)}%</small>
+        </button>
+      )}
+    </div>
+  );
+}
+
 export default function TopBar() {
   const { state, snap, engine } = useGame();
   const ui = useUI();
@@ -36,11 +60,12 @@ export default function TopBar() {
   const paused = engine.paused;
 
   return (
-    <header className="topbar">
+    <header className={'topbar' + (DCT.sim.sites.many(state) || DCT.sim.sites.building(state) ? ' has-sites' : '')}>
       <button className="brand co-brand" onClick={() => ui.setView('company')} title={DCT.sim.company.name(state) + (state.company && state.company.slogan ? ': ' + state.company.slogan : '') + ' (Empresa)'}>
         <CompanyLogo company={state.company} size={26} /><span>{DCT.sim.company.name(state)}</span>
       </button>
       <button className="lvl-pill" onClick={() => ui.setView('company')} title={'Nível ' + state.level + ': ' + DCT.sim.progression.level(state).name + ' (Empresa)'}>Nv {state.level}<span className="lvl-pill-name"> · {DCT.sim.progression.level(state).short}</span></button>
+      <SiteSwitch state={state} ui={ui} />
       <TopStat label="Saldo" tone={state.money < 0 ? 'red' : undefined}>{U.fmtMoney(state.money)}</TopStat>
       <TopStat label="Receita recorrente">{U.fmtMoney(DCT.sim.customers.mrr(state))}/mês</TopStat>
       <div className="top-stat rep">
@@ -63,9 +88,9 @@ export default function TopBar() {
         })}
       </div>
       <div className="sys">
-        <button onClick={ui.saveGame}><Save size={15} />Salvar</button>
-        <button onClick={ui.openSaves} title="Slots de save, exportar e importar arquivo"><FolderOpen size={15} />Carregar</button>
-        <button onClick={ui.confirmNewGame}><FilePlus size={15} />Novo jogo</button>
+        <button onClick={ui.saveGame} title="Salvar (Ctrl+S)"><Save size={15} /><span>Salvar</span></button>
+        <button onClick={ui.openSaves} title="Carregar: slots de save, exportar e importar arquivo"><FolderOpen size={15} /><span>Carregar</span></button>
+        <button onClick={ui.confirmNewGame} title="Novo jogo"><FilePlus size={15} /><span>Novo jogo</span></button>
         <MuteButton />
       </div>
     </header>

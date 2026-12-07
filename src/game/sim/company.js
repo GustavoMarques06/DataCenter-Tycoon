@@ -65,8 +65,9 @@ DCT.sim.company = (function () {
       for (const k of ['name', 'founder', 'slogan', 'logo', 'color', 'city']) if (fields[k] !== undefined) f[k] = typeof fields[k] === 'string' && k !== 'logo' && k !== 'color' && k !== 'city' ? clean(fields[k]) : fields[k];
       const bad = api.invalid(f);
       if (bad) return fail(bad);
-      if (f.city && f.city !== C.city && !api.canMoveHQ(state)) return fail('A sede já tem sala montada em ' + api.cityLabel(state) + '; um novo site em outra cidade virá com o segundo data center.');
+      if (f.city && f.city !== C.city && !api.canMoveHQ(state)) return fail('A sede já está montada em ' + api.cityLabel(state) + '. Para operar em outra cidade, construa um novo site (Mapa de sites).');
       const oldName = C.name;
+      if (f.city && state.expansion && state.expansion.planned === f.city) state.expansion.planned = null;
       Object.assign(C, f);
       if (f.name && f.name !== oldName) {
         C.renamed = state.time.hour;
@@ -87,7 +88,13 @@ DCT.sim.company = (function () {
       return ok('Bem-vindo, ' + (C.founder ? C.founder.split(' ')[0] : C.name) + '!');
     },
     /** Dá para mudar a sede enquanto a sala está vazia. */
-    canMoveHQ(state) { return !state.floor.length; },
+    /** A sede só muda de cidade enquanto a sala está vazia e não há outro site nem obra. */
+    canMoveHQ(state) {
+      const S = DCT.sim.sites;
+      if (S.list(state).length > 1 || S.building(state)) return false;
+      const hq = S.bundle(state, 'hq');
+      return !(hq && hq.floor.length);
+    },
   };
   return api;
 })();

@@ -68,7 +68,10 @@ DCT.state = {
       },
       samples: { hourly: [], daily: [] },
       objectives: { done: [] },
-      expansion: { planned: null }, // cidade do próximo site (DCT.sim.sites)
+      expansion: { planned: null, build: null }, // próximo site e obra em andamento (DCT.sim.sites)
+      sites: [{ id: 'hq' }], // data centers da empresa; 'hq' é a sede (DCT.sim.sites)
+      site: 'hq',            // site em operação: os campos dele ficam no topo do estado
+      siteData: {},          // campos dos outros sites
       // identidade da empresa (DCT.sim.company)
       company: { name: 'Minha Data Center', founder: '', slogan: '', city: 'sao_paulo', logo: 'server', color: DCT.data.company.colors[0], founded: 0, renamed: 0 },
       tutorial: { active: false, step: 0, done: false }, // tutorial guiado (DCT.sim.tutorial)

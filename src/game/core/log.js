@@ -21,7 +21,9 @@ DCT.bus = (function () {
  * @param level 'info' | 'success' | 'warn' | 'error'
  */
 DCT.log = function (state, level, msg) {
-  const entry = { h: state.time.hour, level, msg };
+  const tag = DCT.sim && DCT.sim.sites ? DCT.sim.sites.logTag(state) : '';
+  const entry = { h: state.time.hour, level, msg: tag + msg };
+  if (tag) entry.site = state.site;
   state.log.unshift(entry);
   if (state.log.length > DCT.config.LOG_MAX) state.log.length = DCT.config.LOG_MAX;
   DCT.bus.emit('log', entry);

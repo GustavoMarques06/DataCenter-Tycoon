@@ -59,7 +59,7 @@ function Tooltip({ state, snap, hover }) {
 }
 
 function Hud({ state, snap }) {
-  const lvl = DCT.data.levels[state.level - 1];
+  const lvl = DCT.sim.sites.tierLevel(state); // porte do prédio do site ativo
   const racks = DCT.sim.infra.racks(state).length;
   const powerPct = snap.supplyKW ? snap.totalKW / snap.supplyKW : 0;
   const coolPct = snap.coolingCapKW ? snap.heatKW / snap.coolingCapKW : (snap.heatKW > 0 ? 1 : 0);

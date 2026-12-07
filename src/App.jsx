@@ -124,12 +124,20 @@ export default function App({ isNew }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  /** Passa a operar outro site: limpa seleção, construção e cabo em andamento. */
+  const switchSite = useCallback((id) => {
+    const r = DCT.sim.sites.switchTo(DCT.engine.state, id);
+    play(r.ok ? 'toggle' : 'error');
+    if (r.ok) { select(null); setBuildModel(null); setCableDraft(null); toast(r.msg, 'success'); }
+    DCT.engine.refresh();
+  }, [toast]);
+
   const ui = useMemo(() => ({
-    view, setView, selection, select, buildModel, setBuildModel, heatmap, setHeatmap,
+    view, setView, selection, select, buildModel, setBuildModel, heatmap, setHeatmap, switchSite,
     dcimTab, setDcimTab, cableDraft, setCableDraft, tech, setTech,
     openTerminal: (cmds) => { queueTerminal(cmds || []); setView('terminal'); },
     toast, confirm, newGame, loadGame, saveGame, confirmNewGame, startTutorial, openSaves,
-  }), [view, selection, buildModel, heatmap, dcimTab, cableDraft, tech, toast, confirm, newGame, loadGame, saveGame, confirmNewGame, startTutorial, openSaves]);
+  }), [view, selection, buildModel, heatmap, dcimTab, cableDraft, tech, toast, confirm, newGame, loadGame, saveGame, confirmNewGame, startTutorial, openSaves, switchSite]);
 
   const View = VIEW_COMPONENTS[view];
   const closeModal = () => setModal(null);

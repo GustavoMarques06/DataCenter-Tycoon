@@ -39,7 +39,8 @@ DCT.sim.progression = (function () {
   const api = {
     level,
     next(state) { return LV[(state.level || 1)] || null; },
-    rent(state) { return level(state).rent; },
+    /** Aluguel do site ativo (porte do prédio e cidade). */
+    rent(state) { return DCT.sim.sites.rent(state); },
 
     /** Nível mínimo de um equipamento / plano de link / tipo de cliente. */
     minLevel(kind, id) {
@@ -58,9 +59,12 @@ DCT.sim.progression = (function () {
     requirements(state, snap, levelId) {
       const nx = levelId ? LV[levelId - 1] : api.next(state);
       if (!nx || nx.id <= 1) return [];
+      // A infraestrutura conta na sede; contratos e receita, na empresa toda.
+      const S = DCT.sim.sites;
+      if (!S.isHq(state)) return S.withSite(state, 'hq', () => api.requirements(state, null, levelId));
       snap = snap || DCT.sim.snapshot(state);
       const mrr = DCT.sim.customers.mrr(state);
-      const n = state.contracts.length;
+      const n = S.sum(state, (b) => b.contracts.length);
       const R = [];
       const clamp = (x) => Math.max(0, Math.min(1, x));
       const req = (text, okv, value, p) => R.push({ text, ok: !!okv, value, progress: okv ? 1 : clamp(p == null ? 0 : p) });
@@ -108,9 +112,12 @@ DCT.sim.progression = (function () {
       if (state.money < nx.cost) return fail('Saldo insuficiente para a obra (' + U.fmtMoney(nx.cost) + ').');
       DCT.sim.economy.expense(state, 'Obras e expansão', nx.cost, { capex: true });
       state.level = nx.id;
-      state.room.width = Math.max(state.room.width, nx.room.w);
-      state.room.height = Math.max(state.room.height, nx.room.h);
-      state.room.baseSupplyKW = Math.max(state.room.baseSupplyKW, nx.supplyKW);
+      // A obra é na sede, mesmo que você esteja operando outro site.
+      DCT.sim.sites.withSite(state, 'hq', () => {
+        state.room.width = Math.max(state.room.width, nx.room.w);
+        state.room.height = Math.max(state.room.height, nx.room.h);
+        state.room.baseSupplyKW = Math.max(state.room.baseSupplyKW, nx.supplyKW);
+      });
       DCT.sim.customers.changeReputation(state, 3);
       DCT.log(state, 'success', 'Expansão concluída: agora você opera um ' + nx.name + ' (' + nx.room.w + '×' + nx.room.h + ', ' + U.fmtNum(nx.supplyKW) + ' kW de entrada, aluguel de ' + U.fmtMoney(nx.rent) + '/mês).');
       const C = DCT.sim.company.ensure(state);
@@ -179,7 +186,7 @@ DCT.sim.staff = (function () {
 
     hire(state, roleId, sen, cov) {
       if (!SD.roles[roleId] || !SD.seniority[sen] || !SD.coverage[cov]) return fail('Cargo inválido.');
-      const lv = DCT.sim.progression.level(state);
+      const lv = DCT.sim.sites.tierLevel(state);
       if (state.staff.posts.length >= lv.maxPosts) return fail('O ' + lv.short + ' comporta no máximo ' + lv.maxPosts + ' postos. Expanda a instalação para contratar mais.');
       const fee = api.hireCost(roleId, sen, cov);
       if (state.money < fee) return fail('Saldo insuficiente para recrutamento (' + U.fmtMoney(fee) + ').');

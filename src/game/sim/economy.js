@@ -14,7 +14,7 @@ DCT.sim.economy = (function () {
 
   const api = {
     /** Preço do kWh: tarifa + bandeira, com os descontos de tecnologia. */
-    kwhPrice(state) { return (cfg.ENERGY_PRICE_KWH + DCT.sim.mods.add(state, 'energyAdd')) * DCT.sim.mods.mult(state, 'energyPrice'); },
+    kwhPrice(state) { return (cfg.ENERGY_PRICE_KWH + DCT.sim.mods.add(state, 'energyAdd')) * DCT.sim.mods.mult(state, 'energyPrice') * DCT.sim.sites.powerMult(state); },
     revenue(state, category, amount, opts) {
       if (!(amount > 0)) return;
       state.money += amount;
@@ -52,8 +52,14 @@ DCT.sim.economy = (function () {
       api.expense(state, 'Energia elétrica', kwh * api.kwhPrice(state));
     },
 
-    /** Despesas fixas são lançadas diariamente (1/30 do valor mensal). */
+    /** Despesas fixas e insolvência (um site só; com vários, o tick chama as partes). */
     daily(state) {
+      api.dailyCosts(state);
+      api.solvency(state);
+    },
+
+    /** Despesas fixas do site ativo, lançadas diariamente (1/30 do valor mensal). */
+    dailyCosts(state) {
       const days = cfg.DAYS_PER_MONTH;
       api.expense(state, 'Aluguel', DCT.sim.progression.rent(state) / days);
       const payroll = DCT.sim.staff.payroll(state);
@@ -64,8 +70,10 @@ DCT.sim.economy = (function () {
       const ipCost = DCT.sim.dcim.monthlyIpCost(state);
       if (ipCost) api.expense(state, 'Blocos IPv4', ipCost / days);
       api.expense(state, 'Manutenção', (DCT.sim.infra.installedValue(state) * cfg.MAINTENANCE_RATE) / days);
+    },
 
-      // Insolvência
+    /** Insolvência: dias seguidos com saldo negativo levam à falência. */
+    solvency(state) {
       const f = state.finance;
       if (state.money < 0) {
         f.negativeDays++;
@@ -82,10 +90,10 @@ DCT.sim.economy = (function () {
       }
     },
 
-    /** Estimativa de receitas e despesas mensais com base no estado atual. */
-    estimateMonthly(state, snap) {
+    /** Estimativa de receitas e despesas mensais do site ativo. */
+    estimateSite(state, snap) {
       const hours = cfg.HOURS_PER_DAY * cfg.DAYS_PER_MONTH;
-      const revenue = DCT.sim.customers.mrr(state);
+      const revenue = DCT.sim.customers.siteMrr(state);
       const energy = snap.totalKW * hours * api.kwhPrice(state);
       const rent = DCT.sim.progression.rent(state);
       const payroll = DCT.sim.staff.payroll(state);
@@ -93,6 +101,18 @@ DCT.sim.economy = (function () {
       const maintenance = DCT.sim.infra.installedValue(state) * cfg.MAINTENANCE_RATE;
       const expenses = energy + rent + internet + maintenance + payroll;
       return { revenue, energy, rent, internet, maintenance, payroll, expenses, profit: revenue - expenses };
+    },
+
+    /** Estimativa de receitas e despesas mensais da empresa (todos os sites). */
+    estimateMonthly(state, snap) {
+      const S = DCT.sim.sites;
+      const t = api.estimateSite(state, snap);
+      for (const id of S.ids(state)) {
+        if (id === S.active(state)) continue;
+        const o = S.withSite(state, id, () => api.estimateSite(state, DCT.sim.snapshot(state)));
+        for (const k of Object.keys(t)) t[k] += o[k];
+      }
+      return t;
     },
 
     /** Fecha o mês: registra no histórico e zera o livro-razão. */

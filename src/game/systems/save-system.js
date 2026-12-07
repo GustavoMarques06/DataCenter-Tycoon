@@ -37,7 +37,9 @@ DCT.save = (function () {
 
   /** Resumo exibido na lista de saves (sem converter o estado). */
   function metaOf(data) {
-    const mrr = (data.contracts || []).reduce((s, c) => s + (c.monthly || 0), 0);
+    // Contratos de todos os sites (o ativo no topo, os outros em siteData).
+    const all = (data.contracts || []).concat(...Object.values(data.siteData || {}).map((b) => b.contracts || []));
+    const mrr = all.reduce((s, c) => s + (c.monthly || 0), 0);
     const lv = DCT.data.levels && DCT.data.levels[(data.level || 1) - 1];
     return {
       hour: data.time ? data.time.hour : 0,
@@ -45,7 +47,8 @@ DCT.save = (function () {
       levelName: lv ? lv.short || lv.name : '',
       money: data.money || 0,
       mrr,
-      contracts: (data.contracts || []).length,
+      contracts: all.length,
+      sites: (data.sites || []).length || 1,
       racks: (data.floor || []).filter((f) => DCT.data.equipment[f.model] && DCT.data.equipment[f.model].category === 'rack').length,
       savedAt: data.savedAt || null,
       gameOver: !!data.gameOver,

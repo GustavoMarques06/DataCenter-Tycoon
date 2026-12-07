@@ -48,11 +48,14 @@ export default function Finance() {
   const mrrTypes = Object.entries(byType).sort((a, b) => b[1] - a[1]);
   const pue = snap.itKW > 0 ? snap.totalKW / snap.itKW : null;
   const level = DCT.sim.progression.level(state);
+  const SI = DCT.sim.sites;
+  const many = SI.many(state);
+  const nSites = SI.list(state).length;
   const steps = [
-    { label: 'Receita', value: est.revenue, total: true, note: state.contracts.length + ' contrato(s) ativos' },
-    { label: 'Energia', value: -est.energy, note: U.fmtNum(snap.totalKW, 1) + ' kW × ' + (CFG.HOURS_PER_DAY * CFG.DAYS_PER_MONTH) + ' h × R$ ' + U.fmtNum(DCT.sim.economy.kwhPrice(state), 3) + '/kWh' },
-    { label: 'Aluguel', value: -est.rent, note: level.name },
-    ...(est.payroll > 0 ? [{ label: 'Equipe', value: -est.payroll, note: DCT.sim.staff.headcount(state) + ' pessoa(s)' }] : []),
+    { label: 'Receita', value: est.revenue, total: true, note: many ? SI.sum(state, (b) => b.contracts.length) + ' contrato(s) em ' + nSites + ' sites' : state.contracts.length + ' contrato(s) ativos' },
+    { label: 'Energia', value: -est.energy, note: many ? 'Consumo dos ' + nSites + ' sites, cada um com a tarifa da sua cidade' : U.fmtNum(snap.totalKW, 1) + ' kW × ' + (CFG.HOURS_PER_DAY * CFG.DAYS_PER_MONTH) + ' h × R$ ' + U.fmtNum(DCT.sim.economy.kwhPrice(state), 3) + '/kWh' },
+    { label: 'Aluguel', value: -est.rent, note: many ? SI.list(state).map((x) => SI.name(state, x.id)).join(' + ') : level.name },
+    ...(est.payroll > 0 ? [{ label: 'Equipe', value: -est.payroll, note: (many ? SI.sum(state, (b) => DCT.sim.staff.headcount(b)) : DCT.sim.staff.headcount(state)) + ' pessoa(s)' }] : []),
     { label: 'Link e IPs', value: -est.internet, note: 'Operadora, redundância e blocos IPv4' },
     { label: 'Manutenção', value: -est.maintenance, note: CFG.MAINTENANCE_RATE * 100 + '% do valor instalado por mês' },
     { label: 'Resultado', value: est.profit, total: true, note: 'Margem ' + U.fmtNum(margin, 1) + '%' },
