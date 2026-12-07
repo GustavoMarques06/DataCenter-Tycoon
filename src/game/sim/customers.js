@@ -80,7 +80,7 @@ DCT.sim.customers = (function () {
     },
 
     // ---------- Ofertas ----------
-    generateOffer(state, forcedType) {
+    generateOffer(state, forcedType, opts) {
       let typeId = forcedType;
       if (!typeId) {
         const avail = Object.keys(TYPES).filter((k) => TYPES[k].minRep <= state.reputation && DCT.sim.progression.allowed(state, 'client', k));
@@ -91,7 +91,7 @@ DCT.sim.customers = (function () {
       const used = new Set(state.contracts.concat(state.offers).map((c) => c.client));
       const names = DCT.data.clientNames[typeId].filter((n) => !used.has(n));
       const client = names.length ? U.pick(names) : U.pick(DCT.data.clientNames[typeId]) + ' ' + U.randInt(2, 9);
-      return {
+      const offer = {
         id: DCT.state.newId(state, 'O'),
         client,
         type: typeId,
@@ -108,6 +108,9 @@ DCT.sim.customers = (function () {
         months: U.randInt(t.months[0], t.months[1]),
         expiresAt: state.time.hour + U.randInt(3, 6) * cfg.HOURS_PER_DAY,
       };
+      // Concorrentes do segmento mandam propostas para o mesmo cliente.
+      offer.bids = DCT.sim.rivals.makeBids(state, offer, { skip: opts && opts.skipRival });
+      return offer;
     },
 
     /** Executado 1x por dia: expira ofertas antigas e gera novas. */
@@ -116,7 +119,9 @@ DCT.sim.customers = (function () {
       const expired = state.offers.filter((o) => o.expiresAt <= h);
       state.offers = state.offers.filter((o) => o.expiresAt > h);
       if (expired.length) DCT.log(state, 'info', expired.length + ' oferta(s) de contrato expiraram.');
-      const p = 0.35 + state.reputation / 250;
+      // Um rival em apagão empurra clientes para o mercado.
+      const outage = Object.keys(DCT.data.rivals).some((id) => DCT.sim.rivals.inOutage(state, id));
+      const p = 0.35 + state.reputation / 250 + (outage ? 0.2 : 0);
       if (state.offers.length < cfg.MAX_OFFERS && U.chance(p)) {
         const o = api.generateOffer(state);
         state.offers.push(o);
@@ -124,15 +129,24 @@ DCT.sim.customers = (function () {
       }
     },
 
-    accept(state, offerId, serverId) {
-      const o = state.offers.find((x) => x.id === offerId);
-      if (!o) return fail('Oferta não encontrada ou expirada.');
+    /** O servidor escolhido pode receber o cliente? */
+    canAccept(state, o, serverId) {
       const srv = DCT.sim.infra.deviceById(state, serverId);
       if (!srv || EQ[srv.model].category !== 'server') return fail('Selecione um servidor.');
       if (srv.maint) return fail(srv.name + ' está em modo de manutenção.');
       if (!api.fits(state, srv, o.req)) return fail(srv.name + ' não tem recursos livres suficientes.');
       const ipOk = DCT.sim.dcim.canAssignTenant(state, o.req);
       if (!ipOk.ok) return ipOk;
+      return ok('');
+    },
+
+    /** Assina o contrato pelo valor da oferta (o cliente já escolheu você). */
+    accept(state, offerId, serverId) {
+      const o = state.offers.find((x) => x.id === offerId);
+      if (!o) return fail('Oferta não encontrada ou expirada.');
+      const v = api.canAccept(state, o, serverId);
+      if (!v.ok) return v;
+      const srv = DCT.sim.infra.deviceById(state, serverId);
       state.offers.splice(state.offers.indexOf(o), 1);
       const c = {
         id: DCT.state.newId(state, 'C'),
@@ -210,6 +224,12 @@ DCT.sim.customers = (function () {
             c.breaches++;
             state.stats.slaBreaches++;
             DCT.log(state, 'error', 'SLA violado com ' + c.client + ': ' + U.fmtPct(avail, 3) + ' de ' + U.fmtPct(c.sla) + '. Multa de ' + U.fmtMoney(penalty) + '.');
+            const to = DCT.sim.rivals.poachAfterBreach(state, c, diff);
+            if (to) {
+              api.removeContract(state, c);
+              DCT.log(state, 'error', c.client + ' rescindiu o contrato por descumprimento do SLA e migrou para a ' + DCT.data.rivals[to].name + '.');
+              continue;
+            }
           } else {
             api.changeReputation(state, c.sla >= 99.9 ? 2 : 1);
           }
@@ -218,14 +238,16 @@ DCT.sim.customers = (function () {
         c.hoursTotal = 0;
         c.monthsLeft--;
         if (c.monthsLeft <= 0) {
-          if (c.breaches === 0 && U.chance(0.7)) {
+          if (U.chance(DCT.sim.rivals.renewChance(state, c))) {
             c.monthsLeft = c.months;
             api.changeReputation(state, 1);
             DCT.log(state, 'success', c.client + ' renovou o contrato por mais ' + c.months + ' meses.');
           } else {
             api.removeContract(state, c);
             state.stats.contractsCompleted++;
-            DCT.log(state, 'info', 'Contrato com ' + c.client + ' encerrado' + (c.breaches ? ' (o cliente não renovou após violações de SLA)' : '') + '.');
+            const to = DCT.sim.rivals.takerFor(state, c.type);
+            if (to) DCT.sim.rivals.gain(state, to, c.monthly, true);
+            DCT.log(state, 'info', 'Contrato com ' + c.client + ' encerrado' + (c.breaches ? ' (o cliente não renovou após violações de SLA)' : '') + (to ? ': migrou para a ' + DCT.data.rivals[to].name : '') + '.');
           }
           c.breaches = 0;
         }

@@ -35,9 +35,51 @@ function Fit({ icon: Ic, need, free, fmt }) {
   );
 }
 
+const RIV = DCT.data.rivals;
+
+/** Disputa: propostas dos rivais, o seu preço e a chance de o cliente escolher você. */
+function Bid({ state, offer, price, setPrice }) {
+  const R = DCT.sim.rivals;
+  const bids = offer.bids || [];
+  const min = Math.ceil(offer.monthly * R.LIMITS.min / 50) * 50, max = Math.floor(offer.monthly * R.LIMITS.max / 50) * 50;
+  if (!bids.length) {
+    return <div className="ct-bid none"><Check size={12} /> Sem concorrência: o cliente fecha com você pelo valor pedido.</div>;
+  }
+  const chance = R.winChance(state, offer, price);
+  const delta = price / offer.monthly - 1;
+  const tone = chance >= 0.66 ? 'good' : chance >= 0.4 ? 'mid' : 'low';
+  return (
+    <div className="ct-bid">
+      <div className="ct-rivals">
+        {bids.map((b) => (
+          <span key={b.rival} className="ct-rival" title={RIV[b.rival].tagline + ' · reputação ' + U.fmtNum(R.rival(state, b.rival).rep)}>
+            <i style={{ background: RIV[b.rival].color }}>{RIV[b.rival].letter}</i>{RIV[b.rival].name}<b>{U.fmtMoney(b.monthly)}</b>
+          </span>
+        ))}
+      </div>
+      <div className="ct-price">
+        <span>Sua proposta</span>
+        <input type="range" min={min} max={max} step={50} value={price} onChange={(e) => setPrice(Number(e.target.value))} aria-label="Preço da sua proposta" />
+        <b>{U.fmtMoney(price)}</b>
+        <small className={delta < -0.005 ? 'c-amber' : delta > 0.005 ? 'c-green' : 'muted'}>{Math.abs(delta) < 0.005 ? 'preço pedido' : (delta > 0 ? '+' : '−') + U.fmtPct(Math.abs(delta) * 100, 0)}</small>
+      </div>
+      <div className={'ct-chance ' + tone}>
+        <div><i style={{ width: chance * 100 + '%' }} /></div>
+        <span>Chance de fechar <b>{U.fmtPct(chance * 100, 0)}</b></span>
+        <button className="link" onClick={() => setPrice(offer.monthly)}>pedido</button>
+        {R.winChance(state, offer, min) >= 0.75
+          ? <button className="link" onClick={() => setPrice(R.priceFor(state, offer, 0.75))} title="Maior preço com 75% de chance">75%</button>
+          : <button className="link" onClick={() => setPrice(min)} title="Desconto máximo que o cliente aceita discutir">mínimo</button>}
+      </div>
+    </div>
+  );
+}
+
 function OfferCard({ state, snap, offer }) {
   const act = useAct();
   const t = TYPES[offer.type];
+  const [price, setPrice] = useState(offer.monthly);
+  const contested = (offer.bids || []).length > 0;
   const eligible = DCT.sim.customers.eligibleServers(state, offer.req);
   // melhor encaixe primeiro: o que sobra menos (aproveita melhor o servidor)
   const ranked = eligible.slice().sort((a, b) => snap.servers[a.id].free.vcpu - snap.servers[b.id].free.vcpu);
@@ -51,14 +93,14 @@ function OfferCard({ state, snap, offer }) {
     <div className="ct-offer">
       <header>
         <Avatar name={offer.client} type={offer.type} />
-        <div className="ct-who"><b>{offer.client}</b><small>{t.label} · {t.service}</small></div>
+        <div className="ct-who"><b>{offer.client}</b><small>{offer.from ? 'Ex-cliente da ' + RIV[offer.from].name : t.label + ' · ' + t.service}</small></div>
         <Badge tone={DIFF_TONE[t.difficulty]}>{t.difficulty}</Badge>
       </header>
       <div className="ct-deal">
-        <div><b className="ct-money">{U.fmtMoney(offer.monthly)}</b><small>/mês</small></div>
+        <div><b className="ct-money">{U.fmtMoney(offer.monthly)}</b><small>/mês{contested ? ' pedido' : ''}</small></div>
         <div className="ct-deal-meta">
           <span><ShieldCheck size={12} /> SLA {U.fmtPct(offer.sla)}</span>
-          <span><Clock size={12} /> {offer.months} meses · {U.fmtMoney(offer.monthly * offer.months)} no total</span>
+          <span><Clock size={12} /> {offer.months} meses · {U.fmtMoney(price * offer.months)} no total</span>
         </div>
       </div>
       <div className="ct-expire" title={'A proposta expira em ' + U.fmtDuration(left)}>
@@ -95,11 +137,14 @@ function OfferCard({ state, snap, offer }) {
           )}
         </div>
       )}
+      <Bid state={state} offer={offer} price={price} setPrice={setPrice} />
       {offer.req.mbps > linkFree && <div className="warn-line">Banda livre no link: {U.fmtNum(Math.max(0, linkFree))} Mbps — aceitar causará congestionamento.</div>}
       {(offer.req.ips || 1) > ipsFree && <div className="warn-line">IPv4 público livre: {ipsFree} — contrate um bloco em DCIM › IPAM.</div>}
       <footer>
         <button className="btn small" onClick={() => act(DCT.sim.customers.decline(state, offer.id))}><X size={13} /> Recusar</button>
-        <button className="btn small primary" disabled={!serverId} onClick={() => act(DCT.sim.customers.accept(state, offer.id, serverId), { sound: 'success' })}><Check size={13} /> Aceitar{serverId ? ' em ' + DCT.sim.infra.deviceById(state, serverId).name : ''}</button>
+        <button className="btn small primary" disabled={!serverId} onClick={() => { const r = DCT.sim.rivals.propose(state, offer.id, serverId, price); act(r, { sound: r.ok ? 'success' : 'error' }); }}>
+          <Check size={13} /> {contested ? 'Enviar proposta' : 'Aceitar'}{serverId ? ' em ' + DCT.sim.infra.deviceById(state, serverId).name : ''}
+        </button>
       </footer>
     </div>
   );

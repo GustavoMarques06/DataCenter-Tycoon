@@ -15,6 +15,7 @@ O documento de conceito completo está em [data_center_tycoon.md](data_center_ty
 | ![Contratos](docs/screenshots/contratos.jpg) **Contratos**: ofertas com os servidores que cabem cada pedido, SLA e orçamento de indisponibilidade de cada cliente. | ![Incidentes](docs/screenshots/incidentes.jpg) **Incidentes**: linha do tempo, gravidade, o que mais falha e as ações de reparo. |
 | ![Financeiro](docs/screenshots/financeiro.jpg) **Financeiro**: cascata do resultado projetado, receita x despesas por mês e saldo diário. | ![Empresa](docs/screenshots/empresa.jpg) **Empresa**: caminho de expansão ilustrado, escala semanal da equipe e objetivos. |
 | ![Terminal](docs/screenshots/terminal.jpg) **Terminal**: sessões ssh e BMC em abas, com comandos reais; o que se muda aqui muda o jogo. | ![DCNet](docs/screenshots/dcnet.jpg) **Página inicial da DCNet**: busca de produtos e atalhos para todos os sites. |
+| ![Mercado](docs/screenshots/mercado.jpg) **Mercado**: fatia de cada empresa na receita da região, os concorrentes (preço, reputação, foco, apagões e promoções) e as notícias do setor. | |
 
 ## Como rodar
 
@@ -78,6 +79,22 @@ A campanha tem quatro níveis. Cada expansão é uma obra (investimento) que aum
 Hospitais e clientes de IA de visão e inferência só fecham a partir do nível 2; bancos, governo e laboratórios de treino de IA, a partir do 3. Racks de alta densidade, InRow, UPS de 40 kW, gerador de 150 kVA, ASR 1001-X, Nexus 93180, servidores com GPU PCIe e o link de 10 Gbps exigem nível 2. O Juniper MX204, os servidores HGX de 8 GPUs, o rack com porta traseira refrigerada e as CDUs exigem nível 3.
 
 **Equipe.** Cada posto é uma função (técnico de data center, analista de redes, sysadmin Linux, técnico de facilities), com senioridade (júnior, pleno, sênior: muda custo e velocidade de reparo) e cobertura (horário comercial seg–sex 8h–18h com 1 pessoa, ou plantão 24×7 em escala 12×36 com 5 pessoas). O custo inclui encargos CLT (≈ 1,8× o salário); contratar custa meio mês de recrutamento e desligar, 1,3 mês de rescisão. Durante o turno, o posto assume sozinho os incidentes da sua função e paga só as peças. Fora do turno, o incidente espera (ou você resolve).
+
+## Concorrentes
+
+Quatro empresas fictícias disputam os mesmos clientes da região:
+
+| Empresa | Foco | Preço | Reputação |
+|---|---|---|---|
+| Nimbo Hosting | pequenas empresas, lojas virtuais, startups | 16% abaixo | 48 |
+| Vértice Cloud | empresas em crescimento, hospitais, visão computacional | 3% abaixo | 62 |
+| Atalaia Colocation | corporações, hospitais, bancos e governo | 18% acima | 78 |
+| Órbita Compute | clientes de IA | 6% acima | 66 |
+
+- **Propostas disputadas**: a oferta mostra quem também propôs e por quanto. Você escolhe o seu preço (de 40% de desconto a 15% acima do pedido) e vê a chance de fechar antes de enviar. O cliente pesa reputação, preço e histórico de SLA, e decide na hora. Se você demora, ele pode fechar com um rival antes. Até o primeiro contrato não há disputa.
+- **Clientes que saem**: na renovação, quem teve violação de SLA ou recebe oferta mais barata pode ir para um concorrente. Uma violação grave pode fazer o cliente rescindir na hora.
+- **Eventos**: apagão de um rival (ele sai das disputas por alguns dias e clientes dele pedem proposta a você), promoções, expansões e prêmios. Tudo aparece em **Mercado › Notícias do setor**.
+- **Objetivos**: vencer uma concorrência, chegar a 5% do mercado e ficar entre as 3 maiores da região.
 
 ## IA e GPUs
 

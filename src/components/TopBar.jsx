@@ -28,6 +28,13 @@ function TopStat({ label, children, tone }) {
   );
 }
 
+/** Logo pequena na barra; sem o arquivo, volta ao ícone. */
+function BrandMark() {
+  const [ok, setOk] = useState(true);
+  if (!ok) return <Server size={20} className="logo" />;
+  return <img className="brand-img" src={import.meta.env.BASE_URL + 'images/logo.png'} alt="" onError={() => setOk(false)} />;
+}
+
 export default function TopBar() {
   const { state, snap, engine } = useGame();
   const ui = useUI();
@@ -36,7 +43,7 @@ export default function TopBar() {
 
   return (
     <header className="topbar">
-      <div className="brand"><Server size={20} className="logo" />Data Center Tycoon</div>
+      <div className="brand"><BrandMark />Data Center Tycoon</div>
       <button className="lvl-pill" onClick={() => ui.setView('company')} title={'Nível ' + state.level + ': ' + DCT.sim.progression.level(state).name + ' (Empresa)'}>Nv {state.level}<span className="lvl-pill-name"> · {DCT.sim.progression.level(state).short}</span></button>
       <TopStat label="Saldo" tone={state.money < 0 ? 'red' : undefined}>{U.fmtMoney(state.money)}</TopStat>
       <TopStat label="Receita recorrente">{U.fmtMoney(DCT.sim.customers.mrr(state))}/mês</TopStat>

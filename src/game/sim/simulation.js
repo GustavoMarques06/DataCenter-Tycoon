@@ -50,6 +50,7 @@ DCT.sim.tick = function (state) {
   if (h % cfg.HOURS_PER_DAY === 0) {
     S.customers.dailyBilling(state);
     S.economy.daily(state);
+    S.rivals.daily(state);
     S.customers.dailyOffers(state);
     S.market.daily(state);
     state.samples.daily.push({ d: h / cfg.HOURS_PER_DAY, money: Math.round(state.money), mrr: S.customers.mrr(state) });
@@ -59,6 +60,7 @@ DCT.sim.tick = function (state) {
   const monthHours = cfg.HOURS_PER_DAY * cfg.DAYS_PER_MONTH;
   if (h % monthHours === 0) {
     S.customers.monthlyReview(state);
+    S.rivals.monthly(state);
     S.economy.closeMonth(state, h / monthHours - 1);
   }
 

@@ -48,6 +48,7 @@ DCT.state = {
       syslog: {},   // eventos recentes por equipamento (lidos pelo terminal)
       vmOff: {},
       market: { listings: [], nextId: 1 }, // usados (DCT.sim.market)
+      rivals: DCT.sim && DCT.sim.rivals ? DCT.sim.rivals.initial() : null, // concorrentes (DCT.sim.rivals)
       parts: {},      // peças avulsas para upgrade: 'mem:ddr5_32' → quantidade
       clusters: [],   // clusters de virtualização (DCT.sim.virt)
       migrations: [], // migrações de VM em andamento    // VMs de clientes desligadas pelo operador (virsh destroy/shutdown)

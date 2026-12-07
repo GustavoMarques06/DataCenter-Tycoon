@@ -1436,18 +1436,18 @@ test('GPU: Xid 79 derruba só o cliente da GPU; nvidia-smi e dmesg mostram a fal
   const inv = must(I.buy(s, 'lenovo_sr675', preset(DCT, 'lenovo_sr675', '8× H100 PCIe'))).id;
   const id = must(I.installDevice(s, inv, liq)).id;
   run(DCT, s, 2);
-  const a = C.generateOffer(s, 'ai_inference'), b = C.generateOffer(s, 'ai_inference');
-  s.offers.push(a, b);
-  must(C.accept(s, a.id, id)); must(C.accept(s, b.id, id));
-  const ca = s.contracts.find((c) => c.client === a.client), cb = s.contracts.find((c) => c.client === b.client);
+  const a = C.generateOffer(s, 'ai_inference'); s.offers.push(a);
+  const ida = must(C.accept(s, a.id, id)).id;
+  const b = C.generateOffer(s, 'ai_inference'); s.offers.push(b);
+  const idb = must(C.accept(s, b.id, id)).id;
   run(DCT, s, 2);
   let snap = DCT.sim.snapshot(s);
-  assert(snap.contracts[ca.id].up && snap.contracts[cb.id].up, 'ambos no ar');
+  assert(snap.contracts[ida].up && snap.contracts[idb].up, 'ambos no ar');
   const inc = DCT.sim.incidents.open(s, 'gpu_failure', id, { gpu: 0, slot: 0 });
   snap = DCT.sim.snapshot(s);
-  assert(!snap.contracts[ca.id].up, 'cliente da GPU 0 caiu');
-  assert(/GPU com falha/.test(snap.contracts[ca.id].label), snap.contracts[ca.id].label);
-  assert(snap.contracts[cb.id].up, 'o outro cliente segue no ar');
+  assert(!snap.contracts[ida].up, 'cliente da GPU 0 caiu');
+  assert(/GPU com falha/.test(snap.contracts[ida].label), snap.contracts[ida].label);
+  assert(snap.contracts[idb].up, 'o outro cliente segue no ar');
   const T = DCT.term, sess = T.newSession();
   const x = (line) => T.exec(s, sess, line).out.map((l) => (typeof l === 'string' ? l : l.t)).join('\n');
   x('ssh ' + I.deviceById(s, id).name.toLowerCase());
@@ -1461,7 +1461,7 @@ test('GPU: Xid 79 derruba só o cliente da GPU; nvidia-smi e dmesg mostram a fal
   assert(!DCT.sim.snapshot(s).servers[id].online, 'a troca desliga o servidor');
   run(DCT, s, 9);
   eq(inc.status, 'resolved');
-  assert(DCT.sim.snapshot(s).contracts[ca.id].up, 'cliente volta');
+  assert(DCT.sim.snapshot(s).contracts[ida].up, 'cliente volta');
 });
 
 test('fontes N+N: XE9680 com 6 fontes aguenta 3 falhas, cai com 4', () => {
@@ -1495,6 +1495,91 @@ test('refrigeração líquida: DLC só em rack com água; CDU leva o calor e ale
   assert(Math.abs(snap.liquid.capturedKW - snap.liquid.demandKW) < 0.01, 'CDU leva todo o calor: ' + snap.liquid.capturedKW);
   assert(snap.heatKW < air0 - snap.liquid.capturedKW * 0.9, 'menos calor no ar: ' + air0 + ' → ' + snap.heatKW);
   void serverId;
+});
+
+// ---------- Concorrência ----------
+test('concorrência: preço e reputação mudam a chance; sem rivais o cliente fecha direto', () => {
+  const DCT = loadGame();
+  const s = DCT.sim.newGame();
+  const R = DCT.sim.rivals, C = DCT.sim.customers;
+  const o = C.generateOffer(s, 'small_biz');
+  o.bids = [];
+  eq(R.winChance(s, o, o.monthly), 1, 'sem concorrência');
+  o.bids = [{ rival: 'nimbo', monthly: Math.round(o.monthly * 0.84) }];
+  const full = R.winChance(s, o, o.monthly), cheap = R.winChance(s, o, o.monthly * 0.8);
+  assert(cheap > full + 0.15, 'desconto aumenta a chance: ' + full + ' → ' + cheap);
+  s.reputation = 90;
+  assert(R.winChance(s, o, o.monthly) > full + 0.2, 'reputação alta aumenta a chance');
+  const p = R.priceFor(s, o, 0.8);
+  assert(R.winChance(s, o, p) >= 0.79 && p <= o.monthly * 1.15, 'preço para 80%: ' + p);
+});
+
+test('concorrência: proposta ganha assina; perdida vai para o rival', () => {
+  const DCT = loadGame();
+  const { s, serverId } = basicSetup(DCT, { money: 1e6 });
+  const R = DCT.sim.rivals, C = DCT.sim.customers, U = DCT.util;
+  const rnd = U.random;
+  const mk = () => { const o = C.generateOffer(s, 'small_biz'); o.req = { vcpu: 1, ramGB: 1, storageGB: 10, mbps: 1, ips: 1 }; o.bids = [{ rival: 'nimbo', monthly: Math.round(o.monthly * 0.84) }]; s.offers.push(o); return o; };
+  if (DCT.sim.dcim.publicFree(s) < 3) assert(DCT.sim.dcim.buyBlock(s, 'b27').ok);
+  let o = mk();
+  const price = Math.round(o.monthly * 0.9 / 50) * 50;
+  U.random = () => 0.001;
+  let r = R.propose(s, o.id, serverId, price);
+  U.random = rnd;
+  assert(r.ok && r.won, r.msg);
+  eq(s.contracts.find((k) => k.id === r.id).monthly, price, 'contrato pelo preço proposto');
+  eq(s.rivals.won, 1);
+  o = mk();
+  const mrr0 = s.rivals.list.nimbo.mrr;
+  U.random = () => 0.999;
+  r = R.propose(s, o.id, serverId, o.monthly);
+  U.random = rnd;
+  assert(!r.ok && r.lost, 'perdeu: ' + r.msg);
+  assert(!s.offers.includes(o), 'oferta sai da lista');
+  eq(s.rivals.lost, 1);
+  assert(s.rivals.list.nimbo.mrr > mrr0, 'receita do rival cresce');
+  o = mk();
+  assert(!R.propose(s, o.id, serverId, o.monthly * 2).ok, 'preço fora da faixa');
+});
+
+test('concorrência: apagão do rival tira ele das disputas e traz um cliente dele', () => {
+  const DCT = loadGame();
+  const s = DCT.sim.newGame();
+  const R = DCT.sim.rivals;
+  s.offers = [];
+  R.event(s, 'outage', 'nimbo');
+  assert(R.inOutage(s, 'nimbo'));
+  assert(!R.bidders(s, 'small_biz').includes('nimbo'), 'fora das disputas');
+  const o = s.offers.find((x) => x.from === 'nimbo');
+  assert(o, 'cliente da Nimbo pediu proposta');
+  assert(!o.bids.some((b) => b.rival === 'nimbo'));
+  eq(s.rivals.news[0].kind, 'outage');
+  s.time.hour += 24 * 5;
+  assert(!R.inOutage(s, 'nimbo'), 'apagão acaba');
+  R.event(s, 'promo', 'atalaia');
+  assert(R.priceOf(s, 'atalaia') < DCT.data.rivals.atalaia.price, 'promoção baixa o preço');
+});
+
+test('concorrência: violação grave de SLA pode levar o cliente para um rival; fatias somam 100%', () => {
+  const DCT = loadGame();
+  const { s, serverId } = basicSetup(DCT);
+  const U = DCT.util, C = DCT.sim.customers;
+  const o = C.generateOffer(s, 'startup'); o.req = { vcpu: 1, ramGB: 1, storageGB: 10, mbps: 1, ips: 1 }; s.offers.push(o);
+  const id = C.accept(s, o.id, serverId).id;
+  const c = s.contracts.find((k) => k.id === id);
+  c.hoursTotal = 720; c.hoursUp = 600; // 83% de disponibilidade
+  const rnd = U.random;
+  U.random = () => 0.001;
+  C.monthlyReview(s);
+  U.random = rnd;
+  assert(!s.contracts.includes(c), 'cliente rescindiu');
+  eq(s.rivals.poached, 1);
+  const sh = DCT.sim.rivals.shares(s);
+  assert(Math.abs(U.sum(sh.rows, (r) => r.share) - 1) < 1e-9);
+  assert(sh.rank >= 1 && sh.rank <= 5);
+  delete s.rivals; // save antigo sem concorrentes
+  DCT.sim.rivals.ensure(s);
+  eq(Object.keys(s.rivals.list).length, Object.keys(DCT.data.rivals).length);
 });
 
 console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');

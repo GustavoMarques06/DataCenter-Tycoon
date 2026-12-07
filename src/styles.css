@@ -1890,3 +1890,75 @@ kbd {
 /* ---------- IA / GPUs ---------- */
 .ct-reqs span.ct-gpu-req { background: rgba(132, 204, 22, .14); color: #bef264; }
 .cfg-specs .cfg-gpu { grid-column: 1 / -1; }
+
+/* ---------- Concorrência (oferta) ---------- */
+.ct-bid { display: grid; gap: 6px; padding: 8px 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border); }
+.ct-bid.none { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.ct-rivals { display: flex; flex-wrap: wrap; gap: 4px; }
+.ct-rival { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; padding: 2px 7px 2px 2px; border-radius: 999px; background: var(--panel-3); color: #c4cfdc; }
+.ct-rival i { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font: 700 9px var(--sans, Inter); color: #fff; font-style: normal; }
+.ct-rival b { font: 600 11px var(--mono); color: var(--text); }
+.ct-price { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 8px; font-size: 12px; }
+.ct-price > span { color: var(--muted); }
+.ct-price input[type=range] { width: 100%; accent-color: #338ced; }
+.ct-price b { font: 700 13px var(--mono); }
+.ct-price small { font: 11px var(--mono); min-width: 52px; text-align: right; }
+.ct-chance { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.ct-chance > div { height: 6px; border-radius: 999px; background: var(--panel-3); overflow: hidden; }
+.ct-chance > div i { display: block; height: 100%; border-radius: 999px; background: #22c55e; transition: width .15s; }
+.ct-chance.mid > div i { background: #f59e0b; } .ct-chance.low > div i { background: #ef4444; }
+.ct-chance b { color: var(--text); font-family: var(--mono); }
+.ct-chance .link { font-size: 11px; }
+
+/* ---------- Mercado ---------- */
+.mk { display: flex; flex-direction: column; gap: 14px; }
+.mk-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.mk-panel h3 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.mk-share-bar { display: flex; gap: 2px; height: 34px; border-radius: 8px; overflow: hidden; }
+.mk-seg { display: flex; align-items: center; justify-content: center; min-width: 4px; transition: opacity .15s; cursor: default; }
+.mk-seg:first-child { border-radius: 8px 0 0 8px; } .mk-seg:last-child { border-radius: 0 8px 8px 0; }
+.mk-seg.dim { opacity: .35; }
+.mk-seg.you { box-shadow: inset 0 0 0 2px rgba(255,255,255,.55); }
+.mk-seg span { font: 700 12px var(--mono); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+.mk-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; }
+.mk-leg { display: inline-flex; align-items: baseline; gap: 6px; background: none; border: 0; color: var(--text); font-size: 12px; padding: 2px 4px; border-radius: 6px; cursor: default; }
+.mk-leg.on { background: var(--panel-2); }
+.mk-leg i { width: 10px; height: 10px; border-radius: 3px; align-self: center; }
+.mk-leg b { font: 700 12px var(--mono); }
+.mk-leg small { color: var(--muted); font: 11px var(--mono); }
+.mk-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); gap: 14px; align-items: start; }
+.mk-side { display: flex; flex-direction: column; gap: 14px; }
+.mk-rivals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.mk-rival { border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: var(--panel-2); display: flex; flex-direction: column; gap: 8px; transition: border-color .15s; }
+.mk-rival.on { border-color: #4b5b70; }
+.mk-rival.out { border-color: rgba(239, 68, 68, .45); }
+.mk-rival header { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; }
+.mk-rival header .mk-status { grid-column: 2; justify-self: start; }
+.mk-rival header b { display: block; font-size: 14px; }
+.mk-rival header small { color: var(--muted); font-size: 12px; }
+.mk-rival p { margin: 0; }
+.mk-logo { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; font: 800 16px Inter, sans-serif; color: #fff; }
+.mk-status { font-size: 11px; padding: 2px 8px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.mk-status.ok { background: rgba(34,197,94,.12); color: #86efac; }
+.mk-status.bad { background: rgba(239,68,68,.15); color: #fca5a5; }
+.mk-status.promo { background: rgba(245,158,11,.15); color: #fcd34d; }
+.mk-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; }
+.mk-stats > div { display: grid; gap: 2px; }
+.mk-stats > div:first-child { grid-column: 1 / -1; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; }
+.mk-stats span { font-size: 11px; color: var(--muted); }
+.mk-stats b { font: 700 14px var(--mono); }
+.mk-stats b small { font-size: 11px; font-weight: 500; margin-left: 3px; }
+.mk-rep { position: relative; height: 6px; border-radius: 999px; background: var(--panel-3); }
+.mk-rep i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; }
+.mk-rep em { position: absolute; top: -4px; width: 2px; height: 14px; background: #338ced; border-radius: 1px; }
+.mk-segs { display: flex; flex-wrap: wrap; gap: 4px; }
+.mk-segs span { font-size: 11px; padding: 2px 7px; border-radius: 5px; background: var(--panel-3); color: #b6c2d2; }
+.mk-news { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow: auto; }
+.mk-news li { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; }
+.mk-news-ico { width: 26px; height: 26px; border-radius: 7px; background: var(--panel-2); display: grid; place-items: center; }
+.mk-news p { margin: 0; font-size: 13px; }
+@media (max-width: 1400px) { .mk-grid { grid-template-columns: 1fr; } }
+
+/* ---------- Logo do jogo ---------- */
+.game-logo.welcome { display: block; width: 100%; max-width: 460px; margin: -6px auto 10px; image-rendering: pixelated; }
+.brand-img { height: 30px; width: auto; image-rendering: pixelated; }

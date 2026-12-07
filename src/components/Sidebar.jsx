@@ -2,7 +2,7 @@ import DCT from '../game';
 import { useGame } from '../ui/useGame';
 import { useUI } from '../ui/UIContext';
 import { play } from '../ui/sound';
-import { LayoutDashboard, LayoutGrid, ShoppingCart, FileText, TriangleAlert, Wallet, Cable, SquareTerminal, Building2, Boxes, Globe } from 'lucide-react';
+import { LayoutDashboard, LayoutGrid, ShoppingCart, FileText, TriangleAlert, Wallet, Cable, SquareTerminal, Building2, Boxes, Globe, Swords } from 'lucide-react';
 
 export const VIEWS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -12,6 +12,7 @@ export const VIEWS = [
   { id: 'virt', label: 'Virtualização', icon: Boxes },
   { id: 'terminal', label: 'Terminal', icon: SquareTerminal },
   { id: 'contracts', label: 'Contratos', icon: FileText },
+  { id: 'market', label: 'Mercado', icon: Swords },
   { id: 'incidents', label: 'Incidentes', icon: TriangleAlert },
   { id: 'finance', label: 'Financeiro', icon: Wallet },
   { id: 'company', label: 'Empresa', icon: Building2 },

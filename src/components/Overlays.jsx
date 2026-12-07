@@ -1,7 +1,7 @@
 /**
  * Notificações (toasts) e diálogos modais.
  */
-import { useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import DCT from '../game';
 import { U } from '../ui/helpers';
 
@@ -30,10 +30,18 @@ export function Modal({ title, children, actions, onClose, className }) {
   );
 }
 
+/** Logo do jogo (public/images/logo.png). Sem o arquivo, não mostra nada. */
+export function GameLogo({ className = '' }) {
+  const [ok, setOk] = useState(true);
+  if (!ok) return null;
+  return <img className={'game-logo ' + className} src={import.meta.env.BASE_URL + 'images/logo.png'} alt="Data Center Tycoon" onError={() => setOk(false)} />;
+}
+
 export function WelcomeModal({ onClose }) {
   return (
     <Modal title="Bem-vindo ao Data Center Tycoon" onClose={onClose}
       actions={<button className="btn primary" onClick={onClose}>Começar</button>}>
+      <GameLogo className="welcome" />
       <p>Você tem <b>{U.fmtMoney(DCT.config.START_MONEY)}</b> e uma sala vazia. Transforme-a em um datacenter lucrativo.</p>
       <ol className="welcome-steps">
         <li><b>Loja</b>: compre um rack, um roteador, um switch e um servidor (use um preset ou monte peça por peça: CPU, memória, discos, RAID e fontes).</li>
