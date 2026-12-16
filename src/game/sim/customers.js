@@ -12,6 +12,7 @@ DCT.sim.customers = (function () {
   const cfg = DCT.config;
   const ok = (msg, extra) => Object.assign({ ok: true, msg }, extra || {});
   const fail = (msg) => ({ ok: false, msg });
+  function strHash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
   const api = {
     /** Receita recorrente mensal da empresa (todos os sites). */
@@ -66,9 +67,20 @@ DCT.sim.customers = (function () {
       return map;
     },
 
+    /** Motivo pelo qual o SO do host não serve para o pedido (ou null se serve). */
+    osProblem(state, server, req, excludeContractId) {
+      if (req.os !== 'windows') return null;
+      const os = DCT.sim.hw.osOf(server.config);
+      if (os.family !== 'windows') return server.name + ' roda ' + os.short + ': o cliente pede uma VM Windows (instale Windows Server no host).';
+      const n = state.contracts.filter((c) => c.serverId === server.id && c.id !== excludeContractId && c.req.os === 'windows').length;
+      if (n + 1 > os.maxWinVms) return 'A licença ' + os.short + ' de ' + server.name + ' cobre só ' + os.maxWinVms + ' VMs Windows (use a Datacenter).';
+      return null;
+    },
+
     fits(state, server, req, excludeContractId) {
       const s = DCT.sim.hw.specs(server);
       if (server.maint) return false; // host em manutenção não recebe VMs
+      if (api.osProblem(state, server, req, excludeContractId)) return false;
       const u = api.serverUsage(state, server.id, excludeContractId);
       if (u.vcpu + req.vcpu > s.vcpu || u.ramGB + req.ramGB > s.ramGB) return false;
       if (req.gpus && (!api.gpuKindOk(server, req) || u.gpus + req.gpus > s.gpus)) return false;
@@ -111,6 +123,11 @@ DCT.sim.customers = (function () {
         months: U.randInt(t.months[0], t.months[1]),
         expiresAt: state.time.hour + (U.randInt(3, 6) + DCT.sim.mods.add(state, 'offerDays')) * cfg.HOURS_PER_DAY,
       };
+      // Parte dos clientes pede VM Windows (sorteio determinístico, sem gastar o gerador aleatório).
+      if (t.windows && (strHash(offer.id + ':' + client) % 1000) / 1000 < t.windows) {
+        offer.req.os = 'windows';
+        offer.monthly = U.round(offer.monthly * 1.12, 50);
+      }
       // Concorrentes do segmento mandam propostas para o mesmo cliente.
       offer.bids = DCT.sim.rivals.makeBids(state, offer, { skip: opts && opts.skipRival });
       return offer;
@@ -137,6 +154,8 @@ DCT.sim.customers = (function () {
       const srv = DCT.sim.infra.deviceById(state, serverId);
       if (!srv || EQ[srv.model].category !== 'server') return fail('Selecione um servidor.');
       if (srv.maint) return fail(srv.name + ' está em modo de manutenção.');
+      const osp = api.osProblem(state, srv, o.req);
+      if (osp) return fail(osp);
       if (!api.fits(state, srv, o.req)) return fail(srv.name + ' não tem recursos livres suficientes.');
       const ipOk = DCT.sim.dcim.canAssignTenant(state, o.req);
       if (!ipOk.ok) return ipOk;

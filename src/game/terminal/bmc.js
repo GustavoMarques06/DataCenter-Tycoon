@@ -261,8 +261,14 @@
     if (dev.bootUntil > state.time.hour) {
       return env.lines([v === 'Dell' ? 'Lifecycle Controller: Collecting System Inventory...' : 'Initializing PCIe devices...', 'Booting from RAID Controller: ' + T.linux.CONTROLLER[dev.model], '', 'Loading Linux ' + T.linux.KERNEL + ' ...', '(o servidor está iniciando; tente de novo em instantes de jogo)'], 'dim');
     }
+    if (DCT.sim.hw.isWindows(dev)) {
+      // Windows Server: o console serial é o SAC (Special Administration Console) + cmd/PowerShell
+      env.lines(['', 'Computer is booting, SAC started and initialized.', '', 'Use the "ch -?" command for information about using channels.', 'Use the "?" command for general help.', '', 'SAC>cmd', 'The Command Prompt session was successfully launched.', 'SAC>ch -si 1', '(sessão PowerShell aberta pelo console serial)', '']);
+      env.push({ kind: 'windows', dev: dev.id, console: true, via: 'console', user: 'administrator' });
+      return;
+    }
     env.out('');
-    env.out(T.linux.DISTRO + ' ' + host + ' ttyS1');
+    env.out(T.linux.distroOf(dev) + ' ' + host + ' ttyS1');
     env.out('');
     env.out(host + ' login: root');
     env.out('Password: ');

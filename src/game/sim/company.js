@@ -23,6 +23,15 @@ DCT.sim.company = (function () {
     },
     name(state) { return (state && state.company && state.company.name) || 'Sua empresa'; },
     color(state) { return (state && state.company && state.company.color) || DCT.data.playerColor; },
+    /** Visual da sala de servidores (só aparência). */
+    ROOM_STYLES: { classic: 'Padrão', hospital: 'Branco hospitalar', led: 'Escuro com LED', industrial: 'Industrial' },
+    setRoomStyle(state, id) {
+      if (!api.ROOM_STYLES[id]) return { ok: false, msg: 'Estilo inválido.' };
+      if (!state.company) return { ok: false, msg: 'Funde a empresa primeiro.' };
+      state.company.roomStyle = id;
+      DCT.log(state, 'info', 'Novo visual da sala de servidores: ' + api.ROOM_STYLES[id] + '.');
+      return { ok: true, msg: 'Visual da sala: ' + api.ROOM_STYLES[id] + '.' };
+    },
     city(state) { return D().cities[api.ensure(state).city] || D().cities.sao_paulo; },
     cityLabel(state) { const c = api.city(state); return c.name + ' (' + c.uf + ')'; },
 

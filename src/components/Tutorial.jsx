@@ -26,9 +26,9 @@ function useHighlight(targets, view, stepId, cardRef, setSide) {
     // O link do menu só pisca enquanto o jogador não está na tela certa.
     const list = targets.filter((k) => !(k.startsWith('nav-') && k === 'nav-' + view));
     const apply = () => {
-      document.querySelectorAll('.tut-hl').forEach((el) => { if (!list.includes(el.dataset.tut)) el.classList.remove('tut-hl'); });
+      document.querySelectorAll('.tut-hl').forEach((el) => { if (!(el.dataset.tut || '').split(' ').some((t) => list.includes(t))) el.classList.remove('tut-hl'); });
       for (const k of list) {
-        document.querySelectorAll('[data-tut="' + k + '"]').forEach((el) => {
+        document.querySelectorAll('[data-tut~="' + k + '"]').forEach((el) => {
           el.classList.add('tut-hl');
           if (!k.startsWith('nav-') && !k.startsWith('site-') && k !== 'play' && !scrolled.current.has(k)) {
             scrolled.current.add(k);

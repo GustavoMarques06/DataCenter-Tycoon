@@ -11,7 +11,7 @@ import { U, EQ, deviceStatus } from '../../ui/helpers';
 import { Empty } from '../../components/common';
 import { Globe, Router, Network, Server } from 'lucide-react';
 
-const TONE = { green: '#22c55e', amber: '#f59e0b', red: '#ef4444', gray: '#64748b', blue: '#3b82f6' };
+const TONE = { green: '#22c55e', amber: '#f59e0b', red: '#ef4444', gray: '#7b7874', blue: '#3b82f6' };
 const COLS = 4, CHIP_W = 118, CHIP_H = 26, GAP = 6;
 const X_NET = 12, X_RT = 186, X_SW = 412, X_GRP = 648;
 const NODE_W = 178, NODE_H = 50;
@@ -21,12 +21,12 @@ const W = X_GRP + GRP_W + 16;
 /** Cor do enlace pelo uso (status: ok / atenção / saturado). */
 function linkColor(e) {
   if (e.failed) return TONE.red;
-  if (!e.up) return '#3b4658';
+  if (!e.up) return '#4c4a47';
   const r = e.mbps ? e.load / e.mbps : 0;
   if (r >= 0.9) return TONE.red;
   if (r >= 0.6) return TONE.amber;
   if (e.load > 0) return TONE.green;
-  return '#5b6b82';
+  return '#726f6b';
 }
 const curve = (x1, y1, x2, y2) => { const m = (x1 + x2) / 2; return `M${x1} ${y1} C${m} ${y1} ${m} ${y2} ${x2} ${y2}`; };
 const arc = (x, y1, y2, bulge) => `M${x} ${y1} C${x - bulge} ${y1} ${x - bulge} ${y2} ${x} ${y2}`;
@@ -159,7 +159,7 @@ export default function Topology({ state, snap }) {
         onMouseMove={move('node', d.id)} onMouseLeave={() => setHover(null)} onClick={() => ui.select(d.id)}>
         <rect width={NODE_W} height={NODE_H} rx="9" className="tp-box" />
         <rect width="4" height={NODE_H - 16} x="0" y="8" rx="2" fill={TONE[st.tone]} />
-        <Icon x="12" y="15" width="20" height="20" color="#9fb0c6" />
+        <Icon x="12" y="15" width="20" height="20" color="#b6b3af" />
         <text x="40" y="21" className="tp-name">{d.name}</text>
         <text x="40" y="37" className="tp-sub">{EQ[d.model].name.replace(/^(Cisco|MikroTik|Juniper) /, '')}</text>
         <text x={NODE_W - 10} y="21" className="tp-ports" textAnchor="end">{used}/{ports}</text>
@@ -246,7 +246,7 @@ export default function Topology({ state, snap }) {
         <span className="tp-stat"><Network size={14} /> {reached}/{T.routers.length + T.switches.length} equipamentos de rede alcançados</span>
         <span className="tp-stat"><Server size={14} /> {srvOnline}/{Object.keys(net.serverNet).length} servidores com rota</span>
         <div className="spacer" />
-        <span className="tp-legend"><i style={{ background: '#5b6b82' }} />ocioso<i style={{ background: TONE.green }} />&lt; 60%<i style={{ background: TONE.amber }} />60–90%<i style={{ background: TONE.red }} />saturado / defeito</span>
+        <span className="tp-legend"><i style={{ background: '#726f6b' }} />ocioso<i style={{ background: TONE.green }} />&lt; 60%<i style={{ background: TONE.amber }} />60–90%<i style={{ background: TONE.red }} />saturado / defeito</span>
         <label className="toggle small"><input type="checkbox" checked={showOob} onChange={(e) => setShowOob(e.target.checked)} /> Gerência (OOB)</label>
       </div>
       <div className="tp-canvas" ref={wrap}>

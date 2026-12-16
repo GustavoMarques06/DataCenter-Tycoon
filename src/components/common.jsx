@@ -62,3 +62,8 @@ export function Panel({ title, right, children, className = '' }) {
 export function Empty({ children }) {
   return <div className="empty">{children}</div>;
 }
+
+/** Ajuda discreta: um "?" que mostra a explicação ao passar o mouse, em vez de um parágrafo na tela. */
+export function Hint({ children }) {
+  return <span className="hint-i" title={children} aria-label={children}>?</span>;
+}

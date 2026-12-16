@@ -8,18 +8,109 @@ import DCT from '../game';
 import { useGame } from '../ui/useGame';
 import { useUI, useAct } from '../ui/UIContext';
 import { U, EQ, inventoryGroups, POWER_MODE, deviceStatus } from '../ui/helpers';
-import { drawIso, fitCamera, pickObject, pickTile, rackH, BASE_TH } from '../ui/isoRenderer';
+import { drawIso, fitCamera, pickObject, pickTile, rackH, BASE_TH, techInfo, makeView, cinemaInfo, outsideSpots, ROOM_STYLES, genTile } from '../ui/isoRenderer';
 import { CategoryIcon } from '../ui/icons';
 import { play } from '../ui/sound';
-import { MousePointer2, Flame, RotateCcw, RotateCw, ZoomIn, ZoomOut, Maximize, ShoppingCart, Thermometer, Zap, Snowflake, Server, Droplets } from 'lucide-react';
+import { ambientEnter, ambientLevel } from '../ui/ambient';
+import { Palette, Check, Film, Cctv, MousePointer2, Flame, RotateCcw, RotateCw, ZoomIn, ZoomOut, Maximize, ShoppingCart, Thermometer, Zap, Snowflake, Server, Droplets } from 'lucide-react';
 
 // Câmera sobrevive à troca de tela
 let camStore = null;
 let camAnim = null; // alvo de transição suave { zoom, px, py }
 const reducedMotion = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/* ---------- Modo cinema ----------
+   A câmera se dirige sozinha: escolhe um plano (visão geral, um rack, alguém da
+   equipe andando, o pátio de geradores), aproxima devagar e corta para o próximo.
+   O que está acontecendo tem prioridade: incêndio, caminhão na doca, equipamento em falha. */
+const cine = { on: false, shot: null, t0: 0, saved: null, n: 0 };
+const rndPick = (a) => a[Math.floor(Math.random() * a.length)];
+
+function nextShot(state, t, cw, ch) {
+  const I = DCT.sim.infra;
+  const info = cinemaInfo(state, t);
+  const prev = cine.shot;
+  const rot = !prev || Math.random() < 0.45 ? Math.floor(Math.random() * 4) : prev.rot;
+  const v0 = makeView(state, { zoom: 1, px: 0, py: 0, rot }, cw, ch);
+  const drift = () => { const a = Math.random() * Math.PI * 2; return [Math.cos(a) * 0.12, Math.sin(a) * 0.12]; };
+  const at = (f) => [f.x + 0.5, f.y + 0.5];
+  const outside = outsideSpots(state, v0);
+  const yardW = v0.Rinv(outside.yard[0], outside.yard[1]);
+  const isGen = (f) => EQ[f.model].category === 'generator';
+  const base = { rot, drift: drift(), h: 0.8 };
+  if (info.fireIds.length) {
+    const f = I.floorById(state, info.fireIds[0]);
+    if (f) return { ...base, world: isGen(f) ? yardW : at(f), z: 2.4, dur: 16000, title: 'Incêndio · ' + f.name, drift: [0, 0] };
+  }
+  if (info.tour && (!prev || prev.kind !== 'tour')) return { ...base, kind: 'tour', follow: info.tour.id, world: [info.tour.x, info.tour.y], z: 3, h: 0.9, dur: 14000, title: 'Visita guiada · ' + info.tour.client };
+  if (info.truck && (!prev || prev.kind !== 'dock')) return { ...base, kind: 'dock', world: v0.Rinv(outside.dock[0], outside.dock[1]), z: 2.2, dur: 13000, title: 'Entrega chegando na doca', h: 0.3 };
+  const failed = state.floor.filter((f) => f.status === 'failed' || f.status === 'repairing');
+  if (failed.length && Math.random() < 0.35) { const f = rndPick(failed); return { ...base, world: isGen(f) ? yardW : at(f), z: 3, dur: 9000, title: (f.status === 'repairing' ? 'Em reparo · ' : 'Em falha · ') + f.name }; }
+  const racks = state.floor.filter((f) => EQ[f.model].category === 'rack' && I.devicesInRack(state, f.id).length);
+  const people = info.techs.filter((tk) => !tk.npc);
+  const pool = ['overview', 'overview', 'yard'];
+  if (racks.length) pool.push('rack', 'rack', 'rack');
+  if (info.techs.length) pool.push('tech', 'tech', 'tech');
+  let kind = rndPick(pool);
+  if (prev && prev.kind === kind && kind !== 'rack') kind = rndPick(pool);
+  if (kind === 'rack') {
+    const f = rndPick(racks), kw = DCT.sim.infra.devicesInRack(state, f.id).length;
+    return { ...base, kind, world: at(f), z: 3 + Math.random() * 1.5, h: 1.2, dur: 9000, title: f.name + ' · ' + kw + ' equipamento(s)' };
+  }
+  if (kind === 'tech') {
+    const tk = rndPick(people.length ? people : info.techs), ti = techInfo(state, tk.id);
+    return { ...base, kind, follow: tk.id, world: [tk.x, tk.y], z: 3.4, h: 0.9, dur: 10000, title: ti ? ti.name + ' · ' + ti.task : 'Equipe na sala' };
+  }
+  if (kind === 'yard') return { ...base, kind, world: yardW, z: 2.2, h: 0.5, dur: 9000, title: 'Pátio de geradores' };
+  return { ...base, kind: 'overview', dur: 10000, title: DCT.data.levels[(state.level || 1) - 1].name };
+}
+
+/** Um quadro do diretor: posiciona a câmera conforme o plano atual. */
+function directCinema(state, t, cw, ch, onCut) {
+  if (!cine.shot || t - cine.t0 > cine.shot.dur) {
+    cine.shot = nextShot(state, t, cw, ch); cine.t0 = t; cine.n++;
+    onCut({ key: cine.n, title: cine.shot.title, dur: cine.shot.dur });
+  }
+  const sh = cine.shot, s = (t - cine.t0) / 1000;
+  camAnim = null;
+  if (sh.kind === 'overview') {
+    const f = fitCamera(state, cw, ch, sh.rot), k = 1 + 0.012 * s;
+    Object.assign(camStore, { zoom: f.zoom * k, px: f.px * k, py: f.py * k, rot: sh.rot });
+    return;
+  }
+  if (sh.follow) {
+    const ci = cinemaInfo(state, t), tk = ci.techs.find((x) => x.id === sh.follow) || (ci.tour && ci.tour.id === sh.follow ? ci.tour : null);
+    if (tk) { sh.world = [sh.world[0] + (tk.x - sh.world[0]) * 0.06, sh.world[1] + (tk.y - sh.world[1]) * 0.06]; }
+  }
+  const zoom = sh.z * (1 + 0.015 * s);
+  const wx = sh.world[0] + (sh.follow ? 0 : sh.drift[0] * s), wy = sh.world[1] + (sh.follow ? 0 : sh.drift[1] * s);
+  const v1 = makeView(state, { zoom, px: 0, py: 0, rot: sh.rot }, cw, ch);
+  const sp = v1.P(wx, wy, BASE_TH * zoom * sh.h);
+  Object.assign(camStore, { zoom, px: cw / 2 - sp[0], py: ch / 2 - sp[1], rot: sh.rot });
+}
+
 function Tooltip({ state, snap, hover }) {
   if (!hover || (!hover.id && !hover.tile)) return null;
+  if (hover.id === 'door') {
+    return (
+      <div className="floor-tip" style={{ left: hover.px + 16, top: hover.py + 16 }}>
+        <b>Porta de acesso</b>
+        <div>Leitor de crachá · liga ao escritório</div>
+        <div className="muted">Clique para ir ao escritório</div>
+      </div>
+    );
+  }
+  if (hover.id && hover.id.startsWith('tech:')) {
+    const p = techInfo(state, hover.id.slice(5));
+    if (!p) return null;
+    return (
+      <div className="floor-tip" style={{ left: hover.px + 16, top: hover.py + 16 }}>
+        <b>{p.name}</b>
+        <div>{p.role}</div>
+        <div className="muted">{p.task}</div>
+      </div>
+    );
+  }
   const I = DCT.sim.infra;
   const dev = hover.id ? I.deviceById(state, hover.id) : null;
   if (dev) {
@@ -58,7 +149,7 @@ function Tooltip({ state, snap, hover }) {
   return <div className="floor-tip" style={{ left: hover.px + 16, top: hover.py + 16 }}>{lines}</div>;
 }
 
-function Hud({ state, snap }) {
+function Hud({ state, snap, onOpen }) {
   const lvl = DCT.sim.sites.tierLevel(state); // porte do prédio do site ativo
   const racks = DCT.sim.infra.racks(state).length;
   const powerPct = snap.supplyKW ? snap.totalKW / snap.supplyKW : 0;
@@ -66,7 +157,7 @@ function Hud({ state, snap }) {
   const mode = POWER_MODE[state.power.mode] || {};
   const tone = (p) => (p > 0.9 ? 'red' : p > 0.75 ? 'amber' : 'green');
   return (
-    <div className="iso-hud">
+    <button className="iso-hud" onClick={onOpen} title="Detalhes da sala: energia, refrigeração e rede">
       <div className="iso-hud-title">{lvl.name} <span className="muted">· {state.room.width}×{state.room.height}</span></div>
       <div className="iso-hud-row"><Server size={13} /> {racks} rack(s) · {snap.serversOnline}/{snap.serversTotal} servidores</div>
       <div className="iso-hud-row"><Zap size={13} /> {U.fmtNum(snap.totalKW, 1)} / {U.fmtNum(snap.supplyKW, 0)} kW
@@ -77,9 +168,11 @@ function Hud({ state, snap }) {
         <div className="iso-hud-row" title="Calor levado pela água (portas traseiras e DLC) / capacidade das CDUs"><Droplets size={13} /> {U.fmtNum(snap.liquid.demandKW, 1)} / {U.fmtNum(snap.liquid.capKW, 0)} kW água
           <span className={'iso-bar ' + tone(snap.liquid.capKW ? snap.liquid.demandKW / snap.liquid.capKW : 1)}><i style={{ width: Math.min(100, (snap.liquid.capKW ? snap.liquid.demandKW / snap.liquid.capKW : 1) * 100) + '%' }} /></span></div>
       )}
-      <div className="iso-hud-row"><Thermometer size={13} /> Sala {U.fmtNum(snap.roomTemp, 1)} °C · PUE {U.fmtNum(snap.pue, 2)}</div>
+      {state.thermal.hallTemps && (state.room.halls || []).length
+        ? <div className="iso-hud-row" title="Cada hall tem o seu ar: o calor de um não passa para o outro"><Thermometer size={13} /> {state.thermal.hallTemps.map((v, k) => (k ? state.room.halls[k - 1].name.replace('Hall ', '') : 'A') + ' ' + U.fmtNum(v, 1) + '°').join(' · ')} · PUE {U.fmtNum(snap.pue, 2)}</div>
+        : <div className="iso-hud-row"><Thermometer size={13} /> Sala {U.fmtNum(snap.roomTemp, 1)} °C · PUE {U.fmtNum(snap.pue, 2)}</div>}
       {state.power.mode !== 'utility' && <div className={'iso-hud-mode ' + (state.power.mode === 'blackout' ? 'red' : 'amber')}>{mode.label || state.power.mode}</div>}
-    </div>
+    </button>
   );
 }
 
@@ -94,6 +187,26 @@ export default function FloorPlan() {
   const drag = useRef(null);
   const [hover, setHover] = useState(null); // { tile, id, px, py }
   const [, force] = useState(0);
+  const [cctv, setCctv] = useState(false);
+  const [cinema, setCinema] = useState(false);
+  const [styleOpen, setStyleOpen] = useState(false);
+  const [cut, setCut] = useState(null);
+  const cutRef = useRef(setCut); cutRef.current = setCut;
+  const enterCinema = () => {
+    if (cine.on) return;
+    play('toggle'); ui.select(null); setHover(null);
+    cine.on = true; cine.shot = null; cine.saved = { ...camStore };
+    document.body.classList.add('cinema-mode'); setCinema(true);
+  };
+  const exitCinema = () => {
+    if (!cine.on) return;
+    cine.on = false; cine.shot = null;
+    if (cine.saved) camStore = { ...cine.saved };
+    document.body.classList.remove('cinema-mode'); setCinema(false); setCut(null); force((n) => n + 1);
+  };
+  useEffect(() => () => { if (cine.on) { cine.on = false; document.body.classList.remove('cinema-mode'); if (cine.saved) camStore = { ...cine.saved }; } }, []);
+  useEffect(() => ambientEnter(), []);
+  ambientLevel(snap.supplyKW ? snap.totalKW / snap.supplyKW : 0);
 
   live.current = { state, snap, opts: { hover: hover && hover.tile, hoverId: hover && hover.id, selection: ui.selection, buildModel: ui.buildModel, heatmap: ui.heatmap, reduced: reducedMotion } };
 
@@ -111,6 +224,7 @@ export default function FloorPlan() {
     const loop = (t) => {
       const c = canvasRef.current, L = live.current;
       if (c && camStore) {
+        if (cine.on) directCinema(L.state, t, c.clientWidth, c.clientHeight, (x) => cutRef.current(x));
         if (camAnim) {
           const k = 0.16;
           for (const p of ['zoom', 'px', 'py']) camStore[p] += (camAnim[p] - camStore[p]) * k;
@@ -153,6 +267,8 @@ export default function FloorPlan() {
     const f = I.floorById(state, dev ? dev.rackId : id);
     if (!f || !view) return;
     const isRack = EQ[f.model].category === 'rack';
+    let fx = f.x, fy = f.y;
+    if (EQ[f.model].category === 'generator') { const g = genTile(state, view, f.id); if (!g) return; [fx, fy] = g; }
     const z0 = camStore.zoom, z1 = Math.max(z0, isRack ? 7 : 2.6);
     let hz = 0.6;
     if (isRack) {
@@ -163,7 +279,7 @@ export default function FloorPlan() {
       const hi = devs.length ? Math.max(...devs.map((d) => d.u - 1 + EQ[d.model].units)) : units;
       hz = rackH(f) * (0.05 + (((lo + hi) / 2) / units) * 0.9);
     }
-    const sp = view.P(f.x + 0.5, f.y + 0.5, BASE_TH * z0 * hz);
+    const sp = view.P(fx + 0.5, fy + 0.5, BASE_TH * z0 * hz);
     const px = camStore.px + (c.clientWidth / 2 - sp[0]), py = camStore.py + (c.clientHeight / 2 - sp[1]);
     camAnim = { zoom: z1, px: px * (z1 / z0), py: py * (z1 / z0) };
   };
@@ -177,7 +293,9 @@ export default function FloorPlan() {
       if (e.target.closest && e.target.closest('input, textarea, select, .term')) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
-      if (k === 'q') rotate(-1);
+      if (cine.on) { if (k === 'escape' || k === 'c') { e.preventDefault(); e.stopImmediatePropagation(); exitCinema(); } return; }
+      if (k === 'c') enterCinema();
+      else if (k === 'q') rotate(-1);
       else if (k === 'e') rotate(1);
       else if (k === '+' || k === '=') zoomBtn(1.2);
       else if (k === '-') zoomBtn(1 / 1.2);
@@ -225,14 +343,18 @@ export default function FloorPlan() {
     const [X, Y] = local(e);
     const p = probe(X, Y);
     if (ui.buildModel) {
-      if (!p.tile) return;
-      const r = act(DCT.sim.infra.placeFloor(state, ui.buildModel, p.tile.x, p.tile.y), { sound: 'place' });
+      const toYard = EQ[ui.buildModel].category === 'generator';
+      if (!p.tile && !toYard) return;
+      const tile = p.tile || { x: 0, y: 0 };
+      const r = act(DCT.sim.infra.placeFloor(state, ui.buildModel, tile.x, tile.y), { sound: 'place' });
       if (r.ok) {
         if (!DCT.sim.infra.inventoryCount(state, ui.buildModel)) ui.setBuildModel(null);
         if (EQ[DCT.sim.infra.floorById(state, r.id).model].category === 'rack') ui.select(r.id);
       }
       return;
     }
+    if (p.id && p.id.startsWith('tech:')) return;
+    if (p.id === 'door') { play('click'); ui.setView('office'); return; }
     const id = p.id || (p.tile && (DCT.sim.infra.floorAt(state, p.tile.x, p.tile.y) || {}).id) || null;
     if (id) play('click');
     ui.select(id);
@@ -267,24 +389,65 @@ export default function FloorPlan() {
         </button>
       </div>
 
-      <div className={'floor-wrap iso-wrap' + (ui.buildModel ? ' building' : '') + (dragging ? ' panning' : '')} ref={wrapRef} onMouseLeave={() => setHover(null)}>
+      <div className={'floor-wrap iso-wrap' + (ui.buildModel ? ' building' : '') + (dragging ? ' panning' : '') + (cctv ? ' cctv' : '')} ref={wrapRef} onMouseLeave={() => setHover(null)}>
         <canvas ref={canvasRef}
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}
-          onDoubleClick={(e) => { if (ui.buildModel) return; const [X, Y] = local(e); const p = probe(X, Y); const id = p.id || (p.tile && (DCT.sim.infra.floorAt(state, p.tile.x, p.tile.y) || {}).id); if (id) focus(id); }}
+          onDoubleClick={(e) => { if (ui.buildModel) return; const [X, Y] = local(e); const p = probe(X, Y); if (p.id === 'door' || (p.id && p.id.startsWith('tech:'))) return; const id = p.id || (p.tile && (DCT.sim.infra.floorAt(state, p.tile.x, p.tile.y) || {}).id); if (id) focus(id); }}
           onContextMenu={(e) => { e.preventDefault(); ui.setBuildModel(null); }} />
-        <Hud state={state} snap={snap} />
+        <Hud state={state} snap={snap} onOpen={() => { play('click'); ui.select(ui.selection === 'room' ? null : 'room'); }} />
         <div className="iso-cam">
           <button onClick={() => rotate(-1)} title="Girar (Q)"><RotateCcw size={16} /></button>
           <button onClick={() => rotate(1)} title="Girar (E)"><RotateCw size={16} /></button>
           <button onClick={() => zoomBtn(1.2)} title="Aproximar (+)"><ZoomIn size={16} /></button>
           <button onClick={() => zoomBtn(1 / 1.2)} title="Afastar (−)"><ZoomOut size={16} /></button>
           <button onClick={fit} title="Enquadrar (F)"><Maximize size={16} /></button>
+          <button className={cctv ? 'on' : ''} onClick={() => { play('toggle'); setCctv(!cctv); }} title="Câmera de segurança"><Cctv size={16} /></button>
+          <button onClick={enterCinema} title="Modo cinema (C)"><Film size={16} /></button>
+          <button className={styleOpen ? 'on' : ''} onClick={() => { play('click'); setStyleOpen(!styleOpen); }} title="Estilo da sala"><Palette size={16} /></button>
         </div>
+        {styleOpen && (
+          <div className="iso-style-menu">
+            <div className="iso-style-head">Estilo da sala</div>
+            {ROOM_STYLES.map((s) => {
+              const cur = ((state.company && state.company.roomStyle) || 'classic') === s.id;
+              return (
+                <button key={s.id} className={'iso-style-opt' + (cur ? ' on' : '')} onClick={() => { act(DCT.sim.company.setRoomStyle(state, s.id), { sound: 'toggle' }); }}>
+                  <span className="iso-style-sw">{s.swatch.map((c, i) => <i key={i} style={{ background: c }} />)}</span>
+                  <span>{s.name}</span>
+                  {cur && <Check size={14} />}
+                </button>
+              );
+            })}
+            <p className="iso-style-note">O nível da instalação também muda a sala: piso elevado a partir do nível 2, faixas de circulação na colocation e luz na cor da empresa no hyperscale.</p>
+          </div>
+        )}
         <div className={'iso-hint' + (buildName ? ' build' : '')}>
           {buildName
-            ? <>Posicionando <b>{buildName}</b> — clique num piso livre · botão direito ou <kbd>Esc</kbd> cancela</>
+            ? EQ[ui.buildModel].category === 'generator'
+              ? <>Instalando <b>{buildName}</b> no pátio externo — clique em qualquer lugar · botão direito ou <kbd>Esc</kbd> cancela</>
+              : <>Posicionando <b>{buildName}</b> — clique num piso livre · botão direito ou <kbd>Esc</kbd> cancela</>
             : <>Clique seleciona · duplo clique aproxima · arraste move · roda = zoom · <kbd>Q</kbd>/<kbd>E</kbd> giram</>}
         </div>
+        {cctv && (
+          <div className="cctv-overlay">
+            <span className="cctv-rec"><i />REC</span>
+            <span className="cctv-cam">CAM 01 · SALA DE SERVIDORES</span>
+            <span className="cctv-time">{U.fmtDate(state.time.hour)}</span>
+          </div>
+        )}
+        {cinema && (
+          <div className="cinema-overlay" onPointerDown={(e) => { e.stopPropagation(); exitCinema(); }}>
+            <div className="cine-bar top" /><div className="cine-bar bottom" />
+            {cut && <div key={'c' + cut.key} className="cine-cut" />}
+            {cut && (
+              <div key={'t' + cut.key} className="cine-title" style={{ animationDuration: cut.dur + 'ms' }}>
+                <b>{cut.title}</b>
+                <span>{DCT.sim.company.name(state)} · {U.fmtDate(state.time.hour)}</span>
+              </div>
+            )}
+            <div className="cine-hint">Modo cinema · <kbd>Esc</kbd> ou clique para sair</div>
+          </div>
+        )}
         {ui.heatmap && (
           <div className="iso-heat-legend"><span>18 °C</span><i /><span>42 °C</span></div>
         )}

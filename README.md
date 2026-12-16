@@ -39,7 +39,7 @@ Num jogo novo, primeiro dê identidade à sua empresa: nome (ou sorteie um), fun
 
 Depois, escolha **Começar com tutorial**. Com o tempo pausado, ele leva da sala vazia ao primeiro contrato em 13 passos: comprar e posicionar o rack, comprar e instalar roteador, switch e servidor, contratar o link, colocar o servidor no ar, refrigerar a sala, instalar a UPS e assinar o primeiro contrato. Cada passo destaca onde clicar (menu, site da DCNet, produto, ferramenta da planta, estoque do rack ou botão de aceitar), tem um botão *Mostrar onde* e conclui sozinho quando o jogo detecta a ação. O cartão pode ser minimizado ou encerrado, e o botão **Tutorial** no rodapé do menu recomeça, pulando o que já foi feito.
 
-1. **Compras (DCNet)**: é a internet do jogo, com abas, barra de endereço, favoritos e carrinho. Compre racks, refrigeração e energia na distribuidora **InfraMax** (APC, Vertiv, Schneider, Stemac, Cummins), servidores nos sites da **Dell**, **HPE**, **Lenovo** e **Supermicro** e equipamentos de rede na **Cisco**, **MikroTik** e **Juniper**. Servidores vêm com presets ou são montados no configurador: processador, quantidade de CPUs, memória, discos, RAID e fontes. O **ServerBazar** vende usados mais baratos, com laudo e risco de defeito; a **PeçaCerta** vende CPU, memória, discos e fontes para upgrade; a operadora **FibraNet** vende o link de internet e blocos IPv4. A **Intranet** mostra o estoque já comprado.
+1. **Compras (DCNet)**: é a internet do jogo, com abas, barra de endereço, favoritos e carrinho. Compre racks, refrigeração e energia na distribuidora **Ingram Micro** (APC, Vertiv, Schneider, Stemac, Cummins), servidores nos sites da **Dell**, **HPE**, **Lenovo** e **Supermicro** e equipamentos de rede na **Cisco**, **MikroTik** e **Juniper**. Servidores vêm com presets ou são montados no configurador: processador, quantidade de CPUs, memória, discos, RAID e fontes. O **ServerBazar** vende usados mais baratos, com laudo e risco de defeito; a **PeçaCerta** vende CPU, memória, discos e fontes para upgrade; a operadora **FibraNet** vende o link de internet e blocos IPv4. A **Intranet** mostra o estoque já comprado.
 2. **Construção**: posicione o rack na planta isométrica (gire com `Q`/`E`, roda do mouse dá zoom e o botão *Calor* mostra o mapa térmico). Clique no rack e instale os equipamentos pelo painel à direita. A elevação do rack mostra a frente (discos) e a traseira (fontes, placas de rede) de cada equipamento, com LEDs e falhas visíveis. Pelo painel de detalhes de um servidor dá para fazer upgrade de hardware com as peças compradas.
 3. **Contratos**: aceite ofertas escolhendo em qual servidor cada cliente será hospedado. Cada cliente vira um *tenant* com VLAN, rede privada e IPv4 públicos próprios.
 4. **DCIM / IPAM** (inspirado no NetBox): topologia, dispositivos, cabos (interface a interface), circuitos da operadora, alimentação A/B das PDUs, prefixos, IPs, VLANs e tenants. Com o cabeamento automático ligado, cada equipamento instalado já sai conectado; dá para refazer tudo à mão.
@@ -91,14 +91,14 @@ Hospitais e clientes de IA de visão e inferência só fecham a partir do nível
 
 ## Concorrentes
 
-Quatro empresas fictícias disputam os mesmos clientes da região:
+Quatro empresas reais (com números inventados pelo jogo) disputam os mesmos clientes da região:
 
 | Empresa | Foco | Preço | Reputação |
 |---|---|---|---|
-| Nimbo Hosting | pequenas empresas, lojas virtuais, startups | 16% abaixo | 48 |
-| Vértice Cloud | empresas em crescimento, hospitais, visão computacional | 3% abaixo | 62 |
-| Atalaia Colocation | corporações, hospitais, bancos e governo | 18% acima | 78 |
-| Órbita Compute | clientes de IA | 6% acima | 66 |
+| Locaweb | pequenas empresas, lojas virtuais, startups | 16% abaixo | 48 |
+| Magalu Cloud | empresas em crescimento, hospitais, visão computacional | 3% abaixo | 62 |
+| Ascenty | corporações, hospitais, bancos e governo | 18% acima | 78 |
+| CoreWeave | clientes de IA | 6% acima | 66 |
 
 - **Propostas disputadas**: a oferta mostra quem também propôs e por quanto. Você escolhe o seu preço (de 40% de desconto a 15% acima do pedido) e vê a chance de fechar antes de enviar. O cliente pesa reputação, preço e histórico de SLA, e decide na hora. Se você demora, ele pode fechar com um rival antes. Até o primeiro contrato não há disputa.
 - **Clientes que saem**: na renovação, quem teve violação de SLA ou recebe oferta mais barata pode ir para um concorrente. Uma violação grave pode fazer o cliente rescindir na hora.
@@ -242,7 +242,7 @@ Os valores de balanceamento estão em `src/game/data/` (`config.js`, `hardware.j
 
 As ilustrações de equipamentos (`src/components/EquipmentArt.jsx`), peças avulsas (`src/components/PartArt.jsx`) e prédios de cada nível (`src/components/BuildingArt.jsx`) são SVG próprios, desenhados para o projeto, e refletem a configuração e o estado de cada equipamento.
 
-Nos sites da DCNet, os fabricantes reais aparecem com o símbolo da marca, extraído do [Simple Icons](https://simpleicons.org) (dados SVG sob CC0). As marcas pertencem aos seus donos e são usadas apenas para identificar os produtos; o projeto não tem relação com essas empresas. A distribuidora, o marketplace, a loja de peças e a operadora são fictícios, e os endereços usam o esquema `dcnet://`, que não existe fora do jogo.
+Nos sites da DCNet, os fabricantes reais aparecem com o símbolo da marca, extraído do [Simple Icons](https://simpleicons.org) (dados SVG sob CC0). As marcas pertencem aos seus donos e são usadas apenas para identificar os produtos; o projeto não tem relação com essas empresas. Distribuidora, marketplace, loja de peças, operadora, concorrentes e clientes também usam nomes reais; preços, apagões, promoções e notícias envolvendo essas empresas são inventados pela simulação. Os endereços usam o esquema `dcnet://`, que não existe fora do jogo.
 
 Para usar fotos de equipamentos, coloque as imagens em `public/images/equipment/` e registre-as em `manifest.json` (veja o `LEIA-ME.md` da pasta).
 

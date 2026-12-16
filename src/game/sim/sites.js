@@ -36,7 +36,7 @@ DCT.sim.sites = (function () {
   const START_TIER = 2;
   /** Campos do estado que pertencem a cada site. */
   const LOCAL = ['room', 'floor', 'devices', 'inventory', 'isp', 'cables', 'ipam', 'ifDown', 'syslog', 'vmOff', 'clusters', 'migrations',
-    'power', 'thermal', 'contracts', 'incidents', 'security', 'samples', 'staff'];
+    'power', 'thermal', 'contracts', 'incidents', 'security', 'samples', 'staff', 'weather'];
   const rad = (d) => (d * Math.PI) / 180;
 
   const api = {
@@ -200,7 +200,7 @@ DCT.sim.sites = (function () {
     },
 
     // ---------------- Custos do site ativo ----------------
-    rent(state) { return api.tierLevel(state).rent * (api.isHq(state) ? 1 : api.rentFactor(state, api.cityOf(state))); },
+    rent(state) { return api.tierLevel(state).rent * (api.isHq(state) ? 1 : api.rentFactor(state, api.cityOf(state))) + (DCT.sim.halls ? DCT.sim.halls.rent(state) : 0); },
     powerMult(state) { return api.isHq(state) ? 1 : api.powerFactor(state, api.cityOf(state)); },
     coolingMult(state) { return api.isHq(state) ? 1 : api.coolingFactor(state, api.cityOf(state)); },
 
@@ -278,6 +278,7 @@ DCT.sim.sites = (function () {
       E.build = null;
       if (E.planned === b.city) E.planned = null;
       const L = LV()[START_TIER - 1];
+      if (DCT.sim.achievements) DCT.sim.achievements.note(state, 'build', 'Novo data center em ' + api.label(b.city));
       DCT.log(state, 'success', 'Novo data center inaugurado em ' + api.label(b.city) + ': sala ' + L.room.w + '×' + L.room.h + ' e ' + U().fmtNum(L.supplyKW) + ' kW de entrada. Troque de site no topo da tela para equipá-lo.');
       const co = DCT.sim.company.ensure(state);
       if (state.rivals) DCT.sim.rivals.news(state, 'player', 'expansion', co.name + ' inaugura data center em ' + api.label(b.city) + '.');
@@ -310,8 +311,7 @@ DCT.sim.sites = (function () {
       DCT.sim.economy.expense(state, 'Obras e expansão', cost, { capex: true });
       m.tier = nx.id;
       api.withSite(state, id, () => {
-        state.room.width = Math.max(state.room.width, nx.room.w);
-        state.room.height = Math.max(state.room.height, nx.room.h);
+        DCT.sim.halls.resizeBase(state, nx.room.w, nx.room.h);
         state.room.baseSupplyKW = Math.max(state.room.baseSupplyKW, nx.supplyKW);
         DCT.log(state, 'success', 'Site ampliado para ' + nx.name + ': sala ' + nx.room.w + '×' + nx.room.h + ' e ' + U().fmtNum(nx.supplyKW) + ' kW de entrada.');
       });

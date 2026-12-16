@@ -61,6 +61,7 @@ DCT.sim.hw = (function () {
       const errs = [];
       if (!m || m.category !== 'server') return ['Modelo de servidor inválido.'];
       if (!c) return ['Configuração ausente.'];
+      if (c.os && !HW.os[c.os]) errs.push('Sistema operacional inválido.');
       const cpu = HW.cpus[c.cpu], mem = HW.memory[c.mem], drv = HW.drives[c.drive], raid = HW.raid[c.raid], psu = HW.psus[c.psu];
       if (!cpu) errs.push('Selecione um processador.');
       else if (cpu.socket !== m.cpuSocket) errs.push(cpu.name + ' usa soquete ' + cpu.socket + '; o ' + m.name + ' usa ' + m.cpuSocket + '.');
@@ -128,10 +129,59 @@ DCT.sim.hw = (function () {
         psuRedundant: c.psuCount >= 2,
         psuCapW: api.psuCapacityW(c),
         price: api.configPrice(item.model, c),
+        os: api.osId(c),
       };
     },
 
+    /** Sistema operacional da configuração (saves antigos: Ubuntu). */
+    osId(c) { return c && c.os && HW.os[c.os] ? c.os : 'ubuntu'; },
+    osOf(c) { return HW.os[api.osId(c)]; },
+    isWindows(dev) { return !!(dev && dev.config && api.osOf(dev.config).family === 'windows'); },
+    /** Windows: 'desktop' (Desktop Experience, com interface) ou 'core' (Server Core, só PowerShell). */
+    winUi(c) { return c && c.winUi === 'core' ? 'core' : 'desktop'; },
+    hasGui(dev) { return api.isWindows(dev) && api.winUi(dev.config) === 'desktop'; },
+    /** Licença perpétua do SO: por núcleo físico, com o mínimo de 16 núcleos por servidor. */
+    osLicense(c) {
+      const os = api.osOf(c);
+      if (!os.licensePerCore) return 0;
+      return os.licensePerCore * Math.max(HW.OS_MIN_CORES, HW.cpus[c.cpu].cores * c.cpuCount);
+    },
+    /**
+     * Reinstala o SO de um servidor sem clientes: paga a licença nova (a antiga não é
+     * reaproveitada) e o servidor fica 2 h fora instalando. Fora de cluster: o hypervisor muda.
+     */
+    reinstallOs(state, devId, osId, ui) {
+      const d = DCT.sim.infra.deviceById(state, devId);
+      if (!d || EQ[d.model].category !== 'server') return { ok: false, msg: 'Servidor inválido.' };
+      if (!HW.os[osId]) return { ok: false, msg: 'Sistema operacional inválido.' };
+      const win = HW.os[osId].family === 'windows';
+      const newUi = win ? (ui === 'core' ? 'core' : 'desktop') : undefined;
+      if (api.osId(d.config) === osId && (!win || api.winUi(d.config) === newUi)) return { ok: false, msg: d.name + ' já roda ' + HW.os[osId].short + '.' };
+      if (state.contracts.some((c) => c.serverId === devId)) return { ok: false, msg: 'Migre os clientes de ' + d.name + ' antes de reinstalar o sistema.' };
+      if (DCT.sim.virt.clusterOf(state, devId)) return { ok: false, msg: 'Tire ' + d.name + ' do cluster antes de reinstalar o sistema.' };
+      const cost = api.osLicense(Object.assign({}, d.config, { os: osId }));
+      if (state.money < cost) return { ok: false, msg: 'Saldo insuficiente para a licença (' + U.fmtMoney(cost) + ').' };
+      if (cost) DCT.sim.economy.expense(state, 'Equipamentos', cost, { capex: true });
+      d.config = Object.assign({}, d.config, { os: osId });
+      if (win) d.config.winUi = newUi; else delete d.config.winUi;
+      d.bootAt = state.time.hour;
+      d.bootUntil = state.time.hour + 2;
+      d.osInstall = true;
+      DCT.log(state, 'info', d.name + ': instalando ' + HW.os[osId].name + (win ? (newUi === 'core' ? ' (Server Core)' : ' (Desktop Experience)') : '') + (cost ? ' (licença ' + U.fmtMoney(cost) + ')' : '') + '. Volta em 2 h.');
+      return { ok: true, msg: 'Instalando ' + HW.os[osId].short + ' em ' + d.name + '.' };
+    },
+
+    /** Assinaturas mensais de SO dos servidores instalados (ex.: RHEL). */
+    osMonthly(state) {
+      let t = 0;
+      for (const d of state.devices) if (d.config && EQ[d.model].category === 'server') t += api.osOf(d.config).monthly || 0;
+      return t;
+    },
+
     configPrice(modelId, c) {
+      return api.hardwarePrice(modelId, c) + api.osLicense(c);
+    },
+    hardwarePrice(modelId, c) {
       return EQ[modelId].cost
         + HW.cpus[c.cpu].price * c.cpuCount
         + HW.memory[c.mem].price * c.memCount
@@ -171,8 +221,9 @@ DCT.sim.hw = (function () {
         disks: c.driveCount + '× ' + drv.name + ' (' + drv.iface + ' ' + drv.media + ')',
         raid: raid.name + ' — útil ' + U.fmtStorage(s.storageGB) + ' de ' + U.fmtStorage(s.rawGB),
         psu: c.psuCount + '× ' + psu.name + (c.psuCount > 2 ? ' (N+N: ' + Math.floor(c.psuCount / 2) + ' fontes seguram a carga)' : c.psuCount >= 2 ? ' (redundante 1+1)' : ' (sem redundância)'),
+        os: api.osOf(c).name + (api.osLicense(c) ? ' (licença ' + U.fmtMoney(api.osLicense(c)) + ')' : api.osOf(c).monthly ? ' (' + U.fmtMoney(api.osOf(c).monthly) + '/mês)' : ' (grátis)'),
         gpu: s.gpus ? c.gpuCount + '× ' + HW.gpus[c.gpu].name + ' (' + HW.gpus[c.gpu].memGB + ' GB ' + HW.gpus[c.gpu].mem + ', ' + HW.gpus[c.gpu].tdp + ' W)' : null,
-        short: (s.gpus ? s.gpus + '× ' + HW.gpus[c.gpu].name.replace(/^(NVIDIA|AMD Instinct) /, '') + ' · ' : '') + s.vcpu + ' vCPU · ' + U.fmtRam(s.ramGB) + ' · ' + U.fmtStorage(s.storageGB) + ' ' + HW.raid[c.raid].name.split(' (')[0],
+        short: (s.gpus ? s.gpus + '× ' + HW.gpus[c.gpu].name.replace(/^(NVIDIA|AMD Instinct) /, '') + ' · ' : '') + s.vcpu + ' vCPU · ' + U.fmtRam(s.ramGB) + ' · ' + U.fmtStorage(s.storageGB) + ' ' + HW.raid[c.raid].name.split(' (')[0] + ' · ' + api.osOf(c).short,
       };
     },
 

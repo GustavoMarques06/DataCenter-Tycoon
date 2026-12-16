@@ -70,6 +70,8 @@ DCT.sim.economy = (function () {
       const ipCost = DCT.sim.dcim.monthlyIpCost(state);
       if (ipCost) api.expense(state, 'Blocos IPv4', ipCost / days);
       api.expense(state, 'Manutenção', (DCT.sim.infra.installedValue(state) * cfg.MAINTENANCE_RATE) / days);
+      const subs = DCT.sim.hw.osMonthly(state);
+      if (subs) api.expense(state, 'Licenças de software', subs / days);
     },
 
     /** Insolvência: dias seguidos com saldo negativo levam à falência. */
@@ -99,8 +101,9 @@ DCT.sim.economy = (function () {
       const payroll = DCT.sim.staff.payroll(state);
       const internet = DCT.sim.network.monthlyCost(state) + DCT.sim.dcim.monthlyIpCost(state) + DCT.sim.security.monthlyCost(state);
       const maintenance = DCT.sim.infra.installedValue(state) * cfg.MAINTENANCE_RATE;
-      const expenses = energy + rent + internet + maintenance + payroll;
-      return { revenue, energy, rent, internet, maintenance, payroll, expenses, profit: revenue - expenses };
+      const licenses = DCT.sim.hw.osMonthly(state);
+      const expenses = energy + rent + internet + maintenance + payroll + licenses;
+      return { revenue, energy, rent, internet, maintenance, payroll, licenses, expenses, profit: revenue - expenses };
     },
 
     /** Estimativa de receitas e despesas mensais da empresa (todos os sites). */

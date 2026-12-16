@@ -23,7 +23,7 @@ const V = DCT.sim.virt;
 const TYPES = DCT.data.clientTypes;
 const HEALTH_TONE = ['green', 'amber', 'red'];
 const MODE_LABEL = { live: 'Live (Ceph)', block: 'Live + disco', cold: 'A frio' };
-const TYPE_COLOR = { small_biz: '#38bdf8', ecommerce: '#a78bfa', startup: '#34d399', corporate: '#fbbf24', hospital: '#f472b6', bank: '#f87171', government: '#94a3b8' };
+const TYPE_COLOR = { small_biz: '#38bdf8', ecommerce: '#a78bfa', startup: '#34d399', corporate: '#fbbf24', hospital: '#f472b6', bank: '#f87171', government: '#aaa6a2' };
 const VIRT_LOG = /migra|HA:|manutenção|Ceph|[Cc]luster|evacua|fencing|standby/;
 
 function cpuLabel(d) { const g = V.cpuGen(d); return g.vendor + ' ' + g.label; }
@@ -44,7 +44,7 @@ function VmChip({ state, snap, c, board }) {
   const bad = info.level === 'error' || st !== 'running';
   const cls = 'vz-vm' + (board.selected === c.id ? ' sel' : '') + (m ? ' moving' + (m.mode === 'cold' ? ' cold' : '') : '') + (bad ? ' bad' : info.level === 'warn' ? ' warn' : '');
   return (
-    <div className={cls} draggable={!m} style={{ '--vm': TYPE_COLOR[c.type] || '#64748b' }}
+    <div className={cls} draggable={!m} style={{ '--vm': TYPE_COLOR[c.type] || '#7b7874' }}
       onDragStart={(e) => { e.dataTransfer.setData('text/plain', c.id); e.dataTransfer.effectAllowed = 'move'; board.startDrag({ kind: 'vm', id: c.id }); }}
       onDragEnd={board.endDrag}
       onClick={() => board.select(c.id)}
@@ -63,7 +63,7 @@ function GhostChip({ state, m }) {
   const c = state.contracts.find((x) => x.id === m.contract);
   if (!c) return null;
   return (
-    <div className="vz-vm ghost" style={{ '--vm': TYPE_COLOR[c.type] || '#64748b' }}>
+    <div className="vz-vm ghost" style={{ '--vm': TYPE_COLOR[c.type] || '#7b7874' }}>
       <span className="vz-vm-dot" />
       <span className="vz-vm-name">{c.client}</span>
       <span className="vz-vm-res">chegando · {Math.round(V.progress(state, m) * 100)}%</span>

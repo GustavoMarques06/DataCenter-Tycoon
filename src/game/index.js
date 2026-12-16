@@ -43,14 +43,25 @@ import './sim/virt.js';
 import './sim/market.js';
 import './sim/services.js';
 import './sim/progression.js';
+import './sim/halls.js';
 import './sim/objectives.js';
 import './sim/tutorial.js';
+import './sim/visits.js';
+import './sim/weather.js';
+import './sim/peaks.js';
+import './sim/achievements.js';
 import './sim/simulation.js';
 // Sistemas
 import './systems/save-system.js';
 // Terminal simulado
 import './terminal/core.js';
+import './terminal/vfs.js';
 import './terminal/linux.js';
+import './terminal/linuxfs.js';
+import './terminal/bash.js';
+import './terminal/pwsh.js';
+import './terminal/windows.js';
+import './terminal/winnet.js';
 import './terminal/bmc.js';
 import './terminal/netos.js';
 import './terminal/cluster.js';

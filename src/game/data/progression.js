@@ -65,8 +65,8 @@ DCT.data.staff = {
     },
     fac: {
       label: 'Técnico de facilities', short: 'Facilities', salary: 5200,
-      desc: 'Elétrica e climatização: rearma PDUs e faz manutenção corretiva de ar-condicionado, CDU, UPS e gerador.',
-      handles: ['pdu_trip', 'crac_failure', 'ups_failure', 'gen_failure'],
+      desc: 'Elétrica e climatização: rearma PDUs, faz manutenção corretiva de ar-condicionado, CDU, UPS e gerador e cuida do pós-incêndio.',
+      handles: ['pdu_trip', 'crac_failure', 'ups_failure', 'gen_failure', 'fire'],
     },
   },
 

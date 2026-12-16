@@ -10,7 +10,7 @@ import { U, CFG } from '../ui/helpers';
 import { Empty } from '../components/common';
 import {
   ThermometerSun, Flag, ZapOff, ShoppingBag, ClipboardCheck, Timer, Megaphone, Presentation, Users, CalendarDays,
-  CircleCheck, CircleX, Check, Lock, ArrowRight, Hourglass, History, Rocket,
+  CircleCheck, CircleX, Check, Lock, ArrowRight, Hourglass, History, Rocket, TrendingUp, Cpu, Network,
 } from 'lucide-react';
 
 const EV = DCT.data.events;
@@ -20,6 +20,51 @@ const ICON = { heatwave: ThermometerSun, red_flag: Flag, grid_alert: ZapOff, bla
 const CICON = { ads: Megaphone, sponsor: Presentation, referral: Users };
 const DAY = CFG.HOURS_PER_DAY;
 const PAST_D = 3, AHEAD_D = 30;
+
+/** Picos de demanda do calendário: quando vêm, quem é afetado e se a estrutura aguenta. */
+function PeaksPanel({ state }) {
+  const PK = DCT.sim.peaks;
+  const list = PK.upcoming(state, 3);
+  const hist = (state.peaks && state.peaks.history) || [];
+  const h = state.time.hour;
+  return (
+    <section className="mk-panel">
+      <h3><TrendingUp size={14} /> Picos de demanda do calendário</h3>
+      <p className="muted small">Clientes afetados usam mais link e mais CPU. Com folga você cobra o tráfego extra; sem folga o cliente fica lento (e o link estourado derruba quem passa por ele).</p>
+      <div className="pk-list">
+        {list.map((u) => {
+          const R = PK.readiness(state, u);
+          const ok = R.linkOk && !R.short.length;
+          return (
+            <div key={u.id + u.h0} className={'pk-card' + (u.active ? ' live' : '') + (R.affected ? (ok ? ' ok' : ' bad') : '')}>
+              <div className="pk-head"><b>{u.label}</b><span className="muted small">{u.active ? 'agora · até ' + U.fmtDate(u.h1, false) : 'em ' + U.fmtDuration(u.h0 - h) + ' · ' + U.fmtDate(u.h0, false)}</span></div>
+              <div className="small">{u.desc}</div>
+              <div className="pk-types">{Object.entries(u.types).map(([t, m]) => <span key={t} className="co-chip">{TYPES[t] ? TYPES[t].label : t} {String(m).replace('.', ',')}×</span>)}</div>
+              {R.affected ? (
+                <div className="pk-ready">
+                  <span className={R.linkOk ? 'c-green' : 'c-red'}><Network size={12} /> Link {DCT.sim.dcim.fmtMbps(R.linkNeed)} de {DCT.sim.dcim.fmtMbps(R.linkCap)}</span>
+                  <span className={R.short.length ? 'c-red' : 'c-green'}><Cpu size={12} /> {R.short.length ? R.short.length + ' servidor(es) sem CPU sobrando: ' + R.short.slice(0, 3).join(', ') : 'CPU com folga'}</span>
+                  <span className="muted">{R.affected} cliente(s) afetados neste site</span>
+                </div>
+              ) : <div className="muted small">Nenhum cliente seu é afetado neste site.</div>}
+            </div>
+          );
+        })}
+      </div>
+      {hist.length > 0 && (
+        <ul className="ev-hist">
+          {hist.slice(0, 5).map((r) => (
+            <li key={r.id + r.at}>
+              <span className="ev-ico sm"><TrendingUp size={13} /></span>
+              <div><b>{r.label}</b><small className="muted">{U.fmtDate(r.at, false)}</small></div>
+              <p className={r.bad === 0 ? 'good' : r.rep < 0 ? 'bad' : 'ok'}>{r.bad === 0 ? 'Passou liso' : Math.round((100 * r.bad) / (r.good + r.bad)) + '% das horas com lentidão'} · {U.fmtMoney(r.fee)} de tráfego extra{r.rep ? ' · reputação ' + (r.rep > 0 ? '+' : '') + r.rep : ''}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 /** Linha do tempo: eventos e campanhas entre 3 dias atrás e 30 dias à frente. */
 function Timeline({ state, sel, setSel }) {
@@ -240,6 +285,8 @@ export default function Events() {
         <h3><CalendarDays size={14} /> Próximos 30 dias</h3>
         <Timeline state={state} sel={sel} setSel={setSel} />
       </section>
+
+      <PeaksPanel state={state} />
 
       <section>
         {ordered.length ? (

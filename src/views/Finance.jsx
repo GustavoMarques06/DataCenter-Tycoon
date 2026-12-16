@@ -58,6 +58,7 @@ export default function Finance() {
     ...(est.payroll > 0 ? [{ label: 'Equipe', value: -est.payroll, note: (many ? SI.sum(state, (b) => DCT.sim.staff.headcount(b)) : DCT.sim.staff.headcount(state)) + ' pessoa(s)' }] : []),
     { label: 'Link e IPs', value: -est.internet, note: 'Operadora, redundância e blocos IPv4' },
     { label: 'Manutenção', value: -est.maintenance, note: CFG.MAINTENANCE_RATE * 100 + '% do valor instalado por mês' },
+    ...(est.licenses > 0 ? [{ label: 'Licenças', value: -est.licenses, note: 'Assinaturas de sistema operacional (RHEL)' }] : []),
     { label: 'Resultado', value: est.profit, total: true, note: 'Margem ' + U.fmtNum(margin, 1) + '%' },
   ];
   return (

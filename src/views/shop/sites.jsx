@@ -1,7 +1,7 @@
 /**
  * Sites da DCNet (a "internet" do jogo). Marcas reais aparecem só como
- * texto e cor; não há logotipos. Distribuidora, marketplace de usados,
- * loja de peças e operadora são fictícios.
+ * texto e cor; não há logotipos. Distribuidora, marketplace, loja de peças
+ * e operadora também usam nomes reais, com ícones genéricos.
  */
 import { useMemo, useState } from 'react';
 import DCT from '../../game';
@@ -22,19 +22,19 @@ import {
 
 /* ---------------- Catálogo de sites ---------------- */
 export const SITES = {
-  inicio: { name: 'DCNet', url: 'dcnet://inicio', color: '#64748b', letter: '⌂', kind: 'home' },
+  inicio: { name: 'DCNet', url: 'dcnet://inicio', color: '#7b7874', letter: '⌂', kind: 'home' },
   dell: { name: 'Dell Technologies', url: 'dcnet://dell/servidores', color: '#0a6ebd', letter: 'D', kind: 'vendor', vendor: 'Dell', group: 'Fabricantes de servidores', tagline: 'Servidores PowerEdge para todo porte de operação', ship: 'Entrega em 1 dia útil' },
   hpe: { name: 'HPE', url: 'dcnet://hpe/proliant', color: '#01a982', letter: 'H', kind: 'vendor', vendor: 'HPE', group: 'Fabricantes de servidores', tagline: 'Servidores ProLiant com iLO', ship: 'Entrega em 1 dia útil' },
   lenovo: { name: 'Lenovo Data Center', url: 'dcnet://lenovo/thinksystem', color: '#e2231a', letter: 'L', kind: 'vendor', vendor: 'Lenovo', group: 'Fabricantes de servidores', tagline: 'ThinkSystem: confiabilidade e XClarity', ship: 'Entrega em 1 dia útil' },
   supermicro: { name: 'Supermicro', url: 'dcnet://supermicro/servidores', color: '#3d7bd9', letter: 'S', kind: 'vendor', vendor: 'Supermicro', group: 'Fabricantes de servidores', tagline: 'Servidores densos com ótimo custo-benefício', ship: 'Entrega em 1 dia útil' },
   cisco: { name: 'Cisco', url: 'dcnet://cisco/switches', color: '#049fd9', letter: 'C', kind: 'vendor', vendor: 'Cisco', group: 'Rede', tagline: 'Catalyst, Nexus e roteadores ASR' },
-  mikrotik: { name: 'MikroTik', url: 'dcnet://mikrotik/produtos', color: '#7a8796', letter: 'M', kind: 'vendor', vendor: 'MikroTik', group: 'Rede', tagline: 'RouterOS: switches e roteadores acessíveis' },
+  mikrotik: { name: 'MikroTik', url: 'dcnet://mikrotik/produtos', color: '#8b8885', letter: 'M', kind: 'vendor', vendor: 'MikroTik', group: 'Rede', tagline: 'RouterOS: switches e roteadores acessíveis' },
   juniper: { name: 'Juniper Networks', url: 'dcnet://juniper/roteamento', color: '#84b135', letter: 'J', kind: 'vendor', vendor: 'Juniper', group: 'Rede', tagline: 'Roteamento de borda MX' },
-  inframax: { name: 'InfraMax Distribuidora', url: 'dcnet://inframax.com/infra', color: '#f59e0b', letter: 'I', kind: 'infra', group: 'Infraestrutura', tagline: 'Racks, refrigeração e energia: APC, Vertiv, Schneider, Stemac, Cummins' },
-  serverbazar: { name: 'ServerBazar', url: 'dcnet://serverbazar.com/anuncios', color: '#eab308', letter: 'B', kind: 'used', group: 'Mercados', tagline: 'Usados e seminovos de empresas e leilões. Compre por sua conta e risco.' },
-  pecacerta: { name: 'PeçaCerta', url: 'dcnet://pecacerta.com/pecas', color: '#22d3ee', letter: 'P', kind: 'parts', group: 'Mercados', tagline: 'Processadores, memória, discos e fontes para upgrade' },
-  fibranet: { name: 'FibraNet Telecom', url: 'dcnet://fibranet.com/empresas', color: '#a855f7', letter: 'F', kind: 'isp', group: 'Serviços', tagline: 'Link dedicado com SLA para data centers' },
-  estoque: { name: 'Intranet — Estoque', url: 'dcnet://intranet/estoque', color: '#94a3b8', letter: 'E', kind: 'stock', group: 'Intranet', tagline: 'O que a empresa já comprou e ainda não instalou' },
+  inframax: { name: 'Ingram Micro', url: 'dcnet://ingrammicro.com.br/datacenter', color: '#f59e0b', letter: 'I', kind: 'infra', group: 'Infraestrutura', tagline: 'Racks, refrigeração e energia: APC, Vertiv, Schneider, Stemac, Cummins' },
+  serverbazar: { name: 'Mercado Livre', url: 'dcnet://mercadolivre.com.br/servidores', color: '#eab308', letter: 'B', kind: 'used', group: 'Mercados', tagline: 'Usados e seminovos de empresas e leilões. Compre por sua conta e risco.' },
+  pecacerta: { name: 'KaBuM!', url: 'dcnet://kabum.com.br/hardware', color: '#22d3ee', letter: 'P', kind: 'parts', group: 'Mercados', tagline: 'Processadores, memória, discos e fontes para upgrade' },
+  fibranet: { name: 'Embratel', url: 'dcnet://embratel.com.br/empresas', color: '#a855f7', letter: 'F', kind: 'isp', group: 'Serviços', tagline: 'Link dedicado com SLA para data centers' },
+  estoque: { name: 'Intranet — Estoque', url: 'dcnet://intranet/estoque', color: '#aaa6a2', letter: 'E', kind: 'stock', group: 'Intranet', tagline: 'O que a empresa já comprou e ainda não instalou' },
 };
 const FLOOR_CATS = ['rack', 'cooling', 'ups', 'panel', 'generator'];
 const CAT_LABEL = { server: 'Servidores', switch: 'Switches', router: 'Roteadores', rack: 'Racks', cooling: 'Refrigeração', ups: 'UPS / Nobreak', panel: 'Quadros elétricos', generator: 'Geradores' };
@@ -62,9 +62,9 @@ export function Home({ state, go }) {
     }
     for (const l of DCT.sim.market.listings(state)) if ((EQ[l.model].name + ' usado').toLowerCase().includes(ql)) results.push({ site: 'serverbazar', title: EQ[l.model].name + ' — usado (' + U.fmtNum(l.years, 1) + ' anos)', sub: 'ServerBazar · ' + U.fmtMoney(l.price) + ' · ' + l.seller });
     for (const [k, tbl] of Object.entries({ cpu: DCT.data.hw.cpus, mem: DCT.data.hw.memory, drive: DCT.data.hw.drives, psu: DCT.data.hw.psus })) {
-      for (const [pid, p] of Object.entries(tbl)) if (p.name.toLowerCase().includes(ql)) results.push({ site: 'pecacerta', title: p.name, sub: 'PeçaCerta · ' + U.fmtMoney(p.price) });
+      for (const [pid, p] of Object.entries(tbl)) if (p.name.toLowerCase().includes(ql)) results.push({ site: 'pecacerta', title: p.name, sub: 'KaBuM! · ' + U.fmtMoney(p.price) });
     }
-    if ('internet link fibra banda'.includes(ql)) results.push({ site: 'fibranet', title: 'Link dedicado para empresas', sub: 'FibraNet Telecom' });
+    if ('internet link fibra banda'.includes(ql)) results.push({ site: 'fibranet', title: 'Link dedicado para empresas', sub: 'Embratel' });
   }
   return (
     <div className="dn-home">
@@ -173,7 +173,7 @@ export function StoreSite({ state, site, onCustomize, cmp, setCmp }) {
   );
 }
 
-/* ---------------- ServerBazar: usados ---------------- */
+/* ---------------- Mercado Livre: usados ---------------- */
 function Stars({ v }) {
   return <span className="sb-stars" title={v + ' de 5'}>{[1, 2, 3, 4, 5].map((i) => <Star key={i} size={11} className={v >= i - 0.25 ? 'on' : ''} />)} {U.fmtNum(v, 1)}</span>;
 }
@@ -256,7 +256,7 @@ export function UsedSite({ state }) {
   );
 }
 
-/* ---------------- PeçaCerta: peças avulsas ---------------- */
+/* ---------------- KaBuM!: peças avulsas ---------------- */
 const PART_TABS = [
   { id: 'mem', label: 'Memória', icon: MemoryStick },
   { id: 'drive', label: 'Discos', icon: HardDrive },
@@ -353,7 +353,7 @@ export function PartsSite({ state, onUpgrade }) {
   );
 }
 
-/* ---------------- FibraNet: operadora ---------------- */
+/* ---------------- Embratel: operadora ---------------- */
 export function Internet({ state, snap }) {
   const act = useAct();
   const N = DCT.sim.network;

@@ -31,6 +31,9 @@ DCT.sim.incidents = (function () {
   const HW_KINDS = new Set(['disk_failure', 'array_failure', 'psu_failure', 'memory_failure', 'memory_ce', 'gpu_failure', 'fan_failure', 'board_failure', 'cable_failure']);
   const LABOR = 350;       // mão de obra terceirizada de troca de peça, R$
   const PDU_AFR = 0.8;     // % ao ano por disjuntor de PDU
+  const FM200_RECHARGE = 18000; // recarga dos cilindros de agente limpo, R$
+  const FIRE_FROM_UPS = 0.04;   // fração das falhas de UPS que viram fuga térmica nas baterias
+  const FIRE_HOT_P = 1 / (24 * 40); // por hora, fonte de servidor com entrada de ar >= 40 °C
 
   const cfgOf = (state, inc) => {
     const d = DCT.sim.infra.deviceById(state, inc.targetId);
@@ -115,6 +118,11 @@ DCT.sim.incidents = (function () {
       title: 'Cabo com defeito', impact: 'Link físico fora do ar: o que depende dele sem caminho redundante perde a rede', effect: 'down',
       actions: [{ id: 'replace', label: 'Trocar cabo/transceiver', hours: 1, cost: (s, i) => DCT.data.dcim.cableTypes[DCT.sim.infra.entityById(s, i.targetId).type].cost + 150 }],
     },
+    fire: {
+      title: 'Princípio de incêndio', impact: 'O FM-200 disparou e apagou o fogo em segundos; o equipamento atingido está fora do ar e os cilindros precisam ser recarregados',
+      effect: 'down',
+      actions: [{ id: 'recharge', label: 'Trocar o equipamento queimado e recarregar o FM-200', hours: 10, cost: (s, i) => U.round(DCT.sim.hw.price(DCT.sim.infra.entityById(s, i.targetId)) * 0.4, 50) + FM200_RECHARGE }],
+    },
     pdu_trip: {
       title: 'Disjuntor da PDU desarmou', impact: 'Equipamentos sem fonte ligada na outra PDU desligam', effect: 'pdu', multi: true,
       actions: [{ id: 'reset', label: 'Rearmar disjuntor e verificar cargas', hours: 1, cost: () => 250 }],
@@ -123,11 +131,13 @@ DCT.sim.incidents = (function () {
     vm_crash: {
       title: 'VM do cliente travou (kernel panic no guest)', impact: 'O serviço desse cliente está fora do ar; o host segue normal', effect: 'soft', multi: true,
       terminal: 'ssh no host → virsh list --all → virsh reset <vm> (ou destroy + start)',
+      terminalWin: 'ssh no host → Get-VM → Restart-VM <vm> -Force (ou Start-VM)',
       actions: [{ id: 'support', label: 'Suporte remoto N1', hours: 2, cost: () => 300 }],
     },
     disk_full: {
       title: 'Disco do host cheio (/var 100%)', impact: 'O QEMU pausou as VMs por falta de espaço (ENOSPC)', effect: 'soft',
       terminal: 'ssh no host → df -h → journalctl --vacuum-size=500M → virsh resume <vm>',
+      terminalWin: 'ssh no host → Get-PSDrive C → Dism /Online /Cleanup-Image /StartComponentCleanup → Resume-VM <vm>',
       actions: [{ id: 'support', label: 'Suporte remoto N2', hours: 3, cost: () => 600 }],
     },
     port_errdisable: {
@@ -147,6 +157,7 @@ DCT.sim.incidents = (function () {
     host_compromise: {
       title: 'Host invadido: minerador de criptomoeda', impact: 'O minerador rouba CPU e as VMs do host ficam lentas', effect: 'dynamic',
       terminal: 'ssh no host → top (processo kdevtmpfsi) → kill -9 <pid> → crontab -l → crontab -r → apt upgrade',
+      terminalWin: 'ssh no host → Get-Process (xmrig) → Stop-Process -Name xmrig -Force → Get-ScheduledTask → Unregister-ScheduledTask <tarefa> → Install-WindowsUpdate -AcceptAll',
       actions: [{ id: 'reinstall', label: 'Reinstalar o host com imagem limpa e atualizada', hours: 6, cost: () => 1200 }],
     },
     isp_outage: {
@@ -168,6 +179,18 @@ DCT.sim.incidents = (function () {
     KINDS,
     LABOR,
 
+    /** Passo a passo pelo terminal, no dialeto do SO do host (Windows/PowerShell ou Linux). */
+    terminalHint(state, inc) {
+      const k = KINDS[inc.kind];
+      if (!k || !k.terminal) return null;
+      const dev = inc.targetId ? DCT.sim.infra.deviceById(state, inc.targetId) : null;
+      if (!dev || !dev.config || !dev.config.cpu) return k.terminal;
+      const os = DCT.sim.hw.osOf(dev.config);
+      if (os.family === 'windows') return k.terminalWin || k.terminal;
+      if (os.distro === 'rhel') return k.terminal.replace('apt upgrade', 'dnf upgrade');
+      return k.terminal;
+    },
+
     title(state, inc) {
       const ent = inc.targetId ? DCT.sim.infra.entityById(state, inc.targetId) : null;
       const k = KINDS[inc.kind];
@@ -188,6 +211,7 @@ DCT.sim.incidents = (function () {
       if (inc.kind === 'psu_failure' && inc.psu != null) t += ' PSU' + (inc.psu + 1);
       if (inc.kind === 'gpu_failure' && inc.gpu != null) t = 'GPU ' + inc.gpu + ' caiu do barramento (Xid 79)';
       if (inc.kind === 'crac_failure' && ent && EQ[ent.model].liquid) t = 'Falha na bomba da CDU';
+      if (inc.kind === 'fire') t = inc.cause === 'battery' ? 'Incêndio nas baterias (fuga térmica)' : 'Incêndio na fonte do servidor';
       return t + (ent ? ' — ' + ent.name : '');
     },
 
@@ -334,6 +358,16 @@ DCT.sim.incidents = (function () {
       if (!inc.paused.length) api.resolve(state, inc, 'Disco do host liberado e VMs retomadas em ' + DCT.sim.infra.deviceById(state, devId).name + '.');
       return 'resumed';
     },
+    /** Fogo num equipamento: o FM-200 apaga, o equipamento fica fora e a reputação sofre. */
+    fire(state, targetId, cause) {
+      if (api.activeOn(state, targetId, 'fire').length) return null;
+      const inc = api.open(state, 'fire', targetId, { cause });
+      if (!inc) return null;
+      DCT.sim.customers.changeReputation(state, -3);
+      DCT.log(state, 'warn', 'Detecção precoce de fumaça (VESDA) → alarme → descarga do FM-200 em 30 s. Fogo extinto; a sala está sendo ventilada.');
+      return inc;
+    },
+
     /** Queda da concessionária por algumas horas; genSafe: gerador testado, não falha na partida. */
     utilityOutage(state, hours, opts) {
       if (!state.power.utilityUp) return null;
@@ -437,6 +471,7 @@ DCT.sim.incidents = (function () {
         const m = EQ[d.model];
         if (d.defect && DCT.sim.market.checkDefect(state, d, api)) continue;
         const f = tempFactor(snap.rackInlet[d.rackId]) * ageFactor(d.ageHours) * (d.wear || 1) * hwX;
+        if (m.category === 'server' && snap.rackInlet[d.rackId] >= 40 && U.chance(FIRE_HOT_P)) { api.fire(state, d.id, 'psu'); continue; }
         if (m.category !== 'server') {
           if (U.chance(hourlyP(m.afr, 1) * f)) api.open(state, 'net_failure', d.id);
           continue;
@@ -490,13 +525,15 @@ DCT.sim.incidents = (function () {
         }
       }
       for (const u of infra.floorOf(state, 'ups')) {
-        if (u.status === 'ok' && U.chance(hourlyP(EQ[u.model].afr, 1) * ageFactor(u.ageHours))) api.open(state, 'ups_failure', u.id);
+        if (u.status === 'ok' && U.chance(hourlyP(EQ[u.model].afr, 1) * ageFactor(u.ageHours))) {
+          if (U.chance(FIRE_FROM_UPS)) api.fire(state, u.id, 'battery'); else api.open(state, 'ups_failure', u.id);
+        }
       }
       // Software e configuração
       for (const c of state.contracts) {
         const srv = infra.deviceById(state, c.serverId);
         if (!srv || !P.deviceRunning(state, srv)) continue;
-        if (!state.incidents.some((i) => i.kind === 'vm_crash' && i.contract === c.id && i.status !== 'resolved') && U.chance(1 / (24 * 1100))) {
+        if (!state.incidents.some((i) => i.kind === 'vm_crash' && i.contract === c.id && i.status !== 'resolved') && U.chance((1 / (24 * 1100)) * DCT.sim.hw.osOf(srv.config).softRate)) {
           api.open(state, 'vm_crash', srv.id, { contract: c.id });
         }
       }
@@ -504,7 +541,7 @@ DCT.sim.incidents = (function () {
         const hosted = state.contracts.filter((c) => c.serverId === srv.id);
         // Com Ceph os discos das VMs são RBD: encher o /var do host não pausa as VMs.
         if (!hosted.length || !P.deviceRunning(state, srv) || api.activeOn(state, srv.id, 'disk_full').length || DCT.sim.virt.cephOf(state, srv.id)) continue;
-        if (U.chance(1 / (24 * 420))) api.open(state, 'disk_full', srv.id, { paused: hosted.map((c) => c.id), freed: false });
+        if (U.chance((1 / (24 * 420)) * DCT.sim.hw.osOf(srv.config).softRate)) api.open(state, 'disk_full', srv.id, { paused: hosted.map((c) => c.id), freed: false });
       }
       for (const sw of infra.devicesOf(state, 'switch')) {
         if (!P.deviceRunning(state, sw)) continue;

@@ -43,6 +43,40 @@ export function useCart() {
 }
 export const unitPrice = (model, config) => DCT.sim.hw.price({ model, config });
 
+/** Escolha do sistema operacional do servidor (com o custo da licença para esta configuração). */
+export function OsSelect({ config, onChange, compact, onUi }) {
+  const H = DCT.sim.hw;
+  const cur = H.osId(config);
+  const costOf = (id) => {
+    const os = HW.os[id];
+    const lic = H.osLicense({ ...config, os: id });
+    return lic ? '+' + U.fmtMoney(lic) : os.monthly ? U.fmtMoney(os.monthly) + '/mês' : 'grátis';
+  };
+  return (
+    <div className={'os-select' + (compact ? ' compact' : '')}>
+      {Object.entries(HW.os).map(([id, os]) => (
+        <button key={id} type="button" className={'os-opt fam-' + os.family + (id === cur ? ' on' : '')} title={os.name + ' — ' + os.desc}
+          onClick={(e) => { e.preventDefault(); onChange(id); }}>
+          <b>{compact ? os.tiny || os.short : os.short}</b><small>{costOf(id)}</small>
+        </button>
+      ))}
+      {onUi && HW.os[cur].family === 'windows' && <WinUiSelect value={H.winUi(config)} onChange={onUi} />}
+    </div>
+  );
+}
+
+/** Windows Server: Desktop Experience (com interface) ou Server Core (só console). */
+export function WinUiSelect({ value, onChange }) {
+  return (
+    <div className="winui-select" role="radiogroup" aria-label="Opção de instalação do Windows">
+      {[['desktop', 'Desktop Experience', 'Com interface gráfica: Área de Trabalho Remota, Server Manager, Hyper-V Manager. Usa ~1,4 GB a mais de RAM.'], ['core', 'Server Core', 'Sem interface: só PowerShell/sconfig, como a Microsoft recomenda para hosts Hyper-V.']].map(([id, label, tip]) => (
+        <button key={id} type="button" role="radio" aria-checked={value === id} className={'winui-opt' + (value === id ? ' on' : '')} title={tip}
+          onClick={(e) => { e.preventDefault(); onChange(id); }}>{label}</button>
+      ))}
+    </div>
+  );
+}
+
 /* ---------------- Métricas comparáveis ---------------- */
 const gbps = (s) => { const m = /([\d.,]+)\s*GbE/.exec(s || ''); return m ? parseFloat(m[1].replace(',', '.')) : 0; };
 const reliab = (afr) => (afr != null ? { label: 'Falhas por ano (AFR)', v: afr, fmt: (x) => U.fmtNum(x, 1) + '%', better: 'low' } : null);
@@ -177,8 +211,10 @@ export function ProductCard({ state, id, maxes, comparing, onCompare, onCustomiz
   const isServer = m.category === 'server';
   const presets = isServer ? Object.entries(m.presets) : [];
   const [preset, setPreset] = useState(presets.length ? presets[0][0] : null);
+  const [os, setOs] = useState('ubuntu');
+  const [winUi, setWinUi] = useState('desktop');
   const [qty, setQty] = useState(1);
-  const config = isServer ? m.presets[preset] : null;
+  const config = isServer ? { ...m.presets[preset], os, ...(HW.os[os].family === 'windows' ? { winUi } : {}) } : null;
   const price = unitPrice(id, config);
   const owned = DCT.sim.infra.inventoryCount(state, id);
   const locked = !DCT.sim.progression.allowed(state, 'equipment', id);
@@ -212,6 +248,7 @@ export function ProductCard({ state, id, maxes, comparing, onCompare, onCustomiz
             {presets.map(([name]) => <button key={name} className={'chip' + (name === preset ? ' on' : '')} onClick={() => setPreset(name)}>{name}</button>)}
           </div>
         )}
+        {isServer && <OsSelect config={config} onChange={setOs} onUi={setWinUi} compact />}
         <div className="sp-bars">
           {shown.map((r) => (
             <div key={r.label} className="sp-bar" title={r.label + ': ' + r.fmt(r.v) + (r.better === 'low' ? ' (menor é melhor)' : '')}>
@@ -379,6 +416,7 @@ export function Configurator({ state, model, initial, onClose }) {
     [c.psuCount + '× ' + (HW.psus[c.psu]?.name || '—'), (HW.psus[c.psu]?.price || 0) * c.psuCount],
   ];
   if (m.gpuSlots) parts.push([c.gpuCount + '× ' + (g?.name || '—'), (g?.price || 0) * c.gpuCount]);
+  if (HW.cpus[c.cpu]) parts.push([H.osOf(c).name + (H.osOf(c).licensePerCore ? ' (' + Math.max(HW.OS_MIN_CORES, HW.cpus[c.cpu].cores * c.cpuCount) + ' núcleos)' : ''), H.osLicense(c)]);
   const total = parts.reduce((s, p) => s + p[1], 0);
 
   const buy = () => {
@@ -477,10 +515,15 @@ export function Configurator({ state, model, initial, onClose }) {
               </select>
             </div>
           </Field>
+          <div className="cfg-field">{/* div, não label: os botões não podem herdar o clique do rótulo */}
+            <span>Sistema operacional</span>
+            <OsSelect config={c} onChange={(v) => set('os', v)} onUi={(v) => set('winUi', v)} />
+            <small className="muted">{H.osOf(c).desc}{H.osOf(c).monthly ? ' Assinatura de ' + U.fmtMoney(H.osOf(c).monthly) + '/mês.' : ''}</small>
+          </div>
           <div className="cfg-presets">
             <span className="muted small">Presets:</span>
             {Object.entries(m.presets).map(([name, p]) => (
-              <button key={name} className="chip" onClick={() => setC({ ...p })}>{name}</button>
+              <button key={name} className="chip" onClick={() => setC({ ...p, os: c.os })}>{name}</button>
             ))}
           </div>
           {errs.length > 0 && (

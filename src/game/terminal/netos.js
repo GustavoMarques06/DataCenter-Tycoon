@@ -121,7 +121,7 @@
       const pi = dcim().ifaceOf(pd, ps.peer.iface);
       const sys = pi.mgmt ? T.bmcName(pd) : T.hostName(pd);
       const caps = cat(pd) === 'router' ? 'R' : cat(pd) === 'switch' ? 'B' : pi.mgmt ? 'O' : 'S';
-      const platform = pi.mgmt ? 'BMC' : { linux: T.linux.DISTRO, routeros: 'MikroTik RouterOS 7.16.1', iosxe: 'Cisco IOS XE 17.9.5', nxos: 'Cisco NX-OS 10.3(4a)', junos: 'Juniper Junos 23.4R2' }[T.osOf(pd)];
+      const platform = pi.mgmt ? 'BMC' : { linux: T.linux.distroOf(pd), windows: 'Windows Server 2025', routeros: 'MikroTik RouterOS 7.16.1', iosxe: 'Cisco IOS XE 17.9.5', nxos: 'Cisco NX-OS 10.3(4a)', junos: 'Juniper Junos 23.4R2' }[T.osOf(pd)];
       out.push({ local: i.name, sys, port: ps.peer.iface, caps, platform, ip: pi.mgmt ? T.mgmtIp(state, pd) : T.primaryIp(state, pd), mac: T.mac(pd.id + (pi.mgmt ? 'bmc' : pi.name), EQ[pd.model].vendor), board: EQ[pd.model].name });
     }
     return out;

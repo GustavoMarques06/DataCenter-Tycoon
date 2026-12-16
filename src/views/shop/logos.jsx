@@ -1,7 +1,7 @@
 /**
  * Logotipos dos sites da DCNet. Fabricantes reais usam o símbolo oficial
  * (Simple Icons, ver src/ui/brandLogos.js); a HPE, ausente do Simple Icons,
- * usa o retângulo verde da marca. Sites fictícios têm logos próprios.
+ * usa o retângulo verde da marca. Lojas e operadora usam ícones genéricos (não os logotipos oficiais).
  */
 import { BRAND_LOGOS } from '../../ui/brandLogos';
 
@@ -10,7 +10,7 @@ const REAL = { dell: 'dell', lenovo: 'lenovo', supermicro: 'supermicro', cisco: 
 /** fabricante (EQ[x].vendor) → chave */
 const VENDOR = { Dell: 'dell', Lenovo: 'lenovo', Supermicro: 'supermicro', Cisco: 'cisco', MikroTik: 'mikrotik', Juniper: 'juniper', Schneider: 'schneider', 'Schneider Electric': 'schneider' };
 
-/** Desenhos dos sites fictícios (e HPE) em 24×24, já com fundo. */
+/** Ícones genéricos das lojas (e HPE) em 24×24, já com fundo. */
 const MARKS = {
   inicio: (
     <>

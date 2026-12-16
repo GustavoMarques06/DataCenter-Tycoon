@@ -14,6 +14,7 @@ import { CompanyLogo, CompanyEditModal } from '../components/CompanyIdentity';
 import {
   Building2, Users, Check, Lock, UserPlus, Wrench, Network, SquareTerminal, Fan, Trophy, Star,
   MapPin, Zap, Ruler, Wallet, Gift, ChevronRight, X, Clock, Moon, Sun, Pencil, CalendarDays, Medal, UserRound,
+  Handshake, Coins, Gem, Building, Shield, Rocket, LayoutGrid, Cpu, KeyRound, Globe, TrendingUp, ShieldCheck, Award, Flame, History,
 } from 'lucide-react';
 
 const SD = DCT.data.staff;
@@ -26,6 +27,47 @@ const ROLE_UI = {
   fac: { color: '#d28e05', icon: Fan },
 };
 const SEN_STARS = { jr: 1, pl: 2, sr: 3 };
+
+const ACH_ICON = { handshake: Handshake, users: Users, coins: Coins, gem: Gem, building: Building, shield: Shield, rocket: Rocket, layout: LayoutGrid, cpu: Cpu, key: KeyRound, globe: Globe, star: Star, trending: TrendingUp, zap: Zap, shieldcheck: ShieldCheck, award: Award, wrench: Wrench };
+const TL_ICON = { achievement: Medal, build: Building2, fire: Flame, peak: TrendingUp, visit: Star, lease: KeyRound };
+
+/** Conquistas: marcos da empresa (sem prêmio em dinheiro). */
+function Achievements({ state }) {
+  const A = DCT.sim.achievements, done = A.ensure(state).done;
+  const list = A.LIST;
+  return (
+    <Panel title={<><Medal size={14} /> Conquistas</>} right={<span className="muted small">{Object.keys(done).length}/{list.length}</span>}>
+      <div className="ach-grid">
+        {list.map((a) => {
+          const Ic = ACH_ICON[a.icon] || Medal, at = done[a.id];
+          return (
+            <div key={a.id} className={'ach' + (at != null ? ' on' : '')} title={a.desc + (at != null ? ' · ' + U.fmtDate(at, false) : '')}>
+              <span className="ach-ico">{at != null ? <Ic size={16} /> : <Lock size={14} />}</span>
+              <div><b>{a.name}</b><small className="muted">{at != null ? U.fmtDate(at, false) : a.desc}</small></div>
+            </div>
+          );
+        })}
+      </div>
+    </Panel>
+  );
+}
+
+/** Linha do tempo: obras, inaugurações, conquistas, incêndios, picos e visitas. */
+function CompanyTimeline({ state }) {
+  const tl = DCT.sim.achievements.ensure(state).timeline;
+  const founded = (state.company && state.company.founded) || 0;
+  return (
+    <Panel title={<><History size={14} /> Linha do tempo da empresa</>}>
+      <ul className="co-tl">
+        {tl.slice(0, 30).map((e, i) => {
+          const Ic = TL_ICON[e.kind] || Clock;
+          return <li key={i} className={'tl-' + e.kind}><span className="co-tl-dot"><Ic size={12} /></span><small className="muted">{U.fmtDate(e.at, false)}</small><span>{e.text}</span></li>;
+        })}
+        <li className="tl-build"><span className="co-tl-dot"><Building2 size={12} /></span><small className="muted">{U.fmtDate(founded, false)}</small><span>Fundação da {DCT.sim.company.name(state)}</span></li>
+      </ul>
+    </Panel>
+  );
+}
 
 /* ---------- tempo e turnos ---------- */
 
@@ -142,6 +184,75 @@ function Spec({ icon: Ic, label, from, to, fmt, lowerBetter }) {
   );
 }
 
+/** Halls extras no mesmo prédio (sede): obra, tipo e aluguel do hall inteiro. */
+function HallsBox({ state }) {
+  const ui = useUI();
+  const act = useAct();
+  const H = DCT.sim.halls;
+  const hq = DCT.sim.sites.bundle(state, 'hq');
+  const halls = (hq.room && hq.room.halls) || [];
+  const max = H.max(state);
+  if (!max) return <div className="co-halls muted small">No nível 2 dá para construir halls extras no mesmo prédio, cada um com a sua própria refrigeração.</div>;
+  const build = (kind) => {
+    const sp = H.spec(state, kind);
+    ui.confirm({
+      title: kind === 'ia' ? 'Construir um hall de IA' : 'Construir um novo hall',
+      text: 'Obra de ' + U.fmtMoney(sp.cost) + ': um hall de ' + sp.w + '×' + hq.room.height + ' ao lado da sala, separado por parede com porta, com mais ' + U.fmtNum(sp.supplyKW) + ' kW de entrada e ' + U.fmtMoney(sp.rent) + '/mês de aluguel.' + (kind === 'ia' ? ' Piso de alta densidade: a refrigeração rende 20% mais dentro dele.' : '') + ' O calor de um hall não passa para o outro.',
+      confirmLabel: 'Fazer a obra',
+      onConfirm: () => act(H.add(state, kind), { sound: 'success' }),
+    });
+  };
+  const lease = (h) => {
+    const o = H.leaseOffer(state, h);
+    ui.confirm({
+      title: 'Alugar o ' + h.name + ' inteiro',
+      text: o.client + ' quer o hall inteiro por ' + o.months + ' meses: ' + U.fmtNum(o.kW) + ' kW reservados da sua entrada de energia, ' + U.fmtMoney(o.monthly) + '/mês. O cliente traz os próprios racks. Se a energia de TI cair, a multa é de 5% da mensalidade por hora.',
+      confirmLabel: 'Assinar',
+      onConfirm: () => act(H.lease(state, h.name), { sound: 'success' }),
+    });
+  };
+  const endLease = (h) => ui.confirm({
+    title: 'Encerrar o aluguel do ' + h.name,
+    text: 'Encerrar antes do prazo custa até 3 mensalidades de multa (' + U.fmtMoney(h.lease.monthly * Math.min(3, h.lease.monthsLeft)) + ') e −3 de reputação.',
+    confirmLabel: 'Encerrar', danger: true,
+    onConfirm: () => act(H.endLease(state, h.name)),
+  });
+  const why = H.block(state), whyIa = H.block(state, 'ia');
+  return (
+    <div className="co-halls">
+      <div className="co-req-head"><span>Halls do prédio</span><b>{1 + halls.length}/{1 + max}</b></div>
+      <div className="co-hall-rows">
+        <div className="co-hall-row"><b>Hall A</b><span className="muted small">{H.baseW(hq) || hq.room.width}×{hq.room.height} · sala principal</span></div>
+        {halls.map((h) => {
+          const o = H.leaseOffer(state, h), lb = H.leaseBlock(state, h);
+          return (
+            <div key={h.name} className="co-hall-row">
+              <b>{h.name}{h.kind === 'ia' ? ' · IA' : ''}</b>
+              <span className="muted small">{h.w}×{hq.room.height} · {U.fmtNum(h.supplyKW)} kW</span>
+              {h.lease ? (
+                <>
+                  <span className="small c-green">Alugado para {h.lease.client} · {U.fmtMoney(h.lease.monthly)}/mês · {h.lease.monthsLeft} mês(es)</span>
+                  <button className="btn small" onClick={() => endLease(h)}>Encerrar</button>
+                </>
+              ) : (
+                <button className="btn small" disabled={!!lb} title={lb || ''} onClick={() => lease(h)}>Alugar para {o.client} · {U.fmtMoney(o.monthly)}/mês</button>
+              )}
+              {!h.lease && lb && <span className="muted small">{lb}</span>}
+            </div>
+          );
+        })}
+      </div>
+      {halls.length < max && (
+        <div className="co-hall-build">
+          <button className="btn small" disabled={!!why} title={why || ''} onClick={() => build('padrao')}>Construir hall · {U.fmtMoney(H.spec(state).cost)}</button>
+          <button className="btn small" disabled={!!whyIa} title={whyIa || ''} onClick={() => build('ia')}>Hall de IA · {U.fmtMoney(H.spec(state, 'ia').cost)}</button>
+        </div>
+      )}
+      {why && halls.length < max && <div className="muted small">{why}</div>}
+    </div>
+  );
+}
+
 function LevelDetail({ state, snap, id }) {
   const ui = useUI();
   const act = useAct();
@@ -180,7 +291,9 @@ function LevelDetail({ state, snap, id }) {
           <div className="co-done-box">
             {L.id < cur.id ? <><Check size={22} /> <span>Expansão concluída.</span></> : <><MapPin size={22} /> <span>Esta é a sua instalação hoje. {P.next(state) ? 'Veja à direita no caminho o que falta para crescer.' : 'Nível máximo: siga crescendo a receita e a eficiência.'}</span></>}
           </div>
-        ) : (
+        ) : null}
+        {L.id === cur.id && <HallsBox state={state} />}
+        {L.id <= cur.id ? null : (
           <>
             <div className="co-req-head">
               <span>Requisitos</span>
@@ -588,6 +701,8 @@ export default function Company() {
 
       <Team state={state} />
       <Objectives state={state} />
+      <Achievements state={state} />
+      <CompanyTimeline state={state} />
     </div>
   );
 }

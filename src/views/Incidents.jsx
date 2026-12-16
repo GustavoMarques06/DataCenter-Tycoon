@@ -16,7 +16,7 @@ import { AlertOctagon, Wrench, Timer, Wallet, Activity, Cpu, Network, Zap, Snowf
 export const INC_CAT = {
   disk_failure: 'hw', array_failure: 'hw', psu_failure: 'hw', memory_failure: 'hw', memory_ce: 'hw', gpu_failure: 'hw', fan_failure: 'hw', board_failure: 'hw',
   net_failure: 'net', cable_failure: 'net', port_errdisable: 'net', isp_outage: 'net',
-  crac_failure: 'cool', ups_failure: 'power', gen_failure: 'power', pdu_trip: 'power', power_outage: 'power',
+  crac_failure: 'cool', ups_failure: 'power', gen_failure: 'power', pdu_trip: 'power', power_outage: 'power', fire: 'power',
   vm_crash: 'sw', disk_full: 'sw',
   ddos: 'sec', router_botnet: 'sec', host_compromise: 'sec',
 };
@@ -81,7 +81,7 @@ function Timeline({ state, days }) {
             return (
               <g key={r.cat}>
                 <rect x="0" y={top} width={W} height={r.lanes * LANE + 6} className="tl-row" />
-                <Ic x="8" y={top + 3} width="13" height="13" color="#7b8aa0" />
+                <Ic x="8" y={top + 3} width="13" height="13" color="#918e8a" />
                 <text x="27" y={top + 13} className="tl-lab">{CATS[r.cat].label}</text>
                 <text x={padL - 8} y={top + 13} className="tl-n" textAnchor="end">{r.items.length || ''}</text>
                 {r.items.map((i) => {

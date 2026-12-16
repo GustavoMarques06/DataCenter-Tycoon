@@ -75,7 +75,10 @@ DCT.sim.cooling = (function () {
       const itKW = U.sum(Object.values(rackKW));
       const heatKW = U.sum(racks, (r) => r.kw) + itKW * P.loss(state);
       const capKW = U.sum(DCT.sim.infra.floorOf(state, 'cooling').filter((c) => P.coolerRunning(state, c)), (c) => EQ[c.model].coolingKW) * capX + DCT.sim.mods.add(state, 'extraCoolingKW');
-      return { racks, coolers, rackKW, heatKW, capKW, liquid };
+      // Halls separados por parede: cada um é um ambiente térmico
+      const H = DCT.sim.halls, multi = H && H.list(state).length;
+      if (multi) { for (const r of racks) r.h = H.hallOf(state, r.x); for (const c of coolers) { c.h = H.hallOf(state, c.x); c.f *= H.coolFactor(state, c.h); } }
+      return { racks, coolers, rackKW, heatKW, capKW, liquid, hallOf: multi ? (x) => H.hallOf(state, x) : null };
     },
 
     /** Temperatura de equilíbrio da sala para um dado calor e capacidade. */
@@ -88,20 +91,30 @@ DCT.sim.cooling = (function () {
     /** Acréscimo de temperatura local no tile (x, y). */
     hotspotAt(ctx, x, y) {
       let heat = 0;
+      const hk = ctx.hallOf ? ctx.hallOf(x) : null;
       for (const r of ctx.racks) {
         if (!r.kw) continue;
+        if (hk != null && r.h !== hk) continue;
         const d = Math.hypot(r.x - x, r.y - y);
         if (d <= HEAT_RADIUS) heat += (r.kw * 1.3) / (1 + d * d * 0.8);
       }
       let cool = 1;
       for (const c of ctx.coolers) {
+        if (hk != null && c.h !== hk) continue;
         const d = Math.hypot(c.x - x, c.y - y);
         cool += c.f * Math.max(0, 1 - d / COOL_RADIUS);
       }
       return heat / cool;
     },
 
-    tileTemp(state, ctx, x, y) { return state.thermal.roomTemp + api.hotspotAt(ctx, x, y); },
+    tileTemp(state, ctx, x, y) { return api.hallTemp(state, ctx, x) + api.hotspotAt(ctx, x, y); },
+    /** Temperatura do ar do hall da coluna x (sem halls: a sala inteira). */
+    hallTemp(state, ctx, x) {
+      const T = state.thermal.hallTemps;
+      if (!T || !ctx || !ctx.hallOf) return state.thermal.roomTemp;
+      const v = T[ctx.hallOf(x)];
+      return v == null ? state.thermal.roomTemp : v;
+    },
 
     /** Temperatura de entrada de cada rack. */
     rackInlets(state, ctx) {
@@ -113,9 +126,31 @@ DCT.sim.cooling = (function () {
     /** Avança 1 hora do sistema térmico: sala e estado térmico dos equipamentos. */
     tick(state) {
       const ctx = api.context(state);
-      const eq = api.equilibrium(ctx.heatKW, ctx.capKW) + DCT.sim.mods.add(state, 'tempOffset');
-      const t = state.thermal.roomTemp;
-      state.thermal.roomTemp = Math.round((t + (eq - t) * 0.25) * 100) / 100;
+      const off = DCT.sim.mods.add(state, 'tempOffset');
+      const hs = DCT.sim.halls ? DCT.sim.halls.list(state) : [];
+      if (hs.length && ctx.hallOf) {
+        // Cada hall tem o seu ar: calor e refrigeração contam só dentro dele
+        const n = hs.length + 1, heat = new Array(n).fill(0), cap = new Array(n).fill(0);
+        for (const r of ctx.racks) heat[r.h] += r.kw;
+        const air = U.sum(ctx.racks, (r) => r.kw), loss = ctx.heatKW - air;
+        for (let k = 0; k < n; k++) heat[k] += air > 0 ? loss * (heat[k] / air) : k === 0 ? loss : 0;
+        const capX = DCT.sim.mods.mult(state, 'coolingCap'), P = DCT.sim.power;
+        for (const c of DCT.sim.infra.floorOf(state, 'cooling')) if (P.coolerRunning(state, c)) { const k = ctx.hallOf(c.x); cap[k] += EQ[c.model].coolingKW * capX * DCT.sim.halls.coolFactor(state, k); }
+        cap[0] += DCT.sim.mods.add(state, 'extraCoolingKW');
+        const T = state.thermal.hallTemps || (state.thermal.hallTemps = []);
+        for (let k = 0; k < n; k++) {
+          const prev = T[k] == null ? state.thermal.roomTemp : T[k];
+          const eqk = api.equilibrium(heat[k], cap[k]) + off;
+          T[k] = Math.round((prev + (eqk - prev) * 0.25) * 100) / 100;
+        }
+        T.length = n;
+        state.thermal.roomTemp = Math.max(...T); // a "sala" é o hall mais quente
+      } else {
+        const eq = api.equilibrium(ctx.heatKW, ctx.capKW) + off;
+        const t = state.thermal.roomTemp;
+        state.thermal.roomTemp = Math.round((t + (eq - t) * 0.25) * 100) / 100;
+        if (state.thermal.hallTemps) delete state.thermal.hallTemps;
+      }
 
       const inlets = api.rackInlets(state, ctx);
       for (const d of state.devices) {

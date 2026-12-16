@@ -75,6 +75,28 @@ DCT.data.hw = {
    * Níveis de RAID. usable(n, gb) = capacidade útil; tolerance = discos que
    * podem falhar sem perda de dados (garantido).
    */
+  /**
+   * Sistemas operacionais do host (escolhidos na compra; dá para reinstalar depois).
+   * licensePerCore: licença perpétua por núcleo físico (mínimo de 16 núcleos por servidor, como no
+   *   licenciamento real do Windows Server). monthly: assinatura por servidor. maxWinVms: VMs Windows
+   *   cobertas pela licença (Standard = 2; Datacenter = ilimitadas). softRate: frequência relativa de
+   *   falhas de software (VM travada, disco cheio). Preços em R$ aproximados.
+   */
+  os: {
+    ubuntu:  { name: 'Ubuntu Server 24.04 LTS', short: 'Ubuntu 24.04', tiny: 'Ubuntu', family: 'linux', distro: 'ubuntu', hypervisor: 'KVM / libvirt', licensePerCore: 0, monthly: 0, softRate: 1,
+               desc: 'Grátis. KVM/libvirt, Ceph e Pacemaker. O padrão dos provedores.' },
+    debian:  { name: 'Debian 12 (bookworm)', short: 'Debian 12', tiny: 'Debian', family: 'linux', distro: 'debian', hypervisor: 'KVM / libvirt', licensePerCore: 0, monthly: 0, softRate: 0.9,
+               desc: 'Grátis e conservador: pacotes antigos e muito estáveis (−10% de falhas de software).' },
+    rhel:    { name: 'Red Hat Enterprise Linux 9.4', short: 'RHEL 9', tiny: 'RHEL', family: 'linux', distro: 'rhel', hypervisor: 'KVM / libvirt', licensePerCore: 0, monthly: 390, softRate: 0.6,
+               desc: 'Assinatura com suporte da Red Hat: −40% de falhas de software. Atualiza com dnf.' },
+    win_std: { name: 'Windows Server 2025 Standard', short: 'Win 2025 Std', tiny: 'WS Std', family: 'windows', hypervisor: 'Hyper-V', licensePerCore: 400, monthly: 0, softRate: 1.15, maxWinVms: 2,
+               desc: 'Licença por núcleo (mín. 16). Hospeda até 2 VMs Windows de clientes. Hyper-V, sem Ceph.' },
+    win_dc:  { name: 'Windows Server 2025 Datacenter', short: 'Win 2025 DC', tiny: 'WS DC', family: 'windows', hypervisor: 'Hyper-V', licensePerCore: 2300, monthly: 0, softRate: 1.15, maxWinVms: Infinity,
+               desc: 'Licença por núcleo (mín. 16). VMs Windows ilimitadas. Hyper-V, sem Ceph.' },
+  },
+  /** Núcleos mínimos licenciados por servidor (Windows Server). */
+  OS_MIN_CORES: 16,
+
   raid: {
     none:   { name: 'Sem RAID (discos independentes)', min: 1, tolerance: 0, usable: (n, gb) => n * gb },
     raid0:  { name: 'RAID 0 (striping)',               min: 2, tolerance: 0, usable: (n, gb) => n * gb },

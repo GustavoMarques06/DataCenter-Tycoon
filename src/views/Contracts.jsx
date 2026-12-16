@@ -8,19 +8,19 @@ import DCT from '../game';
 import { useGame } from '../ui/useGame';
 import { useUI, useAct } from '../ui/UIContext';
 import { U, CFG } from '../ui/helpers';
-import { Badge, Empty } from '../components/common';
+import { Badge, Empty, Hint } from '../components/common';
 import { Sparkline, SERIES } from '../components/charts';
-import { Server, Clock, ShieldCheck, AlertTriangle, TrendingUp, Inbox, ArrowRightLeft, X, Check, Globe, Cpu, MemoryStick, HardDrive, CircuitBoard, Timer } from 'lucide-react';
+import { Server, Clock, ShieldCheck, AlertTriangle, TrendingUp, Inbox, ArrowRightLeft, X, Check, Globe, Cpu, MemoryStick, HardDrive, CircuitBoard, Timer, DoorOpen } from 'lucide-react';
 
 const TYPES = DCT.data.clientTypes;
 const DIFF_TONE = { Baixa: 'green', Média: 'blue', Alta: 'amber', 'Muito alta': 'red' };
 /** Cor do avatar por tipo de cliente (decorativa; o tipo também aparece escrito). */
-const AVATAR = { small_biz: '#64748b', ecommerce: '#0ea5e9', startup: '#8b5cf6', corporate: '#2563eb', hospital: '#e11d48', bank: '#059669', government: '#ca8a04', ai_vision: '#0d9488', ai_inference: '#65a30d', ai_training: '#4d7c0f' };
+const AVATAR = { small_biz: '#7b7874', ecommerce: '#0ea5e9', startup: '#8b5cf6', corporate: '#2563eb', hospital: '#e11d48', bank: '#059669', government: '#ca8a04', ai_vision: '#0d9488', ai_inference: '#65a30d', ai_training: '#4d7c0f' };
 const MONTH_H = CFG.HOURS_PER_DAY * CFG.DAYS_PER_MONTH;
 
 function Avatar({ name, type, size = 38 }) {
   const ini = name.split(/\s+/).filter((w) => w.length > 2 || /^[A-Z]/.test(w)).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
-  return <span className="ct-avatar" style={{ width: size, height: size, background: AVATAR[type] || '#64748b', fontSize: size * 0.38 }}>{ini}</span>;
+  return <span className="ct-avatar" style={{ width: size, height: size, background: AVATAR[type] || '#7b7874', fontSize: size * 0.38 }}>{ini}</span>;
 }
 
 /** Barra "quanto o pedido ocupa do que está livre no servidor". */
@@ -75,6 +75,33 @@ function Bid({ state, offer, price, setPrice }) {
   );
 }
 
+/** Visita guiada: convidar o cliente para conhecer a sala antes de fechar. */
+function Visit({ state, offer }) {
+  const act = useAct();
+  const V = DCT.sim.visits;
+  const vs = V.ensure(state);
+  const hod = (h) => ((h % 24) + 24) % 24;
+  if (vs.pending && vs.pending.offerId === offer.id) {
+    return <div className="ct-visit on"><DoorOpen size={13} /> Visita marcada para às {hod(vs.pending.at)}h · arrume a sala até lá</div>;
+  }
+  const done = (vs.history || []).find((r) => r.offerId === offer.id);
+  if (done) {
+    return <div className={'ct-visit ' + done.verdict} title={done.notes.map((n) => (n.d > 0 ? '+' : '') + n.d + '  ' + n.txt).join('\n')}><DoorOpen size={13} /> Visitou a sala: saiu {done.verdict} (nota {done.score})</div>;
+  }
+  const ev = V.evaluate(state);
+  const can = V.canInvite(state, offer.id);
+  const tip = 'Se a visita fosse agora:\n' + ev.notes.map((n) => (n.d > 0 ? '+' : '') + n.d + '  ' + n.txt).join('\n') +
+    '\n\n≥ 75 encantado: proposta +8% e +2 dias · 55–74 satisfeito: +1 dia · abaixo de 55 o cliente desiste';
+  const tone = ev.score >= 75 ? 'c-green' : ev.score >= 55 ? 'c-amber' : 'c-red';
+  return (
+    <div className="ct-visit">
+      <span title={tip}><DoorOpen size={13} /> Sala hoje: nota <b className={tone}>{ev.score}</b></span>
+      <button className="btn small" disabled={!can.ok} title={can.ok ? 'Custa ' + U.fmtMoney(V.INVITE_COST) + ' (recepção e almoço). A visita acontece na próxima hora comercial.' : can.msg}
+        onClick={() => act(V.invite(state, offer.id), { sound: 'success' })}>Convidar para visita</button>
+    </div>
+  );
+}
+
 function OfferCard({ state, snap, offer }) {
   const act = useAct();
   const t = TYPES[offer.type];
@@ -109,6 +136,7 @@ function OfferCard({ state, snap, offer }) {
         <span>expira em {U.fmtDuration(left)}</span>
       </div>
       <div className="ct-reqs">
+        {offer.req.os === 'windows' && <span className="os-tag fam-windows" title="O cliente quer uma VM Windows: só hosts com Windows Server (Standard cobre 2 VMs; Datacenter, ilimitadas).">Windows</span>}
         {offer.req.gpus > 0 && <span className="ct-gpu-req" title={'GPUs dedicadas (passthrough), cada uma com pelo menos ' + offer.req.gpuMemGB + ' GB de memória' + (offer.req.nvlink ? ', interligadas por NVLink/Infinity Fabric (placa HGX ou OAM)' : '')}><CircuitBoard size={11} /> {offer.req.gpus}× GPU ≥{offer.req.gpuMemGB} GB{offer.req.nvlink ? ' · NVLink' : ''}</span>}
         <span><Globe size={11} /> {offer.req.mbps} Mbps</span>
         <span>{offer.req.ips || 1} IPv4</span>
@@ -121,7 +149,7 @@ function OfferCard({ state, snap, offer }) {
           {offer.req.gpus > 0 && <Fit icon={CircuitBoard} need={offer.req.gpus} free={free.gpus} fmt={(v) => v + ' GPU'} />}
         </div>
       ) : (
-        <div className="ct-nofit"><AlertTriangle size={13} /> Nenhum servidor com {offer.req.gpus ? offer.req.gpus + '× GPU de ' + offer.req.gpuMemGB + ' GB' + (offer.req.nvlink ? ' (HGX/OAM)' : '') + ' · ' : ''}{offer.req.vcpu} vCPU · {U.fmtRam(offer.req.ramGB)} · {U.fmtStorage(offer.req.storageGB)} livres.</div>
+        <div className="ct-nofit"><AlertTriangle size={13} /> Nenhum servidor {offer.req.os === 'windows' ? 'Windows Server ' : ''}com {offer.req.gpus ? offer.req.gpus + '× GPU de ' + offer.req.gpuMemGB + ' GB' + (offer.req.nvlink ? ' (HGX/OAM)' : '') + ' · ' : ''}{offer.req.vcpu} vCPU · {U.fmtRam(offer.req.ramGB)} · {U.fmtStorage(offer.req.storageGB)} livres.</div>
       )}
       {ranked.length > 0 && (
         <div className="ct-servers">
@@ -141,6 +169,7 @@ function OfferCard({ state, snap, offer }) {
       <Bid state={state} offer={offer} price={price} setPrice={setPrice} />
       {offer.req.mbps > linkFree && <div className="warn-line">Banda livre no link: {U.fmtNum(Math.max(0, linkFree))} Mbps — aceitar causará congestionamento.</div>}
       {(offer.req.ips || 1) > ipsFree && <div className="warn-line">IPv4 público livre: {ipsFree} — contrate um bloco em DCIM › IPAM.</div>}
+      <Visit state={state} offer={offer} />
       <footer>
         <button className="btn small" onClick={() => act(DCT.sim.customers.decline(state, offer.id))}><X size={13} /> Recusar</button>
         <button className="btn small primary" data-tut="accept" disabled={!serverId} onClick={() => { const r = DCT.sim.rivals.propose(state, offer.id, serverId, price); act(r, { sound: r.ok ? 'success' : 'error' }); }}>
@@ -253,8 +282,7 @@ export default function Contracts() {
       </div>
 
       <section className="ct-section">
-        <h3>Propostas <span className="muted">({state.offers.length})</span></h3>
-        <p className="muted small">Reputação maior atrai clientes maiores — e alguns só fecham com instalações maiores (hospitais a partir do Enterprise Data Center; bancos e governo a partir da Colocation). Escolha o servidor: as barras mostram quanto do que está livre o cliente vai ocupar.</p>
+        <h3>Propostas <span className="muted">({state.offers.length})</span> <Hint>Reputação maior atrai clientes maiores — e alguns só fecham com instalações maiores (hospitais a partir do Enterprise Data Center; bancos e governo a partir da Colocation). Escolha o servidor: as barras mostram quanto do que está livre o cliente vai ocupar.</Hint></h3>
         {state.offers.length ? (
           <div className="ct-offers">{state.offers.map((o) => <OfferCard key={o.id} state={state} snap={snap} offer={o} />)}</div>
         ) : <Empty>Nenhuma proposta no momento. Novas chegam ao longo dos dias.</Empty>}
@@ -262,7 +290,7 @@ export default function Contracts() {
 
       <section className="ct-section">
         <div className="ct-bar">
-          <h3>Contratos ativos <span className="muted">({state.contracts.length})</span></h3>
+          <h3>Contratos ativos <span className="muted">({state.contracts.length})</span> <Hint>A disponibilidade é apurada no fechamento do mês: abaixo do SLA há multa e perda de reputação. O orçamento de indisponibilidade mostra quantas horas fora do ar o SLA ainda tolera neste mês.</Hint></h3>
           <div className="spacer" />
           <button className={'chip' + (filter === 'all' ? ' on' : '')} onClick={() => setFilter('all')}>Todos</button>
           <button className={'chip' + (filter === 'risk' ? ' on' : '')} onClick={() => setFilter('risk')}>Em risco ({risk.length})</button>
@@ -272,7 +300,6 @@ export default function Contracts() {
         {list.length ? (
           <div className="ct-grid">{list.map((c) => <ContractCard key={c.id} state={state} snap={snap} c={c} />)}</div>
         ) : <Empty>{state.contracts.length ? 'Nenhum contrato com esse filtro.' : 'Nenhum contrato ativo. Aceite uma proposta acima.'}</Empty>}
-        <p className="muted small">A disponibilidade é apurada no fechamento do mês: abaixo do SLA há multa e perda de reputação. O orçamento de indisponibilidade mostra quantas horas fora do ar o SLA ainda tolera neste mês.</p>
       </section>
     </div>
   );

@@ -1,6 +1,6 @@
 import DCT from '../game';
 import { useAct, useUI } from '../ui/UIContext';
-import { SquareTerminal, ShieldAlert } from 'lucide-react';
+import { SquareTerminal, ShieldAlert, Monitor } from 'lucide-react';
 import { U } from '../ui/helpers';
 import { Badge, Meter } from './common';
 
@@ -110,6 +110,7 @@ function TerminalHint({ state, inc, k, ui }) {
       <div className="inc-term">
         <span><b>De graça pelo terminal:</b> {terminalHint(dev, inc, k)}</span>
         <button className="btn small" onClick={() => ui.openTerminal(['ssh ' + host])}><SquareTerminal size={13} /> Abrir terminal</button>
+        {DCT.sim.hw.hasGui(dev) && ui.openRdp && <button className="btn small ghost" onClick={() => ui.openRdp(dev.id)}><Monitor size={13} /> Área de Trabalho Remota</button>}
       </div>
     );
   }
@@ -126,7 +127,7 @@ function TerminalHint({ state, inc, k, ui }) {
 }
 
 function terminalHint(dev, inc, k) {
-  if (inc.kind !== 'port_errdisable') return k.terminal;
+  if (inc.kind !== 'port_errdisable') return DCT.sim.incidents.terminalHint(DCT.engine.state, inc) || k.terminal;
   const os = DCT.data.dcim.os[dev.model];
   if (os === 'routeros') return 'ssh ' + dev.name + ' → /interface disable ' + inc.iface + ' → /interface enable ' + inc.iface;
   return 'ssh ' + dev.name + ' → conf t → interface ' + inc.iface + ' → shutdown → no shutdown → end';

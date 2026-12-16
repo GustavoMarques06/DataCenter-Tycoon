@@ -124,6 +124,7 @@ DCT.sim.dcim = (function () {
         dev.adminOff = false;
         dev.bootAt = h;
         dev.bootUntil = h + 1; // POST + boot do SO + autostart das VMs
+        delete dev.osInstall;
         DCT.sim.security.onBoot(state, devId); // kernel atualizado passa a valer
         api.syslog(state, devId, action === 'on' ? 'power-on' : 'reboot');
         // VMs com autostart sobem de novo: travamentos e VMs desligadas são limpos.

@@ -103,6 +103,12 @@ DCT.sim.progression = (function () {
       return api.requirements(state, snap).every((r) => r.ok) && state.money >= nx.cost;
     },
 
+    /** Festa de inauguração (vista externa e sala): dura 2 dias de jogo. */
+    inaugurate(state, what) {
+      state.inauguration = { level: state.level, what, at: state.time.hour, until: state.time.hour + 48 };
+      if (DCT.sim.achievements) DCT.sim.achievements.note(state, 'build', 'Inauguração: ' + what);
+    },
+
     /** Obra de expansão: sala maior, mais energia de entrada, aluguel novo. */
     upgrade(state) {
       const nx = api.next(state);
@@ -114,10 +120,10 @@ DCT.sim.progression = (function () {
       state.level = nx.id;
       // A obra é na sede, mesmo que você esteja operando outro site.
       DCT.sim.sites.withSite(state, 'hq', () => {
-        state.room.width = Math.max(state.room.width, nx.room.w);
-        state.room.height = Math.max(state.room.height, nx.room.h);
-        state.room.baseSupplyKW = Math.max(state.room.baseSupplyKW, nx.supplyKW);
+        DCT.sim.halls.resizeBase(state, nx.room.w, nx.room.h);
+        state.room.baseSupplyKW = Math.max(state.room.baseSupplyKW, nx.supplyKW + DCT.util.sum(DCT.sim.halls.list(state), (h) => h.supplyKW || 0));
       });
+      api.inaugurate(state, nx.name);
       DCT.sim.customers.changeReputation(state, 3);
       DCT.log(state, 'success', 'Expansão concluída: agora você opera um ' + nx.name + ' (' + nx.room.w + '×' + nx.room.h + ', ' + U.fmtNum(nx.supplyKW) + ' kW de entrada, aluguel de ' + U.fmtMoney(nx.rent) + '/mês).');
       const C = DCT.sim.company.ensure(state);
@@ -148,6 +154,7 @@ DCT.sim.staff = (function () {
     net_failure: (c) => c * 0.5,
     crac_failure: (c) => c * 0.5,
     ups_failure: (c) => c * 0.8,
+    fire: (c) => c * 0.85,
     gen_failure: (c) => c * 0.5,
     pdu_trip: () => 0,
     vm_crash: () => 0,

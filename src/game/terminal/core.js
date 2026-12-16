@@ -99,7 +99,8 @@ DCT.term = (function () {
   }
 
   // ---------------- Inventário e endereçamento ----------------
-  const osOf = (dev) => D.os[dev.model];
+  // Servidores: o shell segue o SO instalado (Windows Server → PowerShell; Linux → bash).
+  const osOf = (dev) => (EQ[dev.model].category === 'server' && DCT.sim.hw.isWindows(dev) ? 'windows' : D.os[dev.model]);
   const cat = (dev) => EQ[dev.model].category;
   const hostName = (dev) => (cat(dev) === 'server' ? dev.name.toLowerCase() : dev.name);
   const ipsOf = (state, devId) => state.ipam.ips.filter((i) => i.dev === devId);
@@ -382,6 +383,7 @@ DCT.term = (function () {
     MON, DOW,
 
     newSession,
+    makeEnv,
 
     prompt(state, session) {
       const env = makeEnv(state, session, null, []);
@@ -415,8 +417,8 @@ DCT.term = (function () {
       const argv = stages[0];
       if (!argv.length) return { out, clear: false };
       const cmd = argv[0];
-      if (cmd === 'clear' || cmd === 'cls') return { out: [], clear: true };
-      if (cmd === 'history' && ctx.kind !== 'routeros') {
+      if (cmd === 'clear' || cmd === 'cls' || cmd.toLowerCase() === 'clear-host') return { out: [], clear: true };
+      if (cmd === 'history' && ctx.kind !== 'routeros' && !(shells[ctx.kind] && shells[ctx.kind].ownPipes)) {
         session.history.forEach((h, i) => out.push(lpad(i + 1, 5) + '  ' + h));
         return { out, clear: false };
       }
@@ -469,7 +471,7 @@ DCT.term = (function () {
     hosts(state, snapArg) {
       const snap = snapArg || snapOf(state);
       return state.devices.filter((d) => d.rackId).map((d) => ({
-        id: d.id, name: d.name, os: osOf(d), category: cat(d), ip: primaryIp(state, d), mgmt: mgmtIp(state, d),
+        id: d.id, name: d.name, os: osOf(d), osLabel: cat(d) === 'server' ? DCT.sim.hw.osOf(d.config).short : null, category: cat(d), ip: primaryIp(state, d), mgmt: mgmtIp(state, d),
         up: hostUp(state, snap, d), bmc: cat(d) === 'server' ? bmcUp(state, snap, d) : null,
         bmcName: cat(d) === 'server' ? (dcim().interfaces(d).find((i) => i.mgmt) || {}).name : null,
       }));
@@ -500,7 +502,7 @@ DCT.term = (function () {
         return;
       }
       const kind = osOf(dev);
-      env.push({ kind, dev: dev.id, via: 'ssh', mode: 'exec', user: user || (kind === 'linux' ? 'root' : 'admin') });
+      env.push({ kind, dev: dev.id, via: 'ssh', mode: 'exec', user: user || (kind === 'linux' ? 'root' : kind === 'windows' ? 'administrator' : 'admin') });
       const sh = shells[kind];
       if (sh.banner) sh.banner(makeEnvFrom(env));
     },
@@ -521,6 +523,7 @@ DCT.term = (function () {
         '  hosts                    lista os equipamentos com IP, sistema e alcance',
         '  ssh <host|ip>            acessa um servidor/switch/roteador (ex.: ssh srv-01)',
         '  bmc <servidor>           acessa o BMC (iDRAC/iLO/XCC) do servidor — funciona com o host fora',
+        '  rdp <servidor>           Área de Trabalho Remota de um Windows Server (mstsc /v:srv-01)',
         '  ping <host|ip>           testa alcance (ex.: ping 8.8.8.8)',
         '  traceroute <host|ip>     mostra o caminho',
         '  alerts / incidents       alertas e incidentes abertos',
@@ -540,7 +543,7 @@ DCT.term = (function () {
         case 'date': return env.out(linuxDate(env.now()));
         case 'exit': case 'logout': return env.dim('(este é o jump host do NOC; não há para onde voltar)');
         case 'hosts': {
-          const rows = api.hosts(state).map((h) => [h.name, h.ip || '-', h.mgmt && h.category === 'server' ? h.mgmt + ' (' + h.bmcName + ')' : '-', OS_LABEL[h.os] || h.os, h.up ? 'up' : 'DOWN', h.bmc == null ? '' : h.bmc ? 'up' : 'DOWN']);
+          const rows = api.hosts(state).map((h) => [h.name, h.ip || '-', h.mgmt && h.category === 'server' ? h.mgmt + ' (' + h.bmcName + ')' : '-', h.osLabel || OS_LABEL[h.os] || h.os, h.up ? 'up' : 'DOWN', h.bmc == null ? '' : h.bmc ? 'up' : 'DOWN']);
           if (!rows.length) return env.dim('Nenhum equipamento instalado em rack.');
           for (const [i, l] of table(['HOST', 'IP', 'BMC', 'SISTEMA', 'SSH', 'BMC'], rows).entries()) env.out(l, i === 0 ? 'b' : (l.includes('DOWN') ? 'warn' : null));
           return;
@@ -552,6 +555,17 @@ DCT.term = (function () {
           const r = resolve(state, args[0]);
           if (!r) return env.err('ssh: Could not resolve hostname ' + args[0].replace(/^[^@]+@/, '') + ': Name or service not known');
           return api.connect(env, r, user);
+        }
+        case 'rdp': case 'mstsc': case 'xfreerdp': case 'rdesktop': {
+          const q = (argv.slice(1).find((a) => !a.startsWith('-') || /^[/-]v:/i.test(a)) || '').replace(/^[/-]v:/i, '');
+          if (!q) return env.err('uso: rdp <servidor>   (abre a Área de Trabalho Remota de um Windows Server com interface)');
+          const r = resolve(state, q);
+          if (!r || !r.dev || cat(r.dev) !== 'server') return env.err('rdp: ' + q + ': não é um servidor conhecido');
+          if (!DCT.sim.hw.isWindows(r.dev)) return env.err('rdp: conexão recusada em ' + (r.ip || q) + ':3389 (servidor Linux não tem RDP; use ssh ' + hostName(r.dev) + ')');
+          const rc = reach(state, env.snap, r);
+          if (!hostUp(state, env.snap, r.dev) || !rc.ok) return env.err('rdp: não foi possível conectar a ' + hostName(r.dev) + ' (' + (r.ip || '-') + ':3389): o computador remoto está desligado ou inacessível pela rede');
+          DCT.bus.emit('rdp', r.dev.id);
+          return env.dim('(abrindo a Área de Trabalho Remota de ' + hostName(r.dev) + (DCT.sim.hw.hasGui(r.dev) ? ')' : ' — instalado como Server Core: sem área de trabalho, só o console)'));
         }
         case 'bmc': case 'idrac': case 'ilo': case 'xcc': case 'ipmi': {
           if (!argv[1]) return env.err('uso: bmc <servidor>');
@@ -610,6 +624,8 @@ DCT.term = (function () {
     return c.dow + ' ' + c.mon + ' ' + String(c.D).padStart(2, ' ') + ' ' + z2(c.hh) + ':' + z2(c.mm) + ':' + z2(c.ss) + ' -03 ' + c.Y;
   }
   api.linuxDate = linuxDate;
+  api.rtt = rtt;
+  api.ms = ms;
   api.hostWords = hostWords;
   api.OS_LABEL = OS_LABEL;
 

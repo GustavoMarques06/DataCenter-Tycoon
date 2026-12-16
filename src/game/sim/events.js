@@ -61,6 +61,8 @@ DCT.sim.events = (function () {
     traffic(state, type) {
       let x = 1;
       for (const f of api.effects(state)) if (f.traffic && f.traffic[type]) x *= f.traffic[type];
+      const pk = DCT.sim.peaks && DCT.sim.peaks.current(state); // picos do calendário (Natal, eleições, Copa)
+      if (pk && pk.types[type]) x *= pk.types[type];
       return x;
     },
     /** Segmento puxado por uma campanha (ou null): usado ao gerar ofertas. */
@@ -338,7 +340,8 @@ DCT.sim.mods = {
   mult(state, key) {
     const skip = key === 'coolingPower' && DCT.sim.events.flag(state, 'noFreeCooling') ? ['freecooling'] : null;
     const climate = key === 'coolingPower' ? DCT.sim.sites.coolingMult(state) : 1; // clima da cidade do site
-    return DCT.sim.research.mult(state, key, skip) * DCT.sim.events.mult(state, key) * climate;
+    const sky = DCT.sim.weather ? DCT.sim.weather.mult(state, key) : 1; // tempo do dia
+    return DCT.sim.research.mult(state, key, skip) * DCT.sim.events.mult(state, key) * climate * sky;
   },
-  add(state, key) { return DCT.sim.research.add(state, key) + DCT.sim.events.add(state, key); },
+  add(state, key) { return DCT.sim.research.add(state, key) + DCT.sim.events.add(state, key) + (DCT.sim.weather ? DCT.sim.weather.add(state, key) : 0); },
 };

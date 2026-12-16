@@ -9,6 +9,7 @@ import { play } from './ui/sound';
 import TopBar from './components/TopBar';
 import Sidebar from './components/Sidebar';
 import EventLog from './components/EventLog';
+import Sheet from './components/Sheet';
 import DetailsPanel from './components/DetailsPanel';
 import Tutorial from './components/Tutorial';
 import SaveManager from './components/SaveManager';
@@ -28,8 +29,11 @@ import Research from './views/Research';
 import Events from './views/Events';
 import Security from './views/Security';
 import Sites from './views/Sites';
+import WinDesktop from './views/WinDesktop';
+import Office from './views/Office';
+import Exterior from './views/Exterior';
 
-const VIEW_COMPONENTS = { dashboard: Dashboard, floor: FloorPlan, shop: Shop, contracts: Contracts, incidents: Incidents, finance: Finance, dcim: Dcim, terminal: Terminal, company: Company, virt: Virtualization, market: Market, research: Research, events: Events, security: Security, sites: Sites };
+const VIEW_COMPONENTS = { office: Office, exterior: Exterior, dashboard: Dashboard, floor: FloorPlan, shop: Shop, contracts: Contracts, incidents: Incidents, finance: Finance, dcim: Dcim, terminal: Terminal, company: Company, virt: Virtualization, market: Market, research: Research, events: Events, security: Security, sites: Sites };
 
 export default function App({ isNew }) {
   const [view, setView] = useState('floor');
@@ -40,6 +44,8 @@ export default function App({ isNew }) {
   const [heatmap, setHeatmap] = useState(false);
   const [tech, setTech] = useState(() => { const c = DCT.engine.state.research && DCT.engine.state.research.current; return c ? c.id : 'containment'; });
   const [toasts, setToasts] = useState([]);
+  const [rdp, setRdp] = useState(null);
+  useEffect(() => DCT.bus.on('rdp', (id) => setRdp(id)), []);
   const [modal, setModal] = useState(() => (DCT.engine.state.gameOver ? { type: 'gameover' } : isNew ? { type: 'welcome' } : null));
   const toastSeq = useRef(0);
 
@@ -91,6 +97,12 @@ export default function App({ isNew }) {
     DCT.engine.refresh();
   }, []);
 
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  const buildModelRef = useRef(buildModel);
+  buildModelRef.current = buildModel;
   const saveGameRef = useRef(saveGame);
   saveGameRef.current = saveGame;
 
@@ -118,7 +130,12 @@ export default function App({ isNew }) {
       if (e.target.closest('select, textarea, input:not([type=checkbox]):not([type=radio])')) return;
       if (e.code === 'Space') { e.preventDefault(); play('toggle'); DCT.engine.togglePause(); }
       else if (e.key === '1' || e.key === '2' || e.key === '3') { play('toggle'); DCT.engine.setSpeed(Number(e.key) - 1); }
-      else if (e.key === 'Escape') { setBuildModel(null); }
+      else if (e.key === 'Escape') {
+        if (document.querySelector('.modal, .wd-screen')) return;
+        if (viewRef.current !== 'floor' && !selectionRef.current && !buildModelRef.current) { setView('floor'); return; }
+        if (!buildModelRef.current) select(null);
+        setBuildModel(null);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -136,6 +153,7 @@ export default function App({ isNew }) {
     view, setView, selection, select, buildModel, setBuildModel, heatmap, setHeatmap, switchSite,
     dcimTab, setDcimTab, cableDraft, setCableDraft, tech, setTech,
     openTerminal: (cmds) => { queueTerminal(cmds || []); setView('terminal'); },
+    openRdp: (id) => setRdp(id),
     toast, confirm, newGame, loadGame, saveGame, confirmNewGame, startTutorial, openSaves,
   }), [view, selection, buildModel, heatmap, dcimTab, cableDraft, tech, toast, confirm, newGame, loadGame, saveGame, confirmNewGame, startTutorial, openSaves, switchSite]);
 
@@ -147,12 +165,16 @@ export default function App({ isNew }) {
       <div className="app">
         <TopBar />
         <Sidebar />
-        <main className="main"><View /></main>
+        <main className={'main' + (view !== 'floor' && view !== 'office' && view !== 'exterior' ? ' has-sheet' : '')}>
+          {view === 'office' ? <Office /> : view === 'exterior' ? <Exterior /> : <FloorPlan />}
+          {view !== 'floor' && view !== 'office' && view !== 'exterior' && <Sheet><View /></Sheet>}
+        </main>
         <DetailsPanel />
         <EventLog />
       </div>
       <Tutorial />
       <Toasts toasts={toasts} />
+      {rdp && <WinDesktop key={rdp} devId={rdp} onClose={() => setRdp(null)} />}
       {modal?.type === 'welcome' && <WelcomeModal onClose={closeModal} onTutorial={() => { startTutorial(); closeModal(); }} />}
       {modal?.type === 'gameover' && <GameOverModal onNewGame={newGame} onLoad={openSaves} />}
       {modal?.type === 'saves' && <SaveManager onClose={() => setModal(DCT.engine.state.gameOver ? { type: 'gameover' } : null)} onLoaded={applyLoaded} toast={toast} />}

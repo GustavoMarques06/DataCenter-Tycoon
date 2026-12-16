@@ -11,6 +11,8 @@
     "test": "node tests/simulation.test.cjs"
   },
   "dependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/inter": "^5.3.0",
     "@fontsource/jetbrains-mono": "^5.3.0",
     "d3-geo": "^3.1.2",

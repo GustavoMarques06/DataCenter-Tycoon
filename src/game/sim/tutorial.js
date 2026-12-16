@@ -29,7 +29,7 @@ DCT.sim.tutorial = (function () {
     },
     {
       id: 'buy_rack', title: 'Compre um rack',
-      text: 'Abra as Compras (DCNet) e entre na InfraMax, a distribuidora de infraestrutura. Compre o APC NetShelter SX 42U: é nele que ficam roteador, switch e servidores.',
+      text: 'Abra as Compras (DCNet) e entre na Ingram Micro, a distribuidora de infraestrutura. Compre o APC NetShelter SX 42U: é nele que ficam roteador, switch e servidores.',
       tip: 'Um rack 42U comporta 42 unidades de altura (U). Um servidor 1U ocupa uma.',
       go: { view: 'shop', site: 'inframax' }, targets: ['nav-shop', 'site-inframax', 'card-rack_sx42'],
       check: (s) => owned(s, 'rack') > 0,
@@ -70,7 +70,7 @@ DCT.sim.tutorial = (function () {
     },
     {
       id: 'isp', title: 'Contrate a internet',
-      text: 'Sem link não há cliente. Na FibraNet, contrate um link dedicado. O de 100 Mbps basta para os primeiros contratos.',
+      text: 'Sem link não há cliente. Na Embratel, contrate um link dedicado. O de 100 Mbps basta para os primeiros contratos.',
       tip: 'O link é cobrado todo mês. Dá para trocar de plano depois, quando a demanda crescer.',
       go: { view: 'shop', site: 'fibranet' }, targets: ['nav-shop', 'site-fibranet', 'isp-plans'],
       check: (s) => s.isp.plan !== 'none',
@@ -83,7 +83,7 @@ DCT.sim.tutorial = (function () {
     },
     {
       id: 'cooling', title: 'Refrigere a sala',
-      text: 'Servidor ligado esquenta a sala. Na InfraMax, compre um split de 36.000 BTU/h e posicione-o na planta ao lado do rack.',
+      text: 'Servidor ligado esquenta a sala. Na Ingram Micro, compre um split de 36.000 BTU/h e posicione-o na planta ao lado do rack.',
       tip: 'Acima de ~27 °C na entrada do rack os servidores reduzem o desempenho; muito acima disso, desligam.',
       go: { view: 'shop', site: 'inframax' }, targets: ['nav-shop', 'site-inframax', 'card-ac_split36', 'tool-cooling'],
       check: (s) => infra().floorOf(s, 'cooling').length > 0,

@@ -13,8 +13,70 @@
   const vms = () => DCT.sim.vms;
   const { pad, lpad, table, human, hash, z2 } = T;
 
-  const KERNEL = '6.8.0-45-generic';
-  const DISTRO = 'Ubuntu 24.04.1 LTS';
+  // Cada distribuição tem kernel, /etc/os-release, mensagem de login e gerenciador de pacotes próprios.
+  const DISTROS = {
+    ubuntu: {
+      kernel: '6.8.0-45-generic', pretty: 'Ubuntu 24.04.1 LTS', build: '#45-Ubuntu SMP PREEMPT_DYNAMIC Fri Aug 30 12:02:04 UTC 2024', builder: '(buildd@lcy02-amd64-075) (x86_64-linux-gnu-gcc-13 (Ubuntu 13.2.0-23ubuntu4) 13.2.0)', root: '/dev/mapper/ubuntu--vg-ubuntu--lv', pkg: 'apt',
+      release: ['PRETTY_NAME="Ubuntu 24.04.1 LTS"', 'NAME="Ubuntu"', 'VERSION_ID="24.04"', 'VERSION="24.04.1 LTS (Noble Numbat)"', 'VERSION_CODENAME=noble', 'ID=ubuntu', 'ID_LIKE=debian', 'HOME_URL="https://www.ubuntu.com/"', 'UBUNTU_CODENAME=noble'],
+      welcome: (k) => ['Welcome to Ubuntu 24.04.1 LTS (GNU/Linux ' + k + ' x86_64)', '', ' * Documentation:  https://help.ubuntu.com', ' * Management:     https://landscape.canonical.com', ''],
+      repo: ['Hit:1 http://br.archive.ubuntu.com/ubuntu noble InRelease', 'Get:2 http://security.ubuntu.com/ubuntu noble-security InRelease [126 kB]', 'Get:3 http://br.archive.ubuntu.com/ubuntu noble-updates InRelease [126 kB]', 'Fetched 252 kB in 1s (310 kB/s)'],
+      suite: 'noble-updates,noble-security',
+    },
+    debian: {
+      kernel: '6.1.0-25-amd64', pretty: 'Debian GNU/Linux 12 (bookworm)', build: '#1 SMP PREEMPT_DYNAMIC Debian 6.1.106-3 (2024-08-26)', builder: '(debian-kernel@lists.debian.org) (gcc-12 (Debian 12.2.0-14) 12.2.0)', root: 'UUID=3f2b7c1e-9a41-4f0e-8d55-6c1f0a2b9e77', pkg: 'apt',
+      release: ['PRETTY_NAME="Debian GNU/Linux 12 (bookworm)"', 'NAME="Debian GNU/Linux"', 'VERSION_ID="12"', 'VERSION="12 (bookworm)"', 'VERSION_CODENAME=bookworm', 'ID=debian', 'HOME_URL="https://www.debian.org/"', 'SUPPORT_URL="https://www.debian.org/support"', 'BUG_REPORT_URL="https://bugs.debian.org/"'],
+      welcome: (k, host) => ['Linux ' + host + ' ' + k + ' #1 SMP PREEMPT_DYNAMIC Debian 6.1.106-3 (2024-08-26) x86_64', '', 'The programs included with the Debian GNU/Linux system are free software;', 'the exact distribution terms for each program are described in the', 'individual files in /usr/share/doc/*/copyright.', '', 'Debian GNU/Linux comes with ABSOLUTELY NO WARRANTY, to the extent', 'permitted by applicable law.'],
+      repo: ['Hit:1 http://deb.debian.org/debian bookworm InRelease', 'Get:2 http://deb.debian.org/debian bookworm-updates InRelease [55.4 kB]', 'Get:3 http://security.debian.org/debian-security bookworm-security InRelease [48.0 kB]', 'Fetched 103 kB in 1s (142 kB/s)'],
+      suite: 'bookworm-security',
+    },
+    rhel: {
+      kernel: '5.14.0-427.13.1.el9_4.x86_64', pretty: 'Red Hat Enterprise Linux 9.4 (Plow)', build: '#1 SMP PREEMPT_DYNAMIC Wed Apr 10 10:29:16 EDT 2024', builder: '(mockbuild@x86-64-01.build.eng.rdu2.redhat.com) (gcc (GCC) 11.4.1 20231218 (Red Hat 11.4.1-3))', root: '/dev/mapper/rhel-root', pkg: 'dnf',
+      release: ['NAME="Red Hat Enterprise Linux"', 'VERSION="9.4 (Plow)"', 'ID="rhel"', 'ID_LIKE="fedora"', 'VERSION_ID="9.4"', 'PLATFORM_ID="platform:el9"', 'PRETTY_NAME="Red Hat Enterprise Linux 9.4 (Plow)"', 'ANSI_COLOR="0;31"', 'CPE_NAME="cpe:/o:redhat:enterprise_linux:9::baseos"', 'HOME_URL="https://www.redhat.com/"'],
+      welcome: () => ['Register this system with Red Hat Insights: rhc connect', '', 'Example:', '# rhc connect --activation-key <key> --organization <org>', '', 'The rhc client and Red Hat Insights will enable analytics and additional', 'management capabilities on your system.', 'View your connected systems at https://console.redhat.com/insights', '', 'You can learn more about how to register your system', 'using rhc at https://red.ht/registration'],
+      repo: [],
+      suite: 'rhel-9-for-x86_64-baseos-rpms',
+    },
+  };
+  let CUR = DISTROS.ubuntu;
+  let KERNEL = CUR.kernel;
+  let DISTRO = CUR.pretty;
+  /** Ajusta a distribuição corrente para o host da sessão (chamado em cada comando). */
+  function useDistro(dev) {
+    const id = dev && dev.config ? DCT.sim.hw.osOf(dev.config).distro : 'ubuntu';
+    CUR = DISTROS[id] || DISTROS.ubuntu;
+    KERNEL = CUR.kernel;
+    DISTRO = CUR.pretty;
+    return CUR;
+  }
+
+  const uuid = (seed) => { const h = T.code('uuid' + seed, 32, '0123456789abcdef'); return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20); };
+  /** Partições e volumes de cada distribuição (instalação padrão do instalador). */
+  function layout(dev) {
+    const id = dev && dev.config ? DCT.sim.hw.osOf(dev.config).distro : 'ubuntu';
+    const sp = DCT.sim.hw.specs(dev);
+    const total = sp.storageGB;
+    const rootGB = Math.max(20, total - 3);
+    const u = (k) => uuid(dev.id + k);
+    if (id === 'debian') {
+      return {
+        id, rootDev: '/dev/sda2', rootFs: 'ext4', swapDev: '/dev/sda3', bootDev: null,
+        parts: [{ name: 'sda1', gb: 0.5, fs: 'vfat', mnt: '/boot/efi', uuid: u('efi').slice(0, 9).toUpperCase().replace(/-/, '').replace(/^(.{4})(.{4}).*/, '$1-$2') }, { name: 'sda2', gb: rootGB, fs: 'ext4', mnt: '/', uuid: u('root') }, { name: 'sda3', gb: 8, fs: 'swap', mnt: '[SWAP]', uuid: u('swap') }],
+        lvs: [],
+      };
+    }
+    if (id === 'rhel') {
+      return {
+        id, rootDev: '/dev/mapper/rhel-root', rootFs: 'xfs', swapDev: '/dev/mapper/rhel-swap', bootDev: '/dev/sda2',
+        parts: [{ name: 'sda1', gb: 0.6, fs: 'vfat', mnt: '/boot/efi', uuid: u('efi').slice(0, 9).toUpperCase().replace(/-/, '').replace(/^(.{4})(.{4}).*/, '$1-$2') }, { name: 'sda2', gb: 1, fs: 'xfs', mnt: '/boot', uuid: u('boot') }, { name: 'sda3', gb: total - 1.6, fs: 'LVM2_member', mnt: '', uuid: u('pv') }],
+        lvs: [{ name: 'rhel-root', lv: 'root', vg: 'rhel', gb: rootGB, fs: 'xfs', mnt: '/', uuid: u('root'), dm: 0 }, { name: 'rhel-swap', lv: 'swap', vg: 'rhel', gb: 8, fs: 'swap', mnt: '[SWAP]', uuid: u('swap'), dm: 1 }],
+      };
+    }
+    return {
+      id, rootDev: '/dev/mapper/ubuntu--vg-ubuntu--lv', rootFs: 'ext4', swapDev: null, swapFile: '/swap.img', bootDev: '/dev/sda2',
+      parts: [{ name: 'sda1', gb: 1.05, fs: 'vfat', mnt: '/boot/efi', uuid: u('efi').slice(0, 9).toUpperCase().replace(/-/, '').replace(/^(.{4})(.{4}).*/, '$1-$2') }, { name: 'sda2', gb: 2, fs: 'ext4', mnt: '/boot', uuid: u('boot') }, { name: 'sda3', gb: total - 3.05, fs: 'LVM2_member', mnt: '', uuid: u('pv') }],
+      lvs: [{ name: 'ubuntu--vg-ubuntu--lv', lv: 'ubuntu-lv', vg: 'ubuntu-vg', gb: rootGB, fs: 'ext4', mnt: '/', uuid: u('root'), dm: 0 }],
+    };
+  }
 
   // ---------------- Hardware ----------------
   const DRIVE_MODEL = {
@@ -200,13 +262,14 @@
     let lastBoot = null;
     const fmt = (h, s, l) => {
       const c = T.clock(h, s);
-      const ts = c.mon + ' ' + z2(c.D) + ' ' + z2(c.hh) + ':' + z2(c.mm) + ':' + z2(c.ss);
+      const ts = opts.stamp ? opts.stamp(c, h, s) : c.mon + ' ' + z2(c.D) + ' ' + z2(c.hh) + ':' + z2(c.mm) + ':' + z2(c.ss);
       return ts + ' ' + host + ' ' + l.unit + ': ' + l.msg;
     };
     const lines = [];
     // Boot atual
-    lines.push({ h: boot, s: 1, l: { unit: 'kernel', prio: 'info', msg: 'Linux version ' + KERNEL + ' (buildd@lcy02-amd64-075) (x86_64-linux-gnu-gcc-13 (Ubuntu 13.2.0-23ubuntu4) 13.2.0) #45-Ubuntu SMP PREEMPT_DYNAMIC', kernel: true }, boot: true });
+    lines.push({ h: boot, s: 1, l: { unit: 'kernel', prio: 'info', msg: 'Linux version ' + KERNEL + ' ' + CUR.builder + ' ' + CUR.build.split(' ')[0] + ' SMP PREEMPT_DYNAMIC', kernel: true }, boot: true });
     lines.push({ h: boot, s: 41, l: { unit: 'systemd[1]', prio: 'info', msg: 'Started libvirtd.service - libvirt legacy monolithic daemon.' } });
+    if (opts.extra) for (const x of opts.extra(boot)) lines.push(x);
     logEvents(state, dev).forEach((ev, i) => {
       if (ev.h < startH) return;
       const evs = evLines(state, dev, Object.assign({ slot: 0 }, ev));
@@ -233,8 +296,8 @@
     const boot = dev.bootAt != null ? dev.bootAt : state.time.hour;
     const out = [];
     const ts = (h, s) => '[' + lpad(((h - boot) * 3600 + s + 0.000001 * (hash(h + ':' + s) % 999999)).toFixed(6), 12) + '] ';
-    out.push(ts(boot, 0) + 'Linux version ' + KERNEL + ' (buildd@lcy02-amd64-075) #45-Ubuntu SMP PREEMPT_DYNAMIC');
-    out.push(ts(boot, 0) + 'Command line: BOOT_IMAGE=/vmlinuz-' + KERNEL + ' root=/dev/mapper/ubuntu--vg-ubuntu--lv ro console=tty0 console=ttyS1,115200n8');
+    out.push(ts(boot, 0) + 'Linux version ' + KERNEL + ' ' + CUR.builder + ' ' + CUR.build);
+    out.push(ts(boot, 0) + 'Command line: BOOT_IMAGE=/vmlinuz-' + KERNEL + ' root=' + CUR.root + ' ro console=tty0 console=ttyS1,115200n8');
     out.push(ts(boot, 2) + 'megaraid_sas 0000:65:00.0: FW provided supportMaxExtLDs: 1\tmax_lds: 64');
     out.push(ts(boot, 3) + 'scsi 0:3:111:0: Direct-Access     ' + pad(CONTROLLER[dev.model].split(' ')[0], 8) + ' ' + pad(CONTROLLER[dev.model].split(' ').slice(1).join(' ').slice(0, 16), 16) + ' 5.24 PQ: 0 ANSI: 5');
     if (dev.config && dev.config.gpu) {
@@ -288,7 +351,7 @@
   function cmdUname(env, argv) {
     const { host } = sh(env);
     const a = argv.slice(1).join('');
-    if (a.includes('a')) return env.out('Linux ' + host + ' ' + KERNEL + ' #45-Ubuntu SMP PREEMPT_DYNAMIC Fri Aug 30 12:02:04 UTC 2024 x86_64 x86_64 x86_64 GNU/Linux');
+    if (a.includes('a')) return env.out('Linux ' + host + ' ' + KERNEL + ' ' + CUR.build + ' x86_64 x86_64 x86_64 GNU/Linux');
     if (a.includes('r')) return env.out(KERNEL);
     if (a.includes('n')) return env.out(host);
     return env.out('Linux');
@@ -319,7 +382,7 @@
       return pend ? env.out('*** System restart required ***') : env.err('cat: /var/run/reboot-required: No such file or directory');
     }
     if (f === '/etc/os-release') {
-      return env.lines(['PRETTY_NAME="' + DISTRO + '"', 'NAME="Ubuntu"', 'VERSION_ID="24.04"', 'VERSION="24.04.1 LTS (Noble Numbat)"', 'VERSION_CODENAME=noble', 'ID=ubuntu', 'ID_LIKE=debian', 'HOME_URL="https://www.ubuntu.com/"', 'UBUNTU_CODENAME=noble']);
+      return env.lines(CUR.release);
     }
     if (f === '/etc/hostname') return env.out(host);
     if (f === '/proc/meminfo') {
@@ -394,14 +457,22 @@
     const hflag = argv.some((a) => /^-[a-z]*h/.test(a));
     const f = (gb) => (hflag ? human(gb) : String(Math.round(gb * 1024 * 1024)));
     const pct = (a, b) => (b ? Math.ceil((100 * a) / b) : 0) + '%';
+    const L = layout(dev);
+    const typ = argv.some((a) => /^-[a-z]*T/.test(a));
+    const boot = L.parts.find((p) => p.mnt === '/boot');
+    const efi = L.parts.find((p) => p.mnt === '/boot/efi');
     const rows = [
-      ['tmpfs', f(mu.total / 10), f(0.003), f(mu.total / 10), '1%', '/run'],
-      ['/dev/mapper/ubuntu--vg-ubuntu--lv', f(u.rootGB), f(u.used), f(Math.max(0, u.rootGB - u.used)), pct(u.used, u.rootGB), '/'],
-      ['tmpfs', f(mu.total / 2), '0', f(mu.total / 2), '0%', '/dev/shm'],
-      ['/dev/sda2', f(2), f(0.25), f(1.6), '14%', '/boot'],
-      ['/dev/sda1', f(1.05), f(0.006), f(1.04), '1%', '/boot/efi'],
+      ['tmpfs', 'tmpfs', f(mu.total / 10), f(0.003), f(mu.total / 10), '1%', '/run'],
+      [L.rootDev, L.rootFs, f(u.rootGB), f(u.used), f(Math.max(0, u.rootGB - u.used)), pct(u.used, u.rootGB), '/'],
+      ['tmpfs', 'tmpfs', f(mu.total / 2), '0', f(mu.total / 2), '0%', '/dev/shm'],
+      ['tmpfs', 'tmpfs', f(0.005), '0', f(0.005), '0%', '/run/lock'],
     ];
-    const lines = table(['Filesystem', hflag ? 'Size' : '1K-blocks', 'Used', 'Avail', 'Use%', 'Mounted on'], rows, ['l', 'r', 'r', 'r', 'r', 'l'], 1);
+    if (boot) rows.push(['/dev/' + boot.name, boot.fs, f(boot.gb), f(boot.gb * 0.13), f(boot.gb * 0.8), '14%', '/boot']);
+    rows.push(['/dev/' + efi.name, 'vfat', f(efi.gb), f(0.006), f(efi.gb - 0.006), '1%', '/boot/efi']);
+    rows.push(['tmpfs', 'tmpfs', f(mu.total / 10), f(0.000004), f(mu.total / 10), '1%', '/run/user/0']);
+    const head = ['Filesystem', 'Type', hflag ? 'Size' : '1K-blocks', 'Used', 'Avail', 'Use%', 'Mounted on'];
+    const al = ['l', 'l', 'r', 'r', 'r', 'r', 'l'];
+    const lines = typ ? table(head, rows, al, 1) : table(head.filter((x, i) => i !== 1), rows.map((r) => r.filter((x, i) => i !== 1)), al.filter((x, i) => i !== 1), 1);
     lines.forEach((l, i) => env.out(l, i === 2 && u.full ? 'err' : null));
   }
   function cmdDu(env, argv) {
@@ -432,17 +503,18 @@
     }
     return env.err("du: cannot access '" + target + "': No such file or directory");
   }
-  function cmdLsblk(env) {
-    const { state, dev, c, sp } = sh(env);
-    const u = diskUsage(state, dev);
-    const rows = [
-      ['sda', '8:0', '0', human(sp.storageGB), '0', 'disk', ''],
-      ['├─sda1', '8:1', '0', '1G', '0', 'part', '/boot/efi'],
-      ['├─sda2', '8:2', '0', '2G', '0', 'part', '/boot'],
-      ['└─sda3', '8:3', '0', human(sp.storageGB - 3), '0', 'part', ''],
-      ['  └─ubuntu--vg-ubuntu--lv', '252:0', '0', human(u.rootGB), '0', 'lvm', '/'],
-    ];
-    env.lines(table(['NAME', 'MAJ:MIN', 'RM', 'SIZE', 'RO', 'TYPE', 'MOUNTPOINTS'], rows, ['l', 'r', 'r', 'r', 'r', 'l', 'l'], 1));
+  function cmdLsblk(env, argv) {
+    const { dev, c, sp } = sh(env);
+    const L = layout(dev);
+    const fsMode = (argv || []).some((a) => /^-[a-z]*f/.test(a));
+    const rows = [['sda', '8:0', '0', human(sp.storageGB), '0', 'disk', '', '', '']];
+    L.parts.forEach((p, i) => {
+      const last = i === L.parts.length - 1;
+      rows.push([(last ? '└─' : '├─') + p.name, '8:' + (i + 1), '0', human(p.gb), '0', 'part', p.mnt, p.fs, p.uuid]);
+      if (p.fs === 'LVM2_member') L.lvs.forEach((lv, j) => rows.push([(last ? '  ' : '│ ') + (j === L.lvs.length - 1 ? '└─' : '├─') + lv.name, '252:' + lv.dm, '0', human(lv.gb), '0', 'lvm', lv.mnt, lv.fs, lv.uuid]));
+    });
+    if (fsMode) env.lines(table(['NAME', 'FSTYPE', 'FSVER', 'LABEL', 'UUID', 'FSAVAIL', 'FSUSE%', 'MOUNTPOINTS'], rows.map((r) => [r[0], r[7], r[7] === 'ext4' ? '1.0' : r[7] === 'vfat' ? 'FAT32' : r[7] === 'LVM2_member' ? 'LVM2 001' : r[7] === 'swap' ? '1' : '', '', r[8], '', '', r[6]]), null, 1));
+    else env.lines(table(['NAME', 'MAJ:MIN', 'RM', 'SIZE', 'RO', 'TYPE', 'MOUNTPOINTS'], rows.map((r) => r.slice(0, 7)), ['l', 'r', 'r', 'r', 'r', 'l', 'l'], 1));
     env.dim('(sda é o disco virtual ' + RAID_TYPE[c.raid] + ' da controladora ' + CONTROLLER[dev.model] + ' com ' + c.driveCount + ' discos físicos)');
   }
   function cmdIp(env, argv) {
@@ -936,7 +1008,7 @@
     const c = env.now();
     const run = vms().ofHost(state, dev.id).filter((x) => vms().state(state, x) !== 'shut off');
     env.lines([
-      'top - ' + z2(c.hh) + ':' + z2(c.mm) + ':' + z2(c.ss) + ' up ' + Math.floor(Math.max(0, state.time.hour - (dev.bootAt || state.time.hour)) / 24) + ' days,  1 user,  load average: ' + l.l1 + ', ' + l.l5 + ', ' + l.l15,
+      'top - ' + z2(c.hh) + ':' + z2(c.mm) + ':' + z2(c.ss) + ' up ' + (function (u) { return u.d ? u.d + (u.d === 1 ? ' day, ' : ' days, ') + String(u.h).padStart(2, ' ') + ':' + z2(c.mm) : String(u.h).padStart(2, ' ') + ':' + z2(c.mm); })(T.uptimeText(Math.max(0, state.time.hour - (dev.bootAt || 0)))) + ',  1 user,  load average: ' + l.l1 + ', ' + l.l5 + ', ' + l.l15,
       'Tasks: ' + (412 + run.length * 3) + ' total,   1 running, ' + (411 + run.length * 3) + ' sleeping,   0 stopped,   0 zombie',
       '%Cpu(s): ' + (l.util * 100 * 0.6).toFixed(1) + ' us,  ' + (l.util * 6).toFixed(1) + ' sy,  0.0 ni, ' + (100 - l.util * 66).toFixed(1) + ' id,  0.0 wa,  0.0 hi,  0.1 si,  0.0 st',
       'MiB Mem : ' + (mu.total * 1024).toFixed(1) + ' total, ' + (mu.free * 1024).toFixed(1) + ' free, ' + (mu.used * 1024).toFixed(1) + ' used, ' + (mu.cache * 1024).toFixed(1) + ' buff/cache',
@@ -1011,12 +1083,12 @@
     const pkgs = [...new Set(pend.map((a) => SD.advisories[a.kind].pkg))];
     const ver = (pkg) => ({ 'openssh-server': '1:9.6p1-3ubuntu13.' + (5 + hash(pkg) % 4), 'linux-image-generic': '6.8.0.' + (49 + hash(pkg) % 9) + '.' + (49 + hash(pkg) % 9), 'libvirt-daemon-system': '10.0.0-2ubuntu8.' + (4 + hash(pkg) % 3) })[pkg] || '1.0';
     if (sub === 'update') {
-      env.lines(['Hit:1 http://br.archive.ubuntu.com/ubuntu noble InRelease', 'Get:2 http://security.ubuntu.com/ubuntu noble-security InRelease [126 kB]', 'Get:3 http://br.archive.ubuntu.com/ubuntu noble-updates InRelease [126 kB]', 'Fetched 252 kB in 1s (310 kB/s)', 'Reading package lists... Done', 'Building dependency tree... Done', 'Reading state information... Done']);
+      env.lines(CUR.repo.concat(['Reading package lists... Done', 'Building dependency tree... Done', 'Reading state information... Done']));
       return env.out(pkgs.length ? pkgs.length + ' package' + (pkgs.length > 1 ? 's' : '') + ' can be upgraded. Run \'apt list --upgradable\' to see ' + (pkgs.length > 1 ? 'them' : 'it') + '.' : 'All packages are up to date.', pkgs.length ? 'warn' : 'ok');
     }
     if (sub === 'list') {
       env.out('Listing... Done');
-      for (const p of pkgs) env.out(p + '/noble-updates,noble-security ' + ver(p) + ' amd64 [upgradable from: ' + ver(p).replace(/\.(\d+)$/, (m, n) => '.' + (n - 2)) + ']', 'warn');
+      for (const p of pkgs) env.out(p + '/' + CUR.suite + ' ' + ver(p) + ' amd64 [upgradable from: ' + ver(p).replace(/\.(\d+)$/, (m, n) => '.' + (n - 2)) + ']', 'warn');
       return;
     }
     const only = sub === 'install' ? argv.slice(2).find((a) => !a.startsWith('-')) : null;
@@ -1040,6 +1112,39 @@
       return;
     }
     return env.err('apt: use apt update · apt list --upgradable · apt upgrade · apt install --only-upgrade <pacote>');
+  }
+  /** dnf (RHEL): mesmos boletins do apt, com os nomes de pacote do Red Hat. */
+  function cmdDnf(env, argv) {
+    const { state, dev } = env;
+    const SEC = DCT.sim.security;
+    const SD = DCT.data.security;
+    const RPM = { 'openssh-server': 'openssh-server.x86_64', 'linux-image-generic': 'kernel.x86_64', 'libvirt-daemon-system': 'libvirt-daemon.x86_64' };
+    const VER = { 'openssh-server': '8.7p1-38.el9_4.4', 'linux-image-generic': '5.14.0-427.42.1.el9_4', 'libvirt-daemon-system': '10.0.0-6.7.el9_4' };
+    const sub = argv.slice(1).find((a) => !a.startsWith('-'));
+    const pend = SEC.ensure(state).advisories.filter((a) => SEC.hostStatus(state, a, dev.id) === 'vulnerable');
+    const pkgs = [...new Set(pend.map((a) => SD.advisories[a.kind].pkg))];
+    const head = ['Updating Subscription Management repositories.', 'Last metadata expiration check: 0:41:12 ago on ' + T.linuxDate(env.now()) + '.'];
+    if (sub === 'check-update' || sub === 'list' || sub === 'updateinfo') {
+      env.lines(head);
+      if (!pkgs.length) return;
+      env.out('');
+      for (const p of pkgs) env.out(pad(RPM[p] || p, 40) + pad(VER[p] || '1.0-1.el9', 30) + 'rhel-9-for-x86_64-baseos-rpms', 'warn');
+      return;
+    }
+    if (sub === 'upgrade' || sub === 'update') {
+      const only = argv.slice(2).find((a) => !a.startsWith('-'));
+      const want = only ? Object.keys(RPM).find((k) => RPM[k].startsWith(only) || k === only) : null;
+      env.lines(head);
+      const done = SEC.aptUpgrade(state, dev.id, want || null);
+      if (!done.length) { env.lines(['Dependencies resolved.', 'Nothing to do.', 'Complete!']); return; }
+      env.lines(['Dependencies resolved.', '================================================================================', ' Package                Arch     Version                    Repository     Size', '================================================================================', 'Upgrading:']);
+      for (const d of done) env.out(' ' + pad((RPM[d.pkg] || d.pkg).replace('.x86_64', ''), 22) + ' x86_64   ' + pad(VER[d.pkg] || '1.0', 26) + ' rhel-9-baseos  ' + (2 + hash(d.pkg) % 9) + '.1 M');
+      env.lines(['', 'Transaction Summary', '================================================================================', 'Upgrade  ' + done.length + ' Package(s)', '', 'Running transaction', 'Complete!'], null);
+      if (done.some((d) => d.reboot)) env.dim('(kernel novo instalado: vale depois do reboot · needs-restarting -r)');
+      return;
+    }
+    if (sub === 'needs-restarting' || argv[0] === 'needs-restarting') return env.out('Reboot is required to fully utilize these updates.');
+    return env.err('dnf: use dnf check-update · dnf upgrade [-y] · dnf upgrade <pacote>');
   }
   const u0 = (state, dev) => lpad(Math.round(80000 + diskUsage(state, dev).journal * 10), 6) + '  ' + lpad(40000, 5);
 
@@ -1069,16 +1174,20 @@
   T.shells.linux = {
     prompt(env) {
       const ctx = env.ctx;
+      if (useDistro(env.dev) === DISTROS.rhel) return '[' + (ctx.user || 'root') + '@' + T.hostName(env.dev) + ' ' + (ctx.cwd && ctx.cwd !== '~' ? ctx.cwd.split('/').pop() || '/' : '~') + ']' + (ctx.user && ctx.user !== 'root' ? '$ ' : '# ');
       return (ctx.user || 'root') + '@' + T.hostName(env.dev) + ':' + (ctx.cwd || '~') + (ctx.user && ctx.user !== 'root' ? '$ ' : '# ');
     },
     banner(env) {
       const { state, dev } = env;
       const c = env.now();
       if (env.ctx.console) return;
-      env.lines(['Welcome to ' + DISTRO + ' (GNU/Linux ' + KERNEL + ' x86_64)', '', ' * Documentation:  https://help.ubuntu.com', ' * Management:     https://landscape.canonical.com', '']);
+      useDistro(dev);
+      env.lines(CUR.welcome(KERNEL, T.hostName(dev)));
+      if (CUR !== DISTROS.ubuntu) env.out('');
       const u = diskUsage(state, dev);
       const mu = memUse(env);
-      env.lines(['  System information as of ' + T.linuxDate(c), '', '  System load:  ' + load(env).l1 + '              Processes:             ' + (412 + vms().ofHost(state, dev.id).length * 3), '  Usage of /:   ' + (100 * u.used / u.rootGB).toFixed(1) + '% of ' + human(u.rootGB) + 'B   Users logged in:       0', '  Memory usage: ' + Math.round(100 * mu.used / mu.total) + '%                IPv4 address for br0: ' + (T.primaryIp(state, dev) || '-'), '']);
+      // landscape-sysinfo é coisa do Ubuntu
+      if (CUR === DISTROS.ubuntu) env.lines(['  System information as of ' + T.linuxDate(c), '', '  System load:  ' + load(env).l1 + '              Processes:             ' + (412 + vms().ofHost(state, dev.id).length * 3), '  Usage of /:   ' + (100 * u.used / u.rootGB).toFixed(1) + '% of ' + human(u.rootGB) + 'B   Users logged in:       0', '  Memory usage: ' + Math.round(100 * mu.used / mu.total) + '%                IPv4 address for br0: ' + (T.primaryIp(state, dev) || '-'), '']);
       if (u.full) env.warn('  => / is using 100.0% of ' + human(u.rootGB) + 'B');
       const crashed = vms().ofHost(state, dev.id).filter((x) => vms().state(state, x) !== 'running');
       if (crashed.length) env.warn('  => ' + crashed.length + ' VM(s) fora do estado running (veja: virsh list --all)');
@@ -1089,6 +1198,11 @@
       const { state } = env;
       const cmd = argv[0];
       const dev = env.dev;
+      useDistro(dev);
+      // Gerenciador de pacotes de cada família
+      if ((cmd === 'apt' || cmd === 'apt-get') && CUR.pkg === 'dnf') return env.err('bash: ' + cmd + ': command not found... (RHEL usa dnf: dnf check-update · dnf upgrade)');
+      if ((cmd === 'dnf' || cmd === 'yum') && CUR.pkg === 'apt') return env.err("Command '" + cmd + "' not found (" + (CUR === DISTROS.debian ? 'Debian' : 'Ubuntu') + ' usa apt: apt update · apt upgrade)');
+      if (cmd === 'dnf' || cmd === 'yum') return cmdDnf(env, argv);
       switch (cmd) {
         case 'help': return help(env);
         case 'hostname': return env.out(T.hostName(dev));
@@ -1122,7 +1236,7 @@
         case 'free': return cmdFree(env, argv);
         case 'df': return cmdDf(env, argv);
         case 'du': return cmdDu(env, argv);
-        case 'lsblk': return cmdLsblk(env);
+        case 'lsblk': return cmdLsblk(env, argv);
         case 'ip': return cmdIp(env, argv);
         case 'ifconfig': return env.lines(["Command 'ifconfig' not found, but can be installed with:", '', 'apt install net-tools', '', '(dica: use "ip a")']);
         case 'ethtool': return cmdEthtool(env, argv);
@@ -1219,6 +1333,7 @@
     },
     complete(env, parts) {
       const { state, dev } = env;
+      useDistro(dev);
       if (parts.length <= 1) return CMDS;
       const c0 = parts[0];
       if (c0 === 'virsh') {
@@ -1251,5 +1366,9 @@
     },
   };
 
-  T.linux = { diskSlots, DRIVE_MODEL, CONTROLLER, diskUsage, cpuTemp, journalLines, dmesgLines, KERNEL, DISTRO, nicInfo };
+  T.linux = {
+    useDistro, distroOf: (dev) => useDistro(dev).pretty, cur: () => CUR, DISTROS, diskSlots, DRIVE_MODEL, CONTROLLER, RAID_TYPE, diskUsage, cpuTemp, journalLines, dmesgLines, KERNEL, DISTRO, nicInfo,
+    layout, uuid, cpuName, memUse, load, ifView, dataIfaces, vmTaps, miner, gpuInfo, GPU_SMI, raidTool, evLines, logEvents,
+    cmds: { cat: cmdCat, df: cmdDf, du: cmdDu, free: cmdFree, apt: cmdApt, dnf: cmdDnf, kill: cmdKill, crontab: cmdCrontab, top: cmdTop, systemctl: cmdSystemctl, journalctl: cmdJournalctl, virsh: cmdVirsh },
+  };
 })();

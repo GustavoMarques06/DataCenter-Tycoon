@@ -225,7 +225,7 @@ export function BarChart({ groups, series, height = 180, format = (v) => U.fmtNu
             const x0 = padL + gi * gw + (gw - (bw + 2) * series.length + 2) / 2;
             return (
               <g key={gi} onMouseEnter={() => setHi(gi)} opacity={hi == null || hi === gi ? 1 : 0.55}>
-                <rect x={padL + gi * gw} y={padT} width={gw} height={ih} fill={hi === gi ? 'rgba(148,163,184,.07)' : 'transparent'} />
+                <rect x={padL + gi * gw} y={padT} width={gw} height={ih} fill={hi === gi ? 'rgba(170,166,162,.07)' : 'transparent'} />
                 {g.values.map((v, si) => <g key={si}>{bar(x0 + si * (bw + 2), v, typeof series[si].color === 'function' ? series[si].color(v) : series[si].color)}</g>)}
                 {gi % every === 0 && <text x={padL + gi * gw + gw / 2} y={height - 5} className="tc-xlab" textAnchor="middle">{g.label}</text>}
               </g>

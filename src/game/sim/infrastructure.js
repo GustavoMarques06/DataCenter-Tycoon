@@ -23,7 +23,8 @@ DCT.sim.infra = (function () {
     model(id) { return EQ[id]; },
 
     // ---------- Consultas ----------
-    floorAt(state, x, y) { return state.floor.find((f) => f.x === x && f.y === y) || null; },
+    // Geradores ficam no pátio externo: não ocupam tile da sala.
+    floorAt(state, x, y) { return state.floor.find((f) => f.x === x && f.y === y && EQ[f.model].category !== 'generator') || null; },
     floorById(state, id) { return state.floor.find((f) => f.id === id) || null; },
     deviceById(state, id) { return state.devices.find((d) => d.id === id) || null; },
     entityById(state, id) { return api.floorById(state, id) || api.deviceById(state, id) || (state.cables || []).find((c) => c.id === id) || null; },
@@ -81,7 +82,7 @@ DCT.sim.infra = (function () {
     },
     /** Capacidade elétrica da sala (entrada + quadros de distribuição). */
     supplyKW(state) {
-      return state.room.baseSupplyKW + U.sum(api.floorOf(state, 'panel'), (p) => EQ[p.model].supplyKW);
+      return state.room.baseSupplyKW + U.sum(api.floorOf(state, 'panel'), (p) => EQ[p.model].supplyKW) - (DCT.sim.halls ? DCT.sim.halls.leasedKW(state) : 0);
     },
     /** Carga nominal total (TI + refrigeração) considerando tudo instalado. */
     nominalLoadKW(state) {
@@ -91,7 +92,8 @@ DCT.sim.infra = (function () {
     },
     /** Valor de aquisição de tudo que está instalado (base da manutenção). */
     installedValue(state) {
-      return U.sum(state.floor, (f) => EQ[f.model].cost) + U.sum(state.devices, (d) => DCT.sim.hw.price(d));
+      // Manutenção incide sobre o hardware; licença de software não tem manutenção.
+      return U.sum(state.floor, (f) => EQ[f.model].cost) + U.sum(state.devices, (d) => (d.config ? DCT.sim.hw.hardwarePrice(d.model, d.config) : DCT.sim.hw.price(d)));
     },
 
     // ---------- Loja e estoque ----------
@@ -135,7 +137,9 @@ DCT.sim.infra = (function () {
       const m = EQ[modelId];
       if (!m || m.kind !== 'floor') return fail('Este equipamento não é posicionado no piso.');
       if (x < 0 || y < 0 || x >= state.room.width || y >= state.room.height) return fail('Fora da sala.');
-      if (api.floorAt(state, x, y)) return fail('Posição ocupada.');
+      if (DCT.sim.halls && DCT.sim.halls.wallAt(state, x, y)) return fail(DCT.sim.halls.wallAt(state, x, y) === 'door' ? 'Esta é a passagem entre os halls.' : 'Parede entre os halls.');
+      { const hl = DCT.sim.halls && DCT.sim.halls.hallAt(state, x); if (hl && hl.lease) return fail(hl.name + ' está alugado para ' + hl.lease.client + '.'); }
+      if (m.category !== 'generator' && api.floorAt(state, x, y)) return fail('Posição ocupada.');
       if (!api.inventoryCount(state, modelId)) return fail('Nenhum ' + m.name + ' no estoque. Compre na Loja.');
       if (m.powerKW) {
         const load = api.nominalLoadKW(state) + m.powerKW;
@@ -160,7 +164,7 @@ DCT.sim.infra = (function () {
       };
       if (m.category === 'ups') ent.charge = m.batteryKWh;
       state.floor.push(ent);
-      DCT.log(state, 'info', m.name + ' ' + ent.name + ' instalado na posição (' + (x + 1) + ', ' + (y + 1) + ').');
+      DCT.log(state, 'info', m.name + ' ' + ent.name + (m.category === 'generator' ? ' instalado no pátio externo.' : ' instalado na posição (' + (x + 1) + ', ' + (y + 1) + ').'));
       return ok(ent.name + ' instalado.', { id: ent.id });
     },
 

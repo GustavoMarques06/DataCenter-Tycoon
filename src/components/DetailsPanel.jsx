@@ -12,8 +12,9 @@ import UpgradeModal from './UpgradeModal';
 import { Badge, Stat, Empty } from './common';
 import IncidentCard from './IncidentCard';
 import { CategoryIcon } from '../ui/icons';
-import { ArrowLeft, Building2, Cable, Unplug, Wrench } from 'lucide-react';
+import { ArrowLeft, Building2, Cable, Unplug, Wrench, X } from 'lucide-react';
 import { TechDetail } from '../views/Research';
+import { WinUiSelect } from '../views/shop/common';
 
 const fmtAutonomy = (h) => (!isFinite(h) ? 'sem carga' : h < 1 ? U.fmtNum(h * 60) + ' min' : U.fmtNum(h, 1) + ' h');
 
@@ -77,6 +78,49 @@ function RackDetails({ state, snap, rack }) {
   );
 }
 
+/** Sistema operacional do host e reinstalação (só sem clientes e fora de cluster). */
+function OsPanel({ state, dev }) {
+  const act = useAct();
+  const H = DCT.sim.hw;
+  const HWD = DCT.data.hw;
+  const os = H.osOf(dev.config);
+  const [pick, setPick] = useState(null);
+  const [ui, setUi] = useState(H.winUi(dev.config));
+  const busy = state.contracts.some((c) => c.serverId === dev.id);
+  const winVms = state.contracts.filter((c) => c.serverId === dev.id && c.req.os === 'windows').length;
+  const sel = pick || H.osId(dev.config);
+  const selWin = HWD.os[sel].family === 'windows';
+  const target = sel !== H.osId(dev.config) || (selWin && ui !== H.winUi(dev.config)) ? sel : null;
+  const cost = target ? H.osLicense({ ...dev.config, os: target }) : 0;
+  return (
+    <>
+      <h4>Sistema operacional</h4>
+      <div className="os-cur">
+        <span className={'os-tag fam-' + os.family}>{os.name}{os.family === 'windows' ? (H.winUi(dev.config) === 'core' ? ' · Server Core' : ' · Desktop Experience') : ''}</span>
+        <small className="muted">{os.hypervisor}{os.family === 'windows' ? ' · VMs Windows: ' + winVms + (isFinite(os.maxWinVms) ? ' / ' + os.maxWinVms : '') : ''}{os.monthly ? ' · ' + U.fmtMoney(os.monthly) + '/mês' : ''}</small>
+      </div>
+      <details className="os-reinstall">
+        <summary>Reinstalar com outro sistema</summary>
+        {busy ? <p className="muted small">Migre os clientes deste servidor antes (Virtualização ou Contratos).</p> : (
+          <>
+            <div className="os-select compact">
+              {Object.entries(HWD.os).map(([id, o]) => (
+                <button key={id} className={'os-opt fam-' + o.family + (sel === id ? ' on' : '')} title={o.desc} onClick={() => setPick(id)}>
+                  <b>{o.short}</b><small>{H.osLicense({ ...dev.config, os: id }) ? U.fmtMoney(H.osLicense({ ...dev.config, os: id })) : o.monthly ? U.fmtMoney(o.monthly) + '/mês' : 'grátis'}</small>
+                </button>
+              ))}
+            </div>
+            {selWin && <WinUiSelect value={ui} onChange={setUi} />}
+            <button className="btn small primary" disabled={!target} onClick={() => { if (act(H.reinstallOs(state, dev.id, target, ui)).ok) setPick(null); }}>
+              {target ? 'Instalar ' + HWD.os[target].short + (cost ? ' · ' + U.fmtMoney(cost) : '') + ' (2 h fora)' : 'Escolha o sistema'}
+            </button>
+          </>
+        )}
+      </details>
+    </>
+  );
+}
+
 function DeviceDetails({ state, snap, dev }) {
   const ui = useUI();
   const act = useAct();
@@ -104,6 +148,7 @@ function DeviceDetails({ state, snap, dev }) {
           <Stat label="Memória alocada" value={U.fmtRam(srv.used.ramGB) + ' / ' + U.fmtRam(sp.ramGB)} meter={{ value: srv.used.ramGB, max: sp.ramGB }} />
           <Stat label="Armazenamento" value={U.fmtStorage(srv.used.storageGB) + ' / ' + U.fmtStorage(sp.storageGB)} meter={{ value: srv.used.storageGB, max: sp.storageGB }} />
           <HardwareList state={state} dev={dev} />
+          <OsPanel state={state} dev={dev} />
         </>
       )}
       {m.category === 'switch' && sw && (
@@ -127,7 +172,7 @@ function DeviceDetails({ state, snap, dev }) {
             <ul className="hosted">
               {hosted.map((c) => (
                 <li key={c.id}>
-                  <span>{c.client}</span>
+                  <span>{c.client}{c.req.os === 'windows' && <span className="os-tag fam-windows" style={{ marginLeft: 6 }}>Windows</span>}</span>
                   <span className="muted">{c.req.vcpu} vCPU · {U.fmtRam(c.req.ramGB)} · {U.fmtStorage(c.req.storageGB)}</span>
                 </li>
               ))}
@@ -351,7 +396,8 @@ function RoomSummary({ state, snap }) {
 
 export default function DetailsPanel() {
   const { state, snap } = useGame();
-  const { selection, view, tech } = useUI();
+  const ui = useUI();
+  const { selection, view, tech } = ui;
   if (view === 'research') return <aside className="details"><TechDetail state={state} id={tech} /></aside>;
   const I = DCT.sim.infra;
   const floorEnt = selection ? I.floorById(state, selection) : null;
@@ -361,8 +407,14 @@ export default function DetailsPanel() {
   if (dev) content = <DeviceDetails state={state} snap={snap} dev={dev} />;
   else if (floorEnt && EQ[floorEnt.model].category === 'rack') content = <RackDetails state={state} snap={snap} rack={floorEnt} />;
   else if (floorEnt) content = <FloorItemDetails state={state} snap={snap} ent={floorEnt} />;
-  else content = <RoomSummary state={state} snap={snap} />;
+  else if (selection === 'room') content = <RoomSummary state={state} snap={snap} />;
+  else return null; // nada selecionado: o painel some e o jogo ocupa a tela
 
-  return <aside className="details">{content}</aside>;
+  return (
+    <aside className="details">
+      <button className="details-close icon-btn" onClick={() => ui.select(null)} title="Fechar (Esc)"><X size={16} /></button>
+      {content}
+    </aside>
+  );
 }
 

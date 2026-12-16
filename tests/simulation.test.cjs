@@ -38,6 +38,8 @@ function loadGame() {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  // O tempo do dia muda por sorteio próprio: fora dos testes de clima, sem efeito
+  ctx.DCT.config.WEATHER_EFFECTS = false;
   return ctx.DCT;
 }
 
@@ -1552,7 +1554,7 @@ test('concorrência: apagão do rival tira ele das disputas e traz um cliente de
   assert(R.inOutage(s, 'nimbo'));
   assert(!R.bidders(s, 'small_biz').includes('nimbo'), 'fora das disputas');
   const o = s.offers.find((x) => x.from === 'nimbo');
-  assert(o, 'cliente da Nimbo pediu proposta');
+  assert(o, 'cliente da Locaweb pediu proposta');
   assert(!o.bids.some((b) => b.rival === 'nimbo'));
   eq(s.rivals.news[0].kind, 'outage');
   s.time.hour += 24 * 5;
@@ -1697,6 +1699,7 @@ test('eventos: Black Friday triplica o tráfego das lojas; banda de pico e pacot
   const { s, serverId } = basicSetup(DCT, { money: 1e7 });
   const C = DCT.sim.customers, E = DCT.sim.events;
   const o = C.generateOffer(s, 'ecommerce');
+  delete o.req.os; // a loja roda em Linux (o teste não é sobre SO)
   s.offers.push(o);
   const r = C.accept(s, o.id, serverId);
   assert(r.ok, r.msg);
@@ -2209,7 +2212,7 @@ test('empresa: fundação, validação, renomear vira notícia e a sede trava de
   const sug = C.suggest();
   assert(sug.name.length >= 2 && DCT.data.company.colors.includes(sug.color), 'sugestão válida');
   assert(!C.found(s, { name: 'x' }).ok, 'nome curto');
-  assert(!C.found(s, { name: 'Nimbo Hosting' }).ok, 'nome de concorrente');
+  assert(!C.found(s, { name: 'Locaweb' }).ok, 'nome de concorrente');
   assert(!C.found(s, { name: 'Atlas Infra', color: '#ff00ff' }).ok, 'cor fora da paleta');
   assert(C.found(s, { name: '  Atlas   Infra ', founder: 'Ana Ribeiro', slogan: 'Sempre no ar.', city: 'fortaleza', logo: 'globe', color: '#8b5cf6' }).ok);
   eq(s.company.name, 'Atlas Infra', 'espaços normalizados');
@@ -2356,6 +2359,329 @@ test('segundo data center: obra, inauguração, troca de site e os dois sites op
   run(DCT, r.state, 24);
   eq(r.state.site, id);
   eq(DCT.save.metaOf(JSON.parse(JSON.stringify(s))).contracts, 2, 'lista de saves conta os dois sites');
+});
+
+
+// ---------- Sistema operacional ----------
+test('SO: Windows Server soma licença por núcleo (mín. 16); Ubuntu é grátis; saves antigos viram Ubuntu', () => {
+  const DCT = loadGame();
+  const H = DCT.sim.hw;
+  const c = preset(DCT, 'dell_r660', 'Equilibrado');
+  const base = H.configPrice('dell_r660', c);
+  eq(H.osId(c), 'ubuntu', 'sem campo os = Ubuntu');
+  eq(H.configPrice('dell_r660', { ...c, os: 'ubuntu' }), base);
+  const cores = Math.max(16, DCT.data.hw.cpus[c.cpu].cores * c.cpuCount);
+  eq(H.configPrice('dell_r660', { ...c, os: 'win_std' }) - base, 400 * cores, 'Standard por núcleo');
+  assert(H.configPrice('dell_r660', { ...c, os: 'win_dc' }) > H.configPrice('dell_r660', { ...c, os: 'win_std' }), 'Datacenter mais cara');
+  assert(H.configErrors('dell_r660', { ...c, os: 'beos' }).length, 'SO inválido');
+});
+
+test('SO: cliente Windows só cabe em host Windows; Standard cobre 2 VMs Windows', () => {
+  const DCT = loadGame();
+  const { s, serverId } = basicSetup(DCT, { money: 5e6 });
+  const C = DCT.sim.customers;
+  const srv = DCT.sim.infra.deviceById(s, serverId);
+  const mk = () => { const o = C.generateOffer(s, 'small_biz'); o.req = { vcpu: 1, ramGB: 1, storageGB: 10, mbps: 1, ips: 1, os: 'windows' }; s.offers.push(o); return o; };
+  DCT.sim.dcim.buyIpBlock && DCT.sim.dcim.buyIpBlock(s, 28);
+  const o1 = mk();
+  const r = C.canAccept(s, o1, serverId);
+  assert(!r.ok && /Windows/.test(r.msg), r.msg);
+  srv.config.os = 'win_std';
+  const a1 = C.accept(s, o1.id, serverId);
+  assert(a1.ok, a1.msg);
+  const a2 = C.accept(s, mk().id, serverId);
+  assert(a2.ok, a2.msg);
+  const r3 = C.canAccept(s, mk(), serverId);
+  assert(!r3.ok && /2 VMs/.test(r3.msg), r3.msg);
+  srv.config.os = 'win_dc';
+  eq(C.osProblem(s, srv, { os: 'windows' }), null, 'Datacenter: ilimitado');
+});
+
+test('SO: parte das ofertas corporativas pede Windows e paga mais', () => {
+  const DCT = loadGame();
+  const s = DCT.sim.newGame();
+  let win = 0;
+  for (let i = 0; i < 200; i++) if (DCT.sim.customers.generateOffer(s, 'corporate').req.os === 'windows') win++;
+  assert(win > 60 && win < 180, 'cerca de 60% Windows: ' + win);
+});
+
+test('SO: cluster não mistura Linux e Windows; RHEL cobra assinatura mensal', () => {
+  const DCT = loadGame();
+  const { s, serverId, rackId, must } = basicSetup(DCT, { money: 5e6 });
+  const I = DCT.sim.infra;
+  const c2 = { ...preset(DCT, 'dell_r660', 'Equilibrado'), os: 'win_dc' };
+  const id2 = must(I.installDevice(s, must(I.buy(s, 'dell_r660', c2)).id, rackId)).id;
+  const r = DCT.sim.virt.create(s, 'mix', [serverId, id2]);
+  assert(!r.ok && /Linux/.test(r.msg), r.msg);
+  DCT.sim.infra.deviceById(s, serverId).config.os = 'rhel';
+  eq(DCT.sim.hw.osMonthly(s), 390);
+  const est = DCT.sim.economy.estimateMonthly(s, DCT.sim.snapshot(s));
+  eq(est.licenses, 390, 'estimativa inclui licenças');
+});
+
+test('SO: reinstalar exige servidor sem clientes, cobra a licença e deixa o host 2 h fora', () => {
+  const DCT = loadGame();
+  const { s, serverId } = basicSetup(DCT, { money: 5e6 });
+  const H = DCT.sim.hw;
+  run(DCT, s, 1);
+  const money = s.money;
+  const r = H.reinstallOs(s, serverId, 'win_std');
+  assert(r.ok, r.msg);
+  const srv = DCT.sim.infra.deviceById(s, serverId);
+  eq(srv.config.os, 'win_std');
+  assert(s.money < money, 'pagou a licença');
+  assert(!DCT.sim.snapshot(s).servers[serverId].online, 'fora durante a instalação');
+  run(DCT, s, 3);
+  assert(DCT.sim.snapshot(s).servers[serverId].online, 'volta depois de 2 h');
+});
+
+test('SO: PowerShell no Windows resolve VM travada, disco cheio e minerador', () => {
+  const DCT = loadGame();
+  const { s, serverId } = basicSetup(DCT, { money: 5e6 });
+  const srv = DCT.sim.infra.deviceById(s, serverId);
+  srv.config.os = 'win_dc';
+  loadServer(DCT, s, serverId);
+  run(DCT, s, 2);
+  const c = s.contracts[0];
+  const T = DCT.term, sess = T.newSession();
+  const x = (line) => T.exec(s, sess, line).out.map((l) => (typeof l === 'string' ? l : l.t)).join('\n');
+  x('ssh srv-01');
+  assert(T.prompt(s, sess).startsWith('PS C:'), T.prompt(s, sess));
+  assert(/not recognized/.test(x('virsh list --all')), 'virsh não existe no Windows');
+  const vm = DCT.sim.vms.name(s, c);
+  const inc = DCT.sim.incidents.open(s, 'vm_crash', serverId, { contract: c.id });
+  assert(/Off/.test(x('Get-VM')), 'VM travada aparece Off');
+  x('Restart-VM -Name ' + vm + ' -Force');
+  eq(inc.status, 'resolved', 'VM reiniciada');
+  const df = DCT.sim.incidents.open(s, 'disk_full', serverId, { paused: [c.id], freed: false });
+  assert(/100% cheio/.test(x('Get-PSDrive C')), 'C: cheio');
+  assert(/space/.test(x('Resume-VM ' + vm)), 'sem espaço não retoma: ' + x('Resume-VM ' + vm));
+  x('Dism /Online /Cleanup-Image /StartComponentCleanup');
+  x('Resume-VM ' + vm);
+  eq(df.status, 'resolved', 'disco liberado e VM retomada');
+  const mn = DCT.sim.incidents.open(s, 'host_compromise', serverId, { pid: 31337 });
+  assert(/xmrig/.test(x('Get-Process')), 'minerador listado');
+  x('Stop-Process -Name xmrig -Force');
+  x('Unregister-ScheduledTask -TaskName MicrosoftEdgeUpdateTaskCore{A1B2C3D4} -Confirm:$false');
+  eq(mn.status, 'resolved', 'host limpo');
+});
+
+test('SO: RHEL usa dnf e mostra o próprio os-release; Debian recusa dnf', () => {
+  const DCT = loadGame();
+  const b = termSetup(DCT);
+  b.srv.config.os = 'rhel';
+  b.x('ssh srv-01');
+  assert(b.T.prompt(b.s, b.sess).startsWith('[root@srv-01 ~]#'), b.T.prompt(b.s, b.sess));
+  assert(/Red Hat Enterprise Linux/.test(b.x('cat /etc/os-release')));
+  assert(/el9/.test(b.x('uname -r')));
+  assert(/command not found/.test(b.x('apt update')));
+  assert(/Updating Subscription Management/.test(b.x('dnf check-update')));
+  b.srv.config.os = 'debian';
+  assert(/bookworm/.test(b.x('cat /etc/os-release')));
+  assert(/apt/.test(b.x('dnf upgrade')));
+});
+
+test('Visita: convite marca para o horário comercial e sala boa encanta o cliente', () => {
+  const DCT = loadGame();
+  const { s } = basicSetup(DCT);
+  const V = DCT.sim.visits;
+  s.time.hour = 24 * 3 + 20; // 20h
+  const o = s.offers[0];
+  const m0 = o.monthly, e0 = o.expiresAt, money = s.money;
+  const r = V.invite(s, o.id);
+  assert(r.ok, r.msg);
+  eq(s.money, money - V.INVITE_COST, 'cobra a recepção');
+  eq(r.at % 24, 9, 'fica para as 9h do dia seguinte');
+  assert(!V.invite(s, s.offers[1].id).ok, 'uma visita marcada por vez');
+  s.company.roomStyle = 'led';
+  s.isp.redundant = true;
+  const ev = V.evaluate(s);
+  assert(ev.notes.length > 0, 'explica a nota');
+  // força uma sala impecável
+  s.incidents = [];
+  for (let h = s.time.hour; h < r.at; h++) DCT.sim.tick(s);
+  s.incidents = [];
+  V.hourly(s);
+  const last = s.visits.last;
+  assert(last && last.client === o.client, 'a visita aconteceu');
+  eq(last.verdict, V.verdict(last.score));
+  if (last.verdict === 'encantado') { eq(o.monthly, Math.round(m0 * 1.08)); assert(o.expiresAt >= e0 + 48); }
+  assert(!V.canInvite(s, o.id).ok || !s.offers.includes(o), 'não visita duas vezes');
+});
+
+test('Visita: sala em crise decepciona e o cliente retira a proposta', () => {
+  const DCT = loadGame();
+  const { s, serverId } = basicSetup(DCT);
+  const V = DCT.sim.visits;
+  for (const k of ['psu_failure', 'disk_failure', 'fan_failure']) DCT.sim.incidents.open(s, k, serverId);
+  s.floor.forEach((f) => { f.status = 'failed'; });
+  s.thermal.roomTemp = 31;
+  const o = s.offers[0], rep = s.reputation;
+  const rec = V.run(s, o.id);
+  eq(rec.verdict, 'decepcionado', 'nota ' + rec.score);
+  assert(!s.offers.includes(o), 'proposta retirada');
+  assert(s.reputation < rep, 'perde reputação');
+});
+
+test('Visita: cliente pede visita sozinho em horário comercial', () => {
+  const DCT = loadGame();
+  const { s } = basicSetup(DCT);
+  const V = DCT.sim.visits;
+  V.ensure(s).nextAt = 0;
+  s.time.hour = 24 * 2 + 3;
+  V.hourly(s);
+  eq(s.visits.pending, null, 'de madrugada não');
+  s.time.hour = 24 * 2 + 10;
+  V.hourly(s);
+  assert(s.visits.pending, 'às 10h marca');
+  s.time.hour += 1;
+  V.hourly(s);
+  assert(s.visits.last, 'visita feita');
+});
+
+test('Clima: calor pesa na refrigeração; frio alivia; tempestade derruba a rede', () => {
+  const DCT = loadGame();
+  const { s } = basicSetup(DCT);
+  const Wx = DCT.sim.weather, M = DCT.sim.mods;
+  DCT.config.WEATHER_EFFECTS = true;
+  Wx.roll(s, 'sol');
+  const cap0 = M.mult(s, 'coolingCap'), pw0 = M.mult(s, 'coolingPower');
+  Wx.roll(s, 'calor');
+  assert(M.mult(s, 'coolingCap') < cap0 && M.mult(s, 'coolingPower') > pw0 && M.add(s, 'tempOffset') > 0, 'calor');
+  Wx.roll(s, 'frio');
+  assert(M.mult(s, 'coolingPower') < pw0, 'frio');
+  s.time.hour = DCT.config.INCIDENT_GRACE_HOURS + 15;
+  Wx.roll(s, 'tempestade');
+  DCT.util.random = () => 0; // o raio cai
+  Wx.hourly(s, false);
+  assert(!s.power.utilityUp, 'rede caiu');
+  assert(s.incidents.some((i) => i.kind === 'power_outage' && i.cause === 'raio'), 'incidente do raio');
+});
+
+test('Calendário: estações e feriados', () => {
+  const DCT = loadGame();
+  const s = DCT.sim.newGame();
+  const Wx = DCT.sim.weather, at = (m, d) => { s.time.hour = ((m - 1) * DCT.config.DAYS_PER_MONTH + d - 1) * 24 + 12; };
+  at(1, 10); eq(Wx.season(s), 'verao');
+  at(7, 15); eq(Wx.season(s), 'inverno');
+  at(12, 20); eq(Wx.holiday(s).id, 'natal');
+  at(12, 25); assert(Wx.dayOff(s), 'Natal é folga');
+  at(6, 12); eq(Wx.holiday(s).id, 'junina');
+  at(3, 12); eq(Wx.holiday(s), null);
+});
+
+test('Halls: obra à direita, parede com porta, calor separado e expansão empurra o hall', () => {
+  const DCT = loadGame();
+  const { s, must } = basicSetup(DCT, { money: 1e7 });
+  const H = DCT.sim.halls, I = DCT.sim.infra;
+  assert(!H.add(s).ok, 'nível 1 não tem hall');
+  s.level = 2;
+  const w0 = s.room.width, kw0 = s.room.baseSupplyKW, rent0 = DCT.sim.progression.rent(s);
+  must(H.add(s));
+  const hl = H.list(s)[0];
+  eq(hl.x0, w0 + 1); eq(H.wallAt(s, w0, 0), 'wall'); eq(H.wallAt(s, w0, hl.doorY), 'door');
+  assert(s.room.baseSupplyKW > kw0 && DCT.sim.progression.rent(s) > rent0, 'mais energia e aluguel');
+  assert(!H.add(s).ok, 'nível 2: só um hall');
+  must(I.buy(s, 'ac_split36'));
+  assert(!I.placeFloor(s, 'ac_split36', w0, 0).ok, 'não coloca na parede');
+  must(I.placeFloor(s, 'ac_split36', hl.x0 + 2, 2));
+  const C = DCT.sim.cooling, ctx = C.context(s);
+  ctx.racks.push({ id: 'x', x: w0 - 1, y: 3, kw: 20, h: 0 });
+  assert(C.hotspotAt(ctx, w0 + 1, 3) === 0, 'rack do Hall A não esquenta o Hall B');
+  assert(C.hotspotAt(ctx, w0 - 2, 3) > 0, 'esquenta o próprio hall');
+  // expansão de nível: o hall e o que está nele andam para a direita
+  const ac = s.floor.find((f) => f.x === hl.x0 + 2);
+  H.resizeBase(s, w0 + 8, s.room.height + 2);
+  eq(hl.x0, w0 + 9); eq(ac.x, w0 + 11); eq(H.baseW(s), w0 + 8);
+  eq(s.room.width, w0 + 9 + hl.w);
+});
+
+test('Inauguração: subir de nível marca a festa', () => {
+  const DCT = loadGame();
+  const s = DCT.sim.newGame();
+  DCT.sim.progression.inaugurate(s, 'Enterprise Data Center');
+  assert(s.inauguration && s.inauguration.until > s.time.hour, 'festa marcada');
+});
+
+test('Clima por cidade: Fortaleza não tem frio; hemisfério norte tem estações invertidas; previsão bate com o dia seguinte', () => {
+  const DCT = loadGame();
+  const s = DCT.sim.newGame();
+  const Wx = DCT.sim.weather, D = DCT.config.DAYS_PER_MONTH;
+  s.company.city = 'fortaleza';
+  eq(Wx.city(s).name, 'Fortaleza');
+  Wx.ensure(s);
+  for (let d = 0; d < 360; d++) assert(Wx.forDay(s, d).kind !== 'frio', 'frio em Fortaleza no dia ' + d);
+  s.company.city = 'frankfurt';
+  s.time.hour = (6 * D + 10) * 24; // julho
+  eq(Wx.season(s), 'verao', 'julho é verão na Alemanha');
+  eq(Wx.holiday(s), null, 'sem feriado brasileiro fora do Brasil');
+  const jan = Wx.forDay(s, 15).tempC, jul = Wx.forDay(s, 6 * D + 15).tempC;
+  s.company.city = 'campinas';
+  const f = Wx.forecast(s, 1)[0];
+  s.time.hour += 24; Wx.roll(s);
+  eq(s.weather.kind, f.kind, 'previsão de ontem = tempo de hoje');
+  assert(typeof jan === 'number' && typeof jul === 'number');
+});
+
+test('Picos do calendário: com folga cobra tráfego extra; sem CPU sobrando o cliente fica lento', () => {
+  const DCT = loadGame();
+  const { s, serverId } = basicSetup(DCT);
+  const PK = DCT.sim.peaks, D = DCT.config.DAYS_PER_MONTH;
+  s.time.hour = (11 * D + 16) * 24 + 10; // compras de Natal
+  eq(PK.current(s).id, 'natal');
+  const o = DCT.sim.customers.generateOffer(s, 'ecommerce');
+  o.req.vcpu = 2; o.req.mbps = 5; delete o.req.os; s.offers.push(o);
+  assert(DCT.sim.customers.accept(s, o.id, serverId).ok);
+  const c = s.contracts[s.contracts.length - 1];
+  let R = PK.readiness(s, PK.current(s));
+  eq(R.affected, 1); eq(R.short.length, 0);
+  const rev0 = s.finance.month.revenue['Tráfego de pico'] || 0;
+  c.hoursUp = 10;
+  PK.siteHourly(s, DCT.sim.snapshot(s));
+  assert((s.finance.month.revenue['Tráfego de pico'] || 0) > rev0, 'cobrou o tráfego extra');
+  eq(c.hoursUp, 10, 'sem perda');
+  // host lotado: sem CPU para o pico
+  const spec = DCT.sim.hw.specs(DCT.sim.infra.deviceById(s, serverId));
+  c.req = { ...c.req, vcpu: spec.vcpu };
+  R = PK.readiness(s, PK.current(s));
+  eq(R.short.length, 1, 'host sem folga');
+  PK.siteHourly(s, DCT.sim.snapshot(s));
+  assert(c.hoursUp < 10, 'lentidão tira disponibilidade');
+});
+
+test('Hall de IA rende mais refrigeração; hall alugado exige gerador e nobreak e paga por dia', () => {
+  const DCT = loadGame();
+  const { s, must } = basicSetup(DCT, { money: 1e8 });
+  const H = DCT.sim.halls, I = DCT.sim.infra;
+  s.level = 3;
+  must(H.add(s, 'ia'));
+  const ia = H.list(s)[0];
+  eq(ia.kind, 'ia'); assert(H.coolFactor(s, 1) > 1, 'IA refrigera melhor');
+  must(H.add(s));
+  const hb = H.list(s)[1];
+  assert(H.leaseBlock(s, hb), 'sem gerador/nobreak não aluga');
+  must(I.buy(s, 'gen_55')); must(I.placeFloor(s, 'gen_55', 1, 1));
+  must(I.buy(s, 'ups_srt10')); must(I.placeFloor(s, 'ups_srt10', 2, 1));
+  const sup0 = I.supplyKW(s);
+  must(H.lease(s, hb.name));
+  assert(I.supplyKW(s) < sup0, 'reserva energia do cliente');
+  must(I.buy(s, 'ac_split36'));
+  assert(!I.placeFloor(s, 'ac_split36', hb.x0 + 2, 2).ok, 'não coloca equipamento no hall alugado');
+  const rev0 = s.finance.month.revenue['Aluguel de halls'] || 0;
+  H.hourly(s, true, false);
+  assert((s.finance.month.revenue['Aluguel de halls'] || 0) > rev0, 'aluguel entrou');
+});
+
+test('Conquistas: desbloqueiam uma vez e entram na linha do tempo', () => {
+  const DCT = loadGame();
+  const { s, serverId } = basicSetup(DCT);
+  const A = DCT.sim.achievements;
+  assert(DCT.sim.customers.accept(s, s.offers[0].id, serverId).ok);
+  A.check(s);
+  assert(A.ensure(s).done.first_client != null, 'primeiro cliente');
+  const n = A.ensure(s).timeline.length;
+  A.check(s);
+  eq(A.ensure(s).timeline.length, n, 'não repete');
 });
 
 console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');

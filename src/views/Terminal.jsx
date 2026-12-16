@@ -83,11 +83,12 @@ const CHEATS = {
   bmc: { Dell: ['help', 'getsel', 'getsensorinfo', 'getsysinfo', 'storage get pdisks -o', 'serveraction powerstatus', 'console com2', 'exit'], HPE: ['help', 'show /system1/log1', 'show /system1/sensors', 'power', 'vsp', 'exit'], Lenovo: ['help', 'syshealth summary', 'eventlog', 'temps', 'fans', 'power state', 'console 1', 'exit'], Supermicro: ['help', 'sel list', 'sensors', 'power status', 'sol activate', 'exit'] },
   iosxe: ['?', 'show interfaces status', 'show interfaces status err-disabled', 'show ip interface brief', 'show lldp neighbors', 'show logging', 'show environment all', 'show version', 'conf t', 'exit'],
   nxos: ['?', 'show interface brief', 'show interface status err-disabled', 'show lldp neighbors', 'show logging', 'show environment', 'conf t', 'exit'],
+  windows: ['Get-Help', 'Get-VM', 'Get-PSDrive C', 'Get-Volume', 'Get-PhysicalDisk', 'ipconfig', 'Get-NetAdapter', 'Get-WindowsUpdate', 'Install-WindowsUpdate -AcceptAll', 'Get-Process', 'Get-ScheduledTask', 'systeminfo', 'Restart-Computer -Force', 'exit'],
   routeros: ['/interface print', '/log print', '/ip neighbor print', '/ip address print', '/ip route print', '/system health print', '/system resource print', 'quit'],
   junos: ['show interfaces terse', 'show chassis alarms', 'show chassis environment', 'show bgp summary', 'show route', 'show log messages', 'configure', 'exit'],
 };
-const KIND_LABEL = { noc: 'Jump host do NOC', linux: 'Linux (Ubuntu 24.04 + KVM)', bmc: 'BMC', iosxe: 'Cisco IOS XE', nxos: 'Cisco NX-OS', routeros: 'MikroTik RouterOS 7', junos: 'Juniper Junos' };
-const KIND_ICON = { noc: SquareTerminal, linux: Server, bmc: Cpu, iosxe: Network, nxos: Network, routeros: Network, junos: Network };
+const KIND_LABEL = { noc: 'Jump host do NOC', linux: 'Linux + KVM', windows: 'Windows Server + Hyper-V', bmc: 'BMC', iosxe: 'Cisco IOS XE', nxos: 'Cisco NX-OS', routeros: 'MikroTik RouterOS 7', junos: 'Juniper Junos' };
+const KIND_ICON = { noc: SquareTerminal, linux: Server, windows: Server, bmc: Cpu, iosxe: Network, nxos: Network, routeros: Network, junos: Network };
 
 /** Destaque leve para saídas sem cor própria: IPs, estados bons, ruins e de alerta. */
 const HL = /(\b\d{1,3}(?:\.\d{1,3}){3}(?:\/\d{1,2})?\b)|(\b(?:up|UP|Up|OK|online|Online|running|active|healthy|HEALTH_OK|connected|Optimal|Present|Ok)\b)|(\b(?:down|DOWN|Down|FAILED|Failed|failed|err-disabled|Critical|CRITICAL|crashed|offline|Offline|HEALTH_ERR|Failure|failure|error|ERROR)\b)|(\b(?:degraded|Degraded|DEGRADED|HEALTH_WARN|Warning|WARNING|warning|paused|notconnect|disabled|Rebuild|rebuilding)\b)/g;
@@ -112,11 +113,17 @@ function highlight(text) {
 function Prompt({ p }) {
   const m = p.match(/^(\S+@[^:\s]+):(\S*)([#$] )$/);
   if (m) return <span className="txp"><span className="txp-user">{m[1]}</span>:<span className="txp-path">{m[2]}</span><span className="txp-sym">{m[3]}</span></span>;
+  const r = p.match(/^\[(\S+@\S+) (.+)\]([#$] )$/);
+  if (r) return <span className="txp">[<span className="txp-user">{r[1]}</span> <span className="txp-path">{r[2]}</span>]<span className="txp-sym">{r[3]}</span></span>;
+  const ps = p.match(/^(PS )(.*)(> )$/);
+  if (ps) return <span className="txp"><span className="txp-sym">{ps[1]}</span><span className="txp-path">{ps[2]}</span><span className="txp-sym">{ps[3]}</span></span>;
   return <span className="txp txp-other">{p}</span>;
 }
 
 const Line = memo(function Line({ l }) {
   if (l.c === 'cmd') return <div className="tl t-cmd"><Prompt p={l.p} />{l.t}</div>;
+  // Segmentos coloridos (ls --color, grep --color): [[texto, classe], ...]
+  if (l.s) return <div className="tl">{l.s.map((g, i) => (g[1] ? <span key={i} className={'tc-' + g[1]}>{g[0]}</span> : g[0]))}</div>;
   return <div className={'tl' + (l.c ? ' t-' + l.c : '')}>{l.c ? l.t || ' ' : highlight(l.t) || ' '}</div>;
 });
 
@@ -167,7 +174,7 @@ function ContextCard({ state, snap, where, onOpen }) {
   const rack = dev.rackId ? DCT.sim.infra.floorById(state, dev.rackId) : null;
   const ip = DCT.term.primaryIp(state, dev), mg = DCT.term.mgmtIp(state, dev);
   const incs = DCT.sim.incidents.activeOn(state, dev.id).filter((i) => i.status !== 'resolved');
-  const os = where.kind === 'bmc' ? (DCT.sim.dcim.interfaces(dev).find((i) => i.mgmt) || {}).name : DCT.term.OS_LABEL[DCT.term.osOf(dev)];
+  const os = where.kind === 'bmc' ? (DCT.sim.dcim.interfaces(dev).find((i) => i.mgmt) || {}).name : (EQ[dev.model].category === 'server' ? DCT.sim.hw.osOf(dev.config).name : DCT.term.OS_LABEL[DCT.term.osOf(dev)]);
   return (
     <div className="tx-ctx">
       <div className="tx-ctx-art"><EquipmentArt model={dev.model} config={dev.config} view="front" /></div>
@@ -186,12 +193,15 @@ function ContextCard({ state, snap, where, onOpen }) {
           return (
             <div key={i.id} className="tx-ctx-inc">
               <TriangleAlert size={12} /> <span>{DCT.sim.incidents.title(state, i)}</span>
-              {k.terminal && <small className="muted">{k.terminal}</small>}
+              {k.terminal && <small className="muted">{DCT.sim.incidents.terminalHint(state, i)}</small>}
             </div>
           );
         })}
         {m.category === 'server' && where.kind !== 'bmc' && (
-          <button className="btn tiny" onClick={() => onOpen(dev.id, 'bmc')}><Cpu size={11} /> Abrir BMC em outra aba</button>
+          <div className="tx-ctx-btns">
+            {DCT.sim.hw.isWindows(dev) && <button className="btn tiny" title={DCT.sim.hw.hasGui(dev) ? 'Área de Trabalho Remota (mstsc)' : 'Server Core: a RDP mostra só o console'} onClick={() => DCT.bus.emit('rdp', dev.id)}><Monitor size={11} /> Área de Trabalho Remota</button>}
+            <button className="btn tiny" onClick={() => onOpen(dev.id, 'bmc')}><Cpu size={11} /> Abrir BMC em outra aba</button>
+          </div>
         )}
       </div>
     </div>
@@ -441,7 +451,7 @@ export default function Terminal() {
                 return (
                   <div key={i.id} className="tx-inc">
                     <b>{DCT.sim.incidents.title(state, i)}</b>
-                    <span className="muted small">{k.terminal}</span>
+                    <span className="muted small">{DCT.sim.incidents.terminalHint(state, i)}</span>
                     {dev && <button className="btn tiny" onClick={() => openHost(dev.id, 'ssh')}><KeyRound size={11} /> ssh {DCT.term.hostName(dev)}</button>}
                   </div>
                 );

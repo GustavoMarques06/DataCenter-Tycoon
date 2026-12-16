@@ -23,7 +23,7 @@ DCT.data.security = {
   /** Nível da instalação → multiplicador da banda do ataque. */
   levelScale: [1, 1.6, 2.6, 4],
 
-  /** Proteção Anti-DDoS contratada com a operadora (FibraNet). */
+  /** Proteção Anti-DDoS contratada com a operadora (Embratel). */
   plans: {
     none: { name: 'Sem proteção', monthly: 0, capGbps: 0, delay: 0, desc: 'O ataque chega inteiro ao seu link. Dá para pedir blackhole (grátis) ou scrubbing avulso.' },
     basic: { name: 'Mitigação sob demanda', monthly: 2400, capGbps: 10, delay: 1, desc: 'A operadora detecta o ataque pelo NetFlow e desvia o tráfego para o centro de limpeza em cerca de 1 hora. Limpa até 10 Gbps.' },

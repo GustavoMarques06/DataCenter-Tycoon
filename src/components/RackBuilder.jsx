@@ -15,13 +15,13 @@ import { GripVertical, Wand2, MousePointerClick, X } from 'lucide-react';
 
 const ROW = 17;
 const VENDOR = {
-  Dell: { body: '#1d2229', ear: '#3a414b', accent: '#a7b1bd' },
-  HPE: { body: '#2a2f36', ear: '#7d858f', accent: '#01a982' },
-  Lenovo: { body: '#18191c', ear: '#2a2d33', accent: '#e2231a' },
-  Supermicro: { body: '#22272e', ear: '#353b45', accent: '#8a97a6' },
-  Cisco: { body: '#243142', ear: '#33445a', accent: '#049fd9' },
-  MikroTik: { body: '#3a4049', ear: '#4b525c', accent: '#d4d8dd' },
-  Juniper: { body: '#1d2126', ear: '#2c3138', accent: '#84b135' },
+  Dell: { body: '#242322', ear: '#444341', accent: '#b4b2b0' },
+  HPE: { body: '#31302f', ear: '#888684', accent: '#01a982' },
+  Lenovo: { body: '#1a1a1a', ear: '#2f2f2e', accent: '#e2231a' },
+  Supermicro: { body: '#292827', ear: '#3f3d3b', accent: '#9b9895' },
+  Cisco: { body: '#363330', ear: '#4a4743', accent: '#049fd9' },
+  MikroTik: { body: '#434240', ear: '#555452', accent: '#d9d9d8' },
+  Juniper: { body: '#222221', ear: '#333231', accent: '#84b135' },
 };
 
 /** Painel frontal/traseiro desenhado para caber exatamente em `units` U. */
@@ -41,7 +41,7 @@ function Faceplate({ state, d, model, config, face, off }) {
     const x0 = gx, x1 = 330, w = (x1 - x0) / bays;
     for (let k = 0; k < bays; k++) {
       const x = x0 + k * w;
-      els.push(<rect key={'b' + k} x={x + 1} y={5} width={w - 2} height={bh} rx="1.5" fill={k < n ? '#39414c' : '#0b0e12'} />);
+      els.push(<rect key={'b' + k} x={x + 1} y={5} width={w - 2} height={bh} rx="1.5" fill={k < n ? '#444341' : '#0f0f0e'} />);
       if (k < n && !off) {
         const st = dsk[k];
         els.push(<rect key={'l' + k} x={x + w / 2 - 2} y={5 + bh - 6} width="4" height="3" fill={st === 'failed' ? '#ef4444' : st === 'rebuilding' ? '#f59e0b' : '#4ade80'} className={st ? 'fp-blink' : ''} />);
@@ -53,7 +53,7 @@ function Faceplate({ state, d, model, config, face, off }) {
       const r = Math.min(20, (H - top - 6) / rows / 2 - 3);
       const cols = Math.floor(304 / (r * 2 + 6));
       for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-        els.push(<circle key={'gf' + i + '-' + j} cx={26 + r + 3 + j * (r * 2 + 6)} cy={top + (H - top - 6) / rows * (i + 0.5)} r={r} fill="#0b0e12" stroke="#3b4250" />);
+        els.push(<circle key={'gf' + i + '-' + j} cx={26 + r + 3 + j * (r * 2 + 6)} cy={top + (H - top - 6) / rows * (i + 0.5)} r={r} fill="#0f0f0e" stroke="#484643" />);
       }
       if (m.dlc) els.push(<rect key="dlc" x="26" y={top - 4} width="304" height="2" fill="#3aa0ff" />);
     }
@@ -64,13 +64,13 @@ function Faceplate({ state, d, model, config, face, off }) {
       for (let k = 0; k < m.gpuSlots; k++) {
         const col = k % 2, row = Math.floor(k / 2);
         const on = k < gpus;
-        els.push(<rect key={'g' + k} x={26 + col * gw + 1} y={5 + row * gh + 1} width={gw - 2} height={gh - 2} rx="1.5" fill={on ? '#1f2a1f' : '#0b0e12'} stroke={on ? '#4d7c0f' : '#1f2937'} strokeWidth=".8" />);
+        els.push(<rect key={'g' + k} x={26 + col * gw + 1} y={5 + row * gh + 1} width={gw - 2} height={gh - 2} rx="1.5" fill={on ? '#1f2a1f' : '#0f0f0e'} stroke={on ? '#4d7c0f' : '#2d2b29'} strokeWidth=".8" />);
       }
       void per;
     }
     els.push(<rect key="acc" x="338" y="6" width="3" height={H - 12} fill={vd.accent} />);
-    els.push(<rect key="lcd" x="350" y={H / 2 - 7} width="58" height="14" rx="2" fill="#0b1220" />);
-    els.push(<circle key="pw" cx="432" cy={H / 2} r="5" fill={off ? '#334155' : '#22c55e'} />);
+    els.push(<rect key="lcd" x="350" y={H / 2 - 7} width="58" height="14" rx="2" fill="#171614" />);
+    els.push(<circle key="pw" cx="432" cy={H / 2} r="5" fill={off ? '#474441' : '#22c55e'} />);
     els.push(<circle key="id" cx="448" cy={H / 2} r="3" fill={d && d.status === 'degraded' ? '#f59e0b' : '#1e3a8a'} />);
   } else if (face === 'front' || m.category !== 'server') {
     // Switch / roteador: painel de portas (frente) ou fontes e ventoinhas (traseira)
@@ -85,15 +85,15 @@ function Faceplate({ state, d, model, config, face, off }) {
         const x = x0 + col * w, y = (rows === 2 ? 6 + row * (ph + 0) : 8);
         const name = list[list.length - ports + k];
         const lit = !off && name && cabled.has(name.name);
-        els.push(<rect key={'p' + k} x={x + 1} y={y + 1} width={w - 2} height={ph - 2} rx="1" fill="#05070a" stroke="#3b4250" strokeWidth=".6" />);
+        els.push(<rect key={'p' + k} x={x + 1} y={y + 1} width={w - 2} height={ph - 2} rx="1" fill="#080807" stroke="#484643" strokeWidth=".6" />);
         if (lit) els.push(<rect key={'pl' + k} x={x + 2} y={y + 2} width={Math.max(2, w * 0.25)} height="3" fill="#4ade80" className="fp-act" style={{ animationDelay: ((k * 137) % 900) + 'ms' }} />);
       }
       els.push(<rect key="acc" x="30" y="8" width="4" height={H - 16} fill={vd.accent} />);
-      els.push(<circle key="pw" cx="432" cy={H / 2} r="4" fill={off ? '#334155' : '#22c55e'} />);
+      els.push(<circle key="pw" cx="432" cy={H / 2} r="4" fill={off ? '#474441' : '#22c55e'} />);
     } else {
       const psus = m.psus || 1;
-      for (let k = 0; k < psus; k++) els.push(<rect key={'ps' + k} x={360 + k * 50} y="6" width="44" height={H - 12} rx="2" fill="#11151b" stroke="#475569" strokeWidth=".8" />);
-      for (let k = 0; k < 4; k++) els.push(<circle key={'f' + k} cx={70 + k * 50} cy={H / 2} r={Math.min(16, H / 2 - 6)} fill="#0b0e12" stroke="#3b4250" />);
+      for (let k = 0; k < psus; k++) els.push(<rect key={'ps' + k} x={360 + k * 50} y="6" width="44" height={H - 12} rx="2" fill="#171615" stroke="#5b5855" strokeWidth=".8" />);
+      for (let k = 0; k < 4; k++) els.push(<circle key={'f' + k} cx={70 + k * 50} cy={H / 2} r={Math.min(16, H / 2 - 6)} fill="#0f0f0e" stroke="#484643" />);
     }
   } else {
     // Traseira de servidor: NICs + fontes
@@ -101,7 +101,7 @@ function Faceplate({ state, d, model, config, face, off }) {
     list.forEach((it, k) => {
       const lit = !off && cabled.has(it.name);
       const x = 40 + k * 30;
-      els.push(<rect key={'n' + k} x={x} y={H / 2 - 9} width="24" height="18" rx="2" fill="#05070a" stroke={it.mgmt ? '#facc15' : '#3b4250'} />);
+      els.push(<rect key={'n' + k} x={x} y={H / 2 - 9} width="24" height="18" rx="2" fill="#080807" stroke={it.mgmt ? '#facc15' : '#484643'} />);
       if (lit) els.push(<rect key={'nl' + k} x={x + 3} y={H / 2 - 7} width="5" height="3" fill="#4ade80" className="fp-act" />);
     });
     const psus = config ? config.psuCount : 1;
@@ -112,8 +112,8 @@ function Faceplate({ state, d, model, config, face, off }) {
     for (let k = 0; k < m.psuSlots; k++) {
       const present = k < psus, bad = failedSet.has(k);
       const x = px0 + k * (pw + (many ? 4 : 6));
-      els.push(<rect key={'ps' + k} x={x} y={py} width={pw} height={ph} rx="2" fill={present ? '#11151b' : '#0a0c10'} stroke={bad ? '#ef4444' : present ? '#475569' : '#1f2937'} />);
-      if (present) els.push(<circle key={'pl' + k} cx={x + pw - 8} cy={py + ph / 2} r="3" fill={bad ? '#ef4444' : off ? '#334155' : '#22c55e'} />);
+      els.push(<rect key={'ps' + k} x={x} y={py} width={pw} height={ph} rx="2" fill={present ? '#171615' : '#0e0d0c'} stroke={bad ? '#ef4444' : present ? '#5b5855' : '#2d2b29'} />);
+      if (present) els.push(<circle key={'pl' + k} cx={x + pw - 8} cy={py + ph / 2} r="3" fill={bad ? '#ef4444' : off ? '#474441' : '#22c55e'} />);
     }
     if (m.dlc) {
       els.push(<rect key="dlcA" x="40" y={H - 22} width="120" height="6" rx="3" fill="#3aa0ff" />);
@@ -122,11 +122,11 @@ function Faceplate({ state, d, model, config, face, off }) {
   }
   return (
     <svg className="fp" viewBox={`0 0 480 ${H}`} preserveAspectRatio="none">
-      <rect x="0" y="0" width="480" height={H} fill={off ? '#14181e' : vd.body} />
+      <rect x="0" y="0" width="480" height={H} fill={off ? '#1a1918' : vd.body} />
       <rect x="0" y="0" width="480" height="1.5" fill="rgba(255,255,255,.08)" />
       <rect x="0" y="0" width="18" height={H} fill={vd.ear} />
       <rect x="462" y="0" width="18" height={H} fill={vd.ear} />
-      {Array.from({ length: m.units }, (_, k) => <g key={'s' + k}><circle cx="9" cy={22 + k * 44} r="3" fill="#0b0e12" /><circle cx="471" cy={22 + k * 44} r="3" fill="#0b0e12" /></g>)}
+      {Array.from({ length: m.units }, (_, k) => <g key={'s' + k}><circle cx="9" cy={22 + k * 44} r="3" fill="#0f0f0e" /><circle cx="471" cy={22 + k * 44} r="3" fill="#0f0f0e" /></g>)}
       {els}
     </svg>
   );

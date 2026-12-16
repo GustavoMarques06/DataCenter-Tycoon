@@ -128,6 +128,8 @@ DCT.sim.virt = (function () {
       if (busy) return fail(busy.name + ' já está no cluster ' + api.clusterOf(state, busy.id).name + '.');
       const vendors = new Set(hosts.map(api.cpuVendor));
       if (vendors.size > 1) return fail('Não dá para misturar Intel e AMD no mesmo cluster: a live migration entre fabricantes é impossível.');
+      const fams = new Set(hosts.map((d) => DCT.sim.hw.osOf(d.config).family));
+      if (fams.size > 1) return fail('Não dá para misturar Linux (KVM) e Windows (Hyper-V) no mesmo cluster.');
       const cl = { id: DCT.state.newId(state, 'K'), name, hosts: hosts.map((d) => d.id), storage: 'local', ha: false };
       state.clusters.push(cl);
       if (opts.storage === 'ceph') {
@@ -150,6 +152,8 @@ DCT.sim.virt = (function () {
       if (api.clusterOf(state, devId)) return fail(d.name + ' já está em um cluster.');
       const v = api.cpuVendor(api.hostsOf(state, cl)[0]);
       if (api.cpuVendor(d) !== v) return fail(d.name + ' tem CPU ' + api.cpuVendor(d) + '; o cluster é ' + v + '.');
+      const fam = DCT.sim.hw.osOf(api.hostsOf(state, cl)[0].config).family;
+      if (DCT.sim.hw.osOf(d.config).family !== fam) return fail(d.name + ' roda ' + DCT.sim.hw.osOf(d.config).short + '; o cluster é ' + (fam === 'windows' ? 'Windows (Hyper-V)' : 'Linux (KVM)') + '.');
       if (cl.storage === 'ceph') {
         const snap = DCT.sim.snapshot(state);
         if ((snap.servers[d.id] || {}).linkMbps < CEPH.minMbps) return fail(d.name + ' não tem link de 10 Gbps ou mais para o Ceph.');
@@ -200,6 +204,7 @@ DCT.sim.virt = (function () {
       if (!cl) return fail('Cluster não encontrado.');
       if (cl.storage === 'ceph') return fail('O cluster já usa Ceph.');
       const hosts = api.hostsOf(state, cl);
+      if (hosts.some((d) => DCT.sim.hw.osOf(d.config).family !== 'linux')) return fail('O Ceph roda só em hosts Linux. Clusters Windows não têm storage compartilhado aqui.');
       if (hosts.length < CEPH.minHosts) return fail('O Ceph com réplica 3 precisa de ao menos 3 hosts (o cluster tem ' + hosts.length + ').');
       const snap = DCT.sim.snapshot(state);
       const slow = hosts.filter((d) => (snap.servers[d.id] || {}).linkMbps < CEPH.minMbps);

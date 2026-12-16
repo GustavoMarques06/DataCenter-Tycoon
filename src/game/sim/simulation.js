@@ -24,6 +24,7 @@ function siteHour(state, h, day, month) {
   }
   for (const f of state.floor) f.ageHours++;
 
+  S.weather.hourly(state, day); // tempo do dia na cidade do site
   S.incidents.tick(state, S.snapshot(state));
   S.staff.tick(state);
   S.power.tick(state);
@@ -33,6 +34,7 @@ function siteHour(state, h, day, month) {
   if (S.virt.tick(state, snap)) snap = S.snapshot(state);
   S.economy.hourly(state, snap);
   S.customers.hourly(state, snap);
+  S.peaks.siteHourly(state, snap);
   S.security.hourly(state, snap);
 
   // Amostras horárias para gráficos
@@ -44,6 +46,7 @@ function siteHour(state, h, day, month) {
     S.economy.dailyCosts(state);
   }
   if (month) S.customers.monthlyReview(state);
+  S.halls.hourly(state, day, month);
   return snap;
 }
 
@@ -72,8 +75,14 @@ DCT.sim.tick = function (state) {
     if (id === 'hq') hqSnap = snap;
   }
 
+  // Visitas de clientes: no site que você está operando (é onde o cliente vai conhecer a sala)
+  { const here = S.sites.active(state), hasRacks = S.infra.racks(state).length > 0;
+    S.sites.withSite(state, hasRacks ? here : 'hq', () => S.visits.hourly(state)); }
+
   S.sites.withSite(state, 'hq', () => {
     S.events.hourly(state, hqSnap);
+    S.peaks.hourly(state);
+    S.achievements.hourly(state);
     if (day) {
       S.economy.solvency(state);
       S.rivals.daily(state);

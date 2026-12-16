@@ -123,7 +123,7 @@ export default function Globe({ points, selected, onSelect, arc, focus, home, su
       c.fillStyle = '#356a55';
       c.beginPath(); path(geo.brazil); c.fill();
       // fronteiras
-      c.strokeStyle = 'rgba(226,232,240,.18)'; c.lineWidth = 0.5;
+      c.strokeStyle = 'rgba(234,233,232,.18)'; c.lineWidth = 0.5;
       c.beginPath(); path(geo.borders); c.stroke();
       // lado noturno (hora do jogo)
       if (s) {
@@ -150,10 +150,10 @@ export default function Globe({ points, selected, onSelect, arc, focus, home, su
       const w = ctx.measureText(text).width + 12;
       const lx = clamp(x - w / 2, 4, W - w - 4), ly = y - 28;
       ctx.fillStyle = 'rgba(8,15,30,.82)';
-      ctx.strokeStyle = color || 'rgba(148,163,184,.4)';
+      ctx.strokeStyle = color || 'rgba(170,166,162,.4)';
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.roundRect(lx, ly, w, 19, 6); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#f1f5f9';
+      ctx.fillStyle = '#f6f5f4';
       ctx.fillText(text, lx + 6, ly + 13.5);
     }
 
@@ -220,12 +220,12 @@ export default function Globe({ points, selected, onSelect, arc, focus, home, su
           ctx.beginPath(); ctx.roundRect(x - 7, y - 7, 14, 14, 4); ctx.fill(); ctx.stroke();
           ctx.fillStyle = '#fff'; ctx.fillRect(x - 3, y - 3, 6, 6);
         } else if (p.kind === 'planned') {
-          ctx.fillStyle = '#fbbf24'; ctx.strokeStyle = '#0b1220'; ctx.lineWidth = 2;
+          ctx.fillStyle = '#fbbf24'; ctx.strokeStyle = '#171614'; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.arc(x, y, 6, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
           ctx.setLineDash([3, 3]); ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.5;
           ctx.beginPath(); ctx.arc(x, y, 11, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
         } else {
-          const col = p.kind === 'br' ? '#e2e8f0' : '#93c5fd';
+          const col = p.kind === 'br' ? '#eae9e8' : '#93c5fd';
           ctx.fillStyle = sel || hov ? '#fbbf24' : col; ctx.strokeStyle = 'rgba(8,15,30,.9)'; ctx.lineWidth = 1.5;
           ctx.beginPath(); ctx.arc(x, y, sel || hov ? 5.5 : 4, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
         }

@@ -15,7 +15,7 @@ import {
 
 const SD = DCT.data.security;
 const OS_NAME = { routeros: 'RouterOS 7', iosxe: 'Cisco IOS XE', junos: 'Junos', nxos: 'Cisco NX-OS' };
-const PLAN_COLOR = { none: '#64748b', basic: '#38bdf8', pro: '#a855f7' };
+const PLAN_COLOR = { none: '#7b7874', basic: '#38bdf8', pro: '#a855f7' };
 
 const osOf = (dev) => DCT.data.dcim.os[dev.model];
 const wanOf = (state, dev) => {

@@ -44,7 +44,7 @@ DCT.sim.snapshot = function (state) {
     else if (!state.power.itPowered) reason = 'Sem energia';
     else if (s.thermal === 'shutdown') reason = 'Desligado por superaquecimento';
     else if (!DCT.sim.dcim.powerFeedOk(state, s)) reason = 'Sem energia nas fontes (PDU desarmada)';
-    else if (s.bootUntil > state.time.hour) reason = 'Reiniciando (POST e boot do sistema)';
+    else if (s.bootUntil > state.time.hour) reason = s.osInstall ? 'Instalando o sistema operacional' : 'Reiniciando (POST e boot do sistema)';
     else if (!sn.connected) reason = sn.reason;
     const online = !reason;
     if (online) serversOnline++;
