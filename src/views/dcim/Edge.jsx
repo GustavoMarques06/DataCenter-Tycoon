@@ -7,6 +7,7 @@ import { useAct, useUI } from '../../ui/UIContext';
 import { U } from '../../ui/helpers';
 import { Panel, Badge } from '../../components/common';
 import { TimeChart } from '../../components/charts';
+import Dci from './Dci';
 import { Fingerprint, Globe, Route, Timer, ArrowRightLeft, BookOpen, Network } from 'lucide-react';
 
 const B = () => DCT.sim.bgp;
@@ -143,6 +144,7 @@ export default function Edge({ state, snap }) {
           <p className="eg-foot muted"><Globe size={12} /> Se a operadora cair, quem está no IX continua alcançando as redes do PTT: parte dos clientes fica no ar.</p>
         </Panel>
       </div>
+      <Dci state={state} snap={snap} />
     </div>
   );
 }

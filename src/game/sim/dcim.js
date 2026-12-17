@@ -482,11 +482,17 @@ DCT.sim.dcim = (function () {
       else if (!state.isp.up) internetReason = 'Link de internet fora do ar';
       else if (suspended) internetReason = 'Circuito suspenso pela operadora (abuso)';
       else internetReason = 'Roteador de borda inoperante';
+      // Sem internet local: sai pela outra ponta do DCI (backhaul até outro site)
+      let viaDci = null;
+      if (!active && coreUp && !(state.security && state.security.suspended) && DCT.sim.dci) {
+        viaDci = DCT.sim.dci.backhaul(state);
+        if (viaDci) { active = { term: { dev: routers.find((x) => running[x.id]).id, iface: null }, role: 'dci' }; internetReason = ''; }
+      }
 
       const source = active ? byId[active.term.dev] : null;
-      const portMbps = active ? ifaceOf(source, active.term.iface).mbps : 0;
+      const portMbps = viaDci ? viaDci.mbps : active ? ifaceOf(source, active.term.iface).mbps : 0;
       const routerMbps = source ? EQ[source.model].throughputMbps : 0;
-      let linkMbps = active ? Math.min(plan.mbps * DCT.sim.mods.mult(state, 'linkMbps'), portMbps, routerMbps) : 0;
+      let linkMbps = viaDci ? Math.min(viaDci.mbps, routerMbps) : active ? Math.min(plan.mbps * DCT.sim.mods.mult(state, 'linkMbps'), portMbps, routerMbps) : 0;
       // BGP multihomed (ASN próprio + dois circuitos): o prefixo sai pelas duas operadoras e os links somam
       let activeActive = false;
       if (active && active.role === 'primary' && DCT.sim.bgp.multihomed(state) && usable(r)) {
@@ -593,7 +599,7 @@ DCT.sim.dcim = (function () {
       for (const rt of routers) { routerPorts += interfaces(rt).length; routerPortsUsed += api.portsUsed(state, rt); }
 
       return {
-        coreUp, internetUp: !!active && linkMbps > 0, internetReason, activeCircuit: active ? active.role : null, activeActive,
+        coreUp, internetUp: !!active && linkMbps > 0, internetReason, activeCircuit: active ? active.role : null, activeActive, viaDci,
         sourceId: source ? source.id : null, linkMbps, planMbps: plan.mbps, portMbps, routerMbps,
         serverNet, switchInfo, cableLoad, reached, lan, parent: lanParent, routerPorts, routerPortsUsed,
       };

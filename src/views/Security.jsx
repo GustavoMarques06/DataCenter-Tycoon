@@ -10,7 +10,7 @@ import { U } from '../ui/helpers';
 import { Empty } from '../components/common';
 import {
   ShieldAlert, ShieldCheck, ShieldOff, Radar, Ban, Sparkles, SquareTerminal, Router, PackageCheck, History, Check,
-  RotateCcw, Hourglass, Bug, Trash2, Wrench, TriangleAlert,
+  RotateCcw, Hourglass, Bug, Trash2, Wrench, TriangleAlert, Filter,
 } from 'lucide-react';
 
 const SD = DCT.data.security;
@@ -83,6 +83,18 @@ function AttackCard({ state, snap, a, edge }) {
               {bh ? <><Check size={13} /> Pedido</> : <><Ban size={13} /> Pedir</>}
             </button>
           </div>
+          {SD.vectors[a.vector].proto === 'UDP' && (() => {
+            const fsb = SEC.flowspecBlock(state, a);
+            const done = a.flowspec != null;
+            return (
+              <div className={'ev-action' + (done ? ' done' : '')}>
+                <div><b>FlowSpec (BGP)</b><small>Com ASN próprio, você anuncia às operadoras um filtro só do vetor (UDP origem {V.sport} → {a.ip}). Na hora, grátis, e {a.client} segue no ar.</small></div>
+                <button className={'btn small' + (done ? '' : ' primary')} disabled={done || !!fsb} title={fsb || ''} onClick={() => act(SEC.flowspec(state, a.id))}>
+                  {done ? <><Check size={13} /> Anunciado</> : <><Filter size={13} /> Anunciar</>}
+                </button>
+              </div>
+            );
+          })()}
           <div className={'ev-action' + (a.scrubAt != null ? ' done' : '')}>
             <div><b>Scrubbing avulso</b><small>A operadora desvia o tráfego por BGP para o centro de limpeza em ~1 h. O cliente segue no ar.</small></div>
             <button className={'btn small' + (a.scrubAt != null ? '' : ' primary')} disabled={a.scrubAt != null || state.money < SD.SCRUB_ONCE} onClick={() => act(SEC.scrubOnce(state, a.id))}>

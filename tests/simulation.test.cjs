@@ -2821,5 +2821,66 @@ test('Elétrica: classificação N / N+1 / 2N e "e se falhar" do ramal A', () =>
   eq(DCT.sim.electrical.tier(s, snap).tier, 0);
 });
 
+test('DDoS: FlowSpec (com ASN) filtra só o vetor UDP; SYN flood não dá para filtrar', () => {
+  const DCT = loadGame();
+  const { s, c1, c2, SEC } = secSetup(DCT);
+  s.money = 1e7;
+  const a = SEC.startAttack(s, c1, 'dns_amp', { gbps: 3, hours: 5 });
+  assert(!SEC.flowspec(s, a.id).ok, 'sem ASN não há FlowSpec');
+  s.level = 2;
+  assert(DCT.sim.bgp.registerAsn(s).ok);
+  assert(SEC.flowspec(s, a.id).ok);
+  eq(SEC.mitigation(s, a).kind, 'flowspec');
+  const snap = DCT.sim.snapshot(s);
+  eq(snap.hostileMbps, 0);
+  eq(snap.contracts[c1.id].label, 'Online', 'a vítima segue no ar (ao contrário do blackhole)');
+  const b = SEC.startAttack(s, c2, 'syn', { gbps: 2, hours: 4 });
+  assert(!SEC.flowspec(s, b.id).ok, 'SYN flood usa a porta legítima');
+});
+
+test('DCI: filial sem internet sai pela sede; duas rotas sobrevivem a um corte de fibra', () => {
+  const DCT = loadGame();
+  const S = DCT.sim.sites, I = DCT.sim.infra, X = DCT.sim.dci;
+  const { s, must } = basicSetup(DCT, { money: 1e7 });
+  s.level = 3;
+  must(S.build(s, 'fortaleza'));
+  run(DCT, s, S.BUILD_DAYS * 24);
+  const id = S.list(s)[1].id;
+  assert(!X.buy(s, 'hq', 'wave10', 1).ok, 'DCI liga uma filial');
+  must(S.switchTo(s, id));
+  must(I.buy(s, 'rack_sx42')); must(I.buy(s, 'rt_ccr2004'));
+  const rack = must(I.placeFloor(s, 'rack_sx42', 4, 4)).id;
+  must(I.installDevice(s, 'rt_ccr2004', rack));
+  let snap = DCT.sim.snapshot(s);
+  assert(!snap.net.internetUp, 'filial sem link próprio');
+  const q = X.quote(s, id, 'wave10', 2);
+  assert(q.km > 2000 && !q.sea && q.monthly > 0, JSON.stringify(q));
+  must(X.buy(s, id, 'wave10', 2));
+  snap = DCT.sim.snapshot(s);
+  assert(snap.net.internetUp && snap.net.activeCircuit === 'dci', 'backhaul pela sede: ' + snap.net.internetReason);
+  eq(snap.net.linkMbps, 100, 'limitado ao plano da sede');
+  const L = X.linkOf(s, id);
+  L.cut[0] = s.time.hour + 10;
+  assert(DCT.sim.snapshot(s).net.internetUp, 'segunda rota segura');
+  L.cut[1] = s.time.hour + 10;
+  assert(!DCT.sim.snapshot(s).net.internetUp, 'as duas rotas cortadas');
+  must(S.switchTo(s, 'hq'));
+  assert(DCT.sim.network.monthlyCost(s) >= q.monthly, 'a sede paga o DCI');
+  eq(X.sea(s, id), false);
+});
+
+test('Capacidade: amostra diária e previsão de esgotamento', () => {
+  const DCT = loadGame();
+  const { s, serverId } = basicSetup(DCT, { money: 1e6 });
+  loadServer(DCT, s, serverId);
+  run(DCT, s, 24 * 5);
+  const F = DCT.sim.capacity.forecast(s, DCT.sim.snapshot(s));
+  eq(F.length, 6);
+  assert(s.samples.cap.length >= 5, 'amostras: ' + s.samples.cap.length);
+  const space = F.find((x) => x.id === 'space');
+  assert(space.used > 0 && space.cap === 42, JSON.stringify(space));
+  eq(DCT.sim.capacity.slope([[0, 1], [1, 3], [2, 5]]), 2);
+});
+
 console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');
 process.exit(failed ? 1 : 0);

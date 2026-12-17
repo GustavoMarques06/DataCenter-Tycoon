@@ -46,6 +46,7 @@ function siteHour(state, h, day, month) {
   if (day) {
     S.customers.dailyBilling(state);
     S.economy.dailyCosts(state);
+    S.capacity.daily(state, snap);
   }
   if (month) S.customers.monthlyReview(state);
   S.halls.hourly(state, day, month);
@@ -82,6 +83,7 @@ DCT.sim.tick = function (state) {
     S.sites.withSite(state, hasRacks ? here : 'hq', () => S.visits.hourly(state)); }
 
   S.sites.withSite(state, 'hq', () => {
+    S.dci.hourly(state);
     S.events.hourly(state, hqSnap);
     S.peaks.hourly(state);
     S.achievements.hourly(state);

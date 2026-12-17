@@ -19,6 +19,7 @@ import './data/security.js';
 import './data/cities.js';
 import './data/company.js';
 import './data/peering.js';
+import './data/dci.js';
 import './data/glossary.js';
 // Núcleo
 import './core/utils.js';
@@ -31,7 +32,9 @@ import './sim/economy.js';
 import './sim/power.js';
 import './sim/network.js';
 import './sim/bgp.js';
+import './sim/dci.js';
 import './sim/electrical.js';
+import './sim/capacity.js';
 import './sim/dcim.js';
 import './sim/cooling.js';
 import './sim/customers.js';

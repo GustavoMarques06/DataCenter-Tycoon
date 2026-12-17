@@ -86,6 +86,7 @@ DCT.sim.security = (function () {
     mitigation(state, a) {
       const h = state.time.hour;
       if (api.blackholed(state, a.ip)) return { kind: 'rtbh', residualGbps: 0, label: 'Descartado na operadora (blackhole)' };
+      if (a.flowspec != null) { const V = D().vectors[a.vector]; return { kind: 'flowspec', residualGbps: 0, label: 'Filtrado por FlowSpec na operadora (UDP origem ' + V.sport + ' → ' + a.ip + '/32)' }; }
       if (a.scrubAt != null && h >= a.scrubAt) return { kind: 'scrub', residualGbps: 0, label: 'Limpo no centro de scrubbing (avulso)' };
       const P = api.plan(state);
       if (P.capGbps && h >= a.openedAt + P.delay) {
@@ -145,6 +146,25 @@ DCT.sim.security = (function () {
       const c = api.ipOwner(state, ip);
       DCT.log(state, 'info', 'Blackhole de ' + ip + ' removido' + (c ? ': ' + c.client + ' volta a receber tráfego' : '') + '.');
       return ok('Blackhole removido.');
+    },
+    /** FlowSpec (RFC 8955): com ASN próprio, você anuncia por BGP um filtro do vetor e a operadora descarta só o ataque. */
+    flowspecBlock(state, a) {
+      if (!a) return 'Ataque não encontrado.';
+      if (a.flowspec != null) return 'A regra FlowSpec já foi anunciada.';
+      if (!DCT.sim.bgp.asn(state)) return 'FlowSpec precisa de ASN próprio e sessão BGP com a operadora (DCIM › Internet).';
+      if (!state.isp.term) return 'O circuito não está terminado num roteador.';
+      const V = D().vectors[a.vector];
+      if (V.proto !== 'UDP' || !V.sport) return V.name + ' chega na mesma porta do tráfego legítimo (' + V.proto + ' ' + (V.dport || '') + '): um filtro derrubaria o cliente junto. Use scrubbing.';
+      return '';
+    },
+    flowspec(state, attackId) {
+      const a = state.incidents.find((i) => i.id === attackId && i.kind === 'ddos' && i.status !== 'resolved');
+      const b = api.flowspecBlock(state, a);
+      if (b) return fail(b);
+      const V = D().vectors[a.vector];
+      a.flowspec = state.time.hour;
+      DCT.log(state, 'info', 'FlowSpec anunciado às operadoras: descartar UDP com porta de origem ' + V.sport + ' para ' + a.ip + '/32. O tráfego legítimo de ' + a.client + ' segue normal.');
+      return ok('Regra FlowSpec anunciada.');
     },
     scrubOnce(state, attackId) {
       const a = state.incidents.find((i) => i.id === attackId && i.kind === 'ddos' && i.status !== 'resolved');

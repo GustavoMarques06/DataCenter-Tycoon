@@ -18,7 +18,8 @@ import PowerFeeds from './dcim/PowerFeeds';
 import IpMap from './dcim/IpMap';
 import Edge from './dcim/Edge';
 import Electrical from './dcim/Electrical';
-import { Server, Cable, Globe, Zap, Network, Users, Share2, Search, Route, PlugZap } from 'lucide-react';
+import Capacity from './dcim/Capacity';
+import { Server, Cable, Globe, Zap, Network, Users, Share2, Search, Route, PlugZap, TrendingUp } from 'lucide-react';
 
 const DC = DCT.data.dcim;
 const S = () => DCT.sim.dcim;
@@ -177,6 +178,7 @@ const TABS = [
   { id: 'electrical', label: 'Elétrica', icon: PlugZap },
   { id: 'ipam', label: 'IPAM', icon: Network },
   { id: 'tenants', label: 'Tenants', icon: Users },
+  { id: 'capacity', label: 'Capacidade', icon: TrendingUp },
 ];
 
 export default function Dcim() {
@@ -203,6 +205,13 @@ export default function Dcim() {
     electrical: (() => { const t = DCT.sim.electrical.tier(state, snap).tier; return { v: t ? 'Tier ' + ['', 'I', 'II', 'III', 'IV'][t] : 'sem Tier', sub: 'unifilar e redundância', tone: t >= 3 ? 'green' : t ? '' : 'amber' }; })(),
     ipam: { v: pubFree, sub: 'IPv4 público livre', tone: pubFree === 0 ? 'red' : pubFree < 3 ? 'amber' : '' },
     tenants: { v: state.contracts.length, sub: tenantsBad ? tenantsBad + ' com problema' : 'todos ok', tone: tenantsBad ? 'amber' : '' },
+    capacity: (() => {
+      const F = DCT.sim.capacity.forecast(state, snap);
+      const hot = F.reduce((m, f) => (Number.isFinite(f.pct) && f.pct > (m ? m.pct : -1) ? f : m), null);
+      const soon = F.filter((f) => f.days != null && f.days <= 365 && f.cap > 0).sort((a, b) => a.days - b.days)[0];
+      const tone = F.some((f) => f.tone === 'red') ? 'red' : F.some((f) => f.tone === 'amber') ? 'amber' : 'green';
+      return { v: hot ? Math.round(hot.pct * 100) + '%' : '—', sub: soon ? soon.label + (soon.days ? ' em ~' + Math.round(soon.days) + ' d' : ' esgotado') : hot ? hot.label + ' (maior uso)' : 'sem dados', tone };
+    })(),
   };
   return (
     <div className="view-scroll dcim">
@@ -234,6 +243,7 @@ export default function Dcim() {
       {tab === 'electrical' && <Electrical state={state} snap={snap} />}
       {tab === 'ipam' && <IpMap state={state} />}
       {tab === 'tenants' && <Tenants state={state} snap={snap} />}
+      {tab === 'capacity' && <Capacity state={state} snap={snap} />}
     </div>
   );
 }

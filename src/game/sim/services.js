@@ -167,6 +167,7 @@ function snapshotOf(state) {
   if (saturated.length) add('warn', saturated.length + ' cabo(s) com mais de 90% de uso (veja DCIM › Cabos).');
   if (net.internetUp && net.portMbps < net.planMbps) add('warn', 'A porta de terminação do circuito (' + DCT.sim.dcim.fmtMbps(net.portMbps) + ') limita o link de ' + DCT.sim.dcim.fmtMbps(net.planMbps) + '.');
   if (net.activeCircuit === 'redundant') add('warn', 'Operando pelo circuito redundante (failover).');
+  if (net.viaDci) add('warn', 'Internet local fora: saindo pelo DCI até ' + DCT.sim.sites.name(state, net.viaDci.via) + ' (' + DCT.sim.dcim.fmtMbps(net.linkMbps) + ').');
   for (const r of infra.racks(state)) {
     const t = DCT.sim.dcim.trippedFeeds(state, r.id);
     if (t.length) add('error', r.name + ': PDU-' + t.join('/') + ' desarmada.');
