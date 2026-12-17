@@ -104,7 +104,7 @@ function Trace({ state, snap, dest }) {
       <span className="tr-cmd">$ traceroute -A {d.host}</span>{'\n'}
       traceroute to {d.host} ({d.ip}), 30 hops max, 60 byte packets{'\n'}
       {hops.map((h, i) => (
-        <span key={i} className={h.lost ? 'tr-lost' : ''}>{String(i + 1).padStart(2)}  {h.lost ? '* * *' : h.host + ' (' + h.ip + ')' + (h.asn ? ' [AS' + h.asn + ']' : '') + '  ' + j(h.ms, 1) + '  ' + j(h.ms, 2) + '  ' + j(h.ms, 3)}{h.note ? '   ← ' + h.note : ''}{'\n'}</span>
+        <span key={i} className={h.lost ? 'tr-lost' : ''}>{String(i + 1).padStart(2)}  {h.lost ? '* * *' : h.host + ' (' + h.ip + ')' + (h.asn ? ' [AS' + h.asn + ']' : '') + '  ' + j(h.ms, 1) + '  ' + j(h.ms, 2) + '  ' + j(h.ms, 3)}{'\n'}</span>
       ))}
     </pre>
   );

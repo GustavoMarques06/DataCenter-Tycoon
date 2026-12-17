@@ -674,7 +674,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .st-b2b .chip.on, .st-light .chip.on { background: var(--c); color: #fff; border-color: var(--c); }
 .st-site-juniper .st-head { background: #0f1a12; border-bottom-color: #84b135; }
 .st-site-juniper .st-hero { background: linear-gradient(120deg, #1a2e12, #0d0f0d 70%); border-color: #2c4a1c; }
-.st-util + .st-head, .st-head + .st-promo, .st-hero-banner .st-promo + .st-hero, .st-hero-stripe .st-promo + .st-hero { margin-top: -14px; }
+.st-util + .st-head, .st-head + .st-promo, .st-hero-banner .st-promo + .st-hero, .st-hero-stripe .st-promo + .st-hero { margin-top: -12px; }
 .st-light, .st-b2b, .st-retro, .st-navy, .st-site-hpe, .st-site-juniper { min-height: 100%; }
 .st-light .sp-cmp, .st-b2b .sp-cmp { background: rgba(255,255,255,.9); color: #39414d; border-color: #cbd2da; }
 .st-light .st-ship, .st-b2b .st-ship, .st-retro .st-ship { color: #0b7a3e; background: #dcfce7; }
@@ -719,3 +719,4 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .st-mix-bar { height: 5px; border-radius: 3px; background: rgba(255,255,255,.08); margin: 4px 0 2px; overflow: hidden; }
 .st-mix-bar i { display: block; height: 100%; background: linear-gradient(90deg, #22c55e, #84cc16); }
 .st-mix small { color: #9aa4b2; }
+.st > .st-head { align-items: center; flex-wrap: nowrap; }
