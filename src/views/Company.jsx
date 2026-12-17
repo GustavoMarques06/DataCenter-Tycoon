@@ -29,7 +29,7 @@ const ROLE_UI = {
 const SEN_STARS = { jr: 1, pl: 2, sr: 3 };
 
 const ACH_ICON = { handshake: Handshake, users: Users, coins: Coins, gem: Gem, building: Building, shield: Shield, rocket: Rocket, layout: LayoutGrid, cpu: Cpu, key: KeyRound, globe: Globe, star: Star, trending: TrendingUp, zap: Zap, shieldcheck: ShieldCheck, award: Award, wrench: Wrench };
-const TL_ICON = { achievement: Medal, build: Building2, fire: Flame, peak: TrendingUp, visit: Star, lease: KeyRound };
+const TL_ICON = { achievement: Medal, build: Building2, fire: Flame, peak: TrendingUp, visit: Star, lease: KeyRound, net: Globe };
 
 /** Requisito com check (reaproveita o visual dos requisitos de nível). */
 function Req({ r }) {

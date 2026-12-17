@@ -79,7 +79,15 @@ function snapshotOf(state) {
   }
   // Ataques DDoS não mitigados e roteador em botnet ocupam o mesmo link.
   const hostileMbps = net.internetUp ? DCT.sim.security.hostileMbps(state) : 0;
-  const congestion = net.internetUp && net.linkMbps > 0 ? (demandMbps + hostileMbps) / net.linkMbps : 0;
+  // Borda: parte do tráfego sai pelo IX (sem passar no trânsito); o resto disputa o link
+  const byType = new Map();
+  for (const c of state.contracts) if (servers[c.serverId] && servers[c.serverId].online) byType.set(c.type, (byType.get(c.type) || 0) + c.req.mbps * DCT.sim.events.traffic(state, c.type));
+  const ixUp = !!DCT.sim.bgp.ix(state) && net.coreUp;
+  const ixMbps = ixUp && net.internetUp ? DCT.sim.bgp.offload(state, byType) : 0;
+  const transitMbps = Math.max(0, demandMbps - ixMbps);
+  const congestion = net.internetUp && net.linkMbps > 0 ? (transitMbps + hostileMbps) / net.linkMbps : 0;
+  const ixShareNow = demandMbps > 0 ? ixMbps / demandMbps : (ixUp ? 0.4 : 0);
+  const edge = { ixUp, ixMbps, transitMbps, demandMbps, latency: DCT.sim.bgp.latency(state, ixShareNow), multihomed: DCT.sim.bgp.multihomed(state), activeActive: !!net.activeActive };
   const mined = DCT.sim.security.compromisedHosts(state);
   const bwFactor = congestion > 1 ? 1 / congestion : 1;
   const vmCrashed = new Set(), vmPaused = new Set(), gpuDown = new Set();
@@ -120,6 +128,10 @@ function snapshotOf(state) {
       else if (mig && up >= 0.999) { label = 'Migrando a quente → ' + infra.deviceById(state, mig.to).name; level = 'ok'; }
       else if (up >= 0.999) { label = 'Online'; level = 'ok'; }
       else { label = congestion > 1 ? (hostileMbps > 0 ? 'Link saturado por ataque' : 'Rede congestionada') : mined.has(srv.id) ? 'Host invadido: minerador roubando CPU' : si.netFactor < 1 ? 'Uplink/porta saturados' : state.power.itFraction < 1 ? 'Bateria da UPS esgotando' : 'Desempenho reduzido'; level = 'warn'; }
+    } else if (si && ixUp && !net.internetUp && si.reason === net.internetReason) {
+      // trânsito fora, mas o IX entrega o tráfego que vai para as redes do PTT
+      up = DCT.sim.bgp.shareOf(c.type);
+      label = 'Só via ' + DCT.sim.bgp.ix(state).name + ' (trânsito fora)'; level = 'warn';
     } else if (si) {
       label = si.reason;
     }
@@ -185,7 +197,7 @@ function snapshotOf(state) {
     heatKW: tctx.heatKW, coolingCapKW: tctx.capKW, rackKW: tctx.rackKW, rackInlet, thermalCtx: tctx,
     liquid: tctx.liquid,
     net, servers, serversOnline, serversTotal: infra.servers(state).length,
-    contracts, demandMbps, hostileMbps, congestion, availability, clusters,
+    contracts, demandMbps, hostileMbps, congestion, availability, clusters, edge,
     openIncidents, alerts,
     upsChargeKWh: P.upsChargeKWh(state), upsMaxKWh: P.upsMaxKWh(state), upsCapacityKW: P.upsCapacityKW(state),
     upsAutonomyHours: P.upsAutonomyHours(state), generatorKW: P.generatorCapacityKW(state),

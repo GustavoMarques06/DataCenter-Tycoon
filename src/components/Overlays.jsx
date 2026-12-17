@@ -96,7 +96,7 @@ export function ConfirmModal({ title, text, confirmLabel = 'Confirmar', danger, 
 }
 
 const KEYS = [
-  ['Jogo', [['Espaço', 'Pausar / continuar'], ['1 · 2 · 3', 'Velocidade'], ['Ctrl + S', 'Salvar'], ['Esc', 'Fechar / voltar ao mapa'], ['?', 'Esta lista']]],
+  ['Jogo', [['Espaço', 'Pausar / continuar'], ['1 · 2 · 3', 'Velocidade'], ['Ctrl + S', 'Salvar'], ['Esc', 'Fechar / voltar ao mapa'], ['?', 'Esta lista'], ['G', 'Guia técnico']]],
   ['Telas', [['I', 'Problemas (incidentes)'], ['N', 'Negócio (contratos)'], ['O', 'Escritório'], ['P', 'Prédio por fora'], ['M', 'Mapa do data center']]],
   ['Mapa', [['H', 'Mapa de calor'], ['Q · E', 'Girar a sala'], ['+ · −', 'Zoom'], ['F', 'Enquadrar a sala'], ['C', 'Modo cinema']]],
 ];

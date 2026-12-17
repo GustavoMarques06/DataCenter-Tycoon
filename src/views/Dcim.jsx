@@ -16,7 +16,9 @@ import Topology from './dcim/Topology';
 import Cabling from './dcim/Cabling';
 import PowerFeeds from './dcim/PowerFeeds';
 import IpMap from './dcim/IpMap';
-import { Server, Cable, Globe, Zap, Network, Users, Share2, Search } from 'lucide-react';
+import Edge from './dcim/Edge';
+import Electrical from './dcim/Electrical';
+import { Server, Cable, Globe, Zap, Network, Users, Share2, Search, Route, PlugZap } from 'lucide-react';
 
 const DC = DCT.data.dcim;
 const S = () => DCT.sim.dcim;
@@ -170,7 +172,9 @@ const TABS = [
   { id: 'devices', label: 'Dispositivos', icon: Server },
   { id: 'cables', label: 'Cabos', icon: Cable },
   { id: 'circuits', label: 'Circuitos', icon: Globe },
+  { id: 'edge', label: 'Internet (BGP)', icon: Route },
   { id: 'power', label: 'Energia A/B', icon: Zap },
+  { id: 'electrical', label: 'Elétrica', icon: PlugZap },
   { id: 'ipam', label: 'IPAM', icon: Network },
   { id: 'tenants', label: 'Tenants', icon: Users },
 ];
@@ -195,6 +199,8 @@ export default function Dcim() {
     cables: { v: state.cables.length, sub: badCables ? badCables + ' com defeito' : portsUsed + '/' + portsAll + ' portas', tone: badCables ? 'red' : '' },
     circuits: { v: state.isp.plan === 'none' ? 0 : state.isp.redundant ? 2 : 1, sub: net.activeCircuit === 'redundant' ? 'em failover' : state.isp.redundant ? 'com redundância' : 'sem redundância', tone: net.activeCircuit === 'redundant' ? 'amber' : '' },
     power: { v: racks.length + ' racks', sub: tripped ? tripped + ' PDU desarmada' : noAB ? noAB + ' sem A+B' : 'A+B ok', tone: tripped ? 'red' : noAB ? 'amber' : 'green' },
+    edge: { v: DCT.sim.bgp.asn(state) ? 'AS' + DCT.sim.bgp.asn(state).asn : 'sem ASN', sub: DCT.sim.bgp.ix(state) ? DCT.sim.bgp.ix(state).name : snap.edge.latency.ms + ' ms até o Brasil', tone: DCT.sim.bgp.ix(state) ? 'green' : '' },
+    electrical: (() => { const t = DCT.sim.electrical.tier(state, snap).tier; return { v: t ? 'Tier ' + ['', 'I', 'II', 'III', 'IV'][t] : 'sem Tier', sub: 'unifilar e redundância', tone: t >= 3 ? 'green' : t ? '' : 'amber' }; })(),
     ipam: { v: pubFree, sub: 'IPv4 público livre', tone: pubFree === 0 ? 'red' : pubFree < 3 ? 'amber' : '' },
     tenants: { v: state.contracts.length, sub: tenantsBad ? tenantsBad + ' com problema' : 'todos ok', tone: tenantsBad ? 'amber' : '' },
   };
@@ -224,6 +230,8 @@ export default function Dcim() {
       {tab === 'cables' && <Cabling state={state} snap={snap} />}
       {tab === 'circuits' && <Circuits state={state} snap={snap} />}
       {tab === 'power' && <PowerFeeds state={state} />}
+      {tab === 'edge' && <Edge state={state} snap={snap} />}
+      {tab === 'electrical' && <Electrical state={state} snap={snap} />}
       {tab === 'ipam' && <IpMap state={state} />}
       {tab === 'tenants' && <Tenants state={state} snap={snap} />}
     </div>

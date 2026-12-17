@@ -36,6 +36,7 @@ function siteHour(state, h, day, month) {
   S.economy.hourly(state, snap);
   S.customers.hourly(state, snap);
   S.peaks.siteHourly(state, snap);
+  S.bgp.hourly(state, snap);
   S.security.hourly(state, snap);
 
   // Amostras horárias para gráficos

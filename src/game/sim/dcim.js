@@ -486,7 +486,15 @@ DCT.sim.dcim = (function () {
       const source = active ? byId[active.term.dev] : null;
       const portMbps = active ? ifaceOf(source, active.term.iface).mbps : 0;
       const routerMbps = source ? EQ[source.model].throughputMbps : 0;
-      const linkMbps = active ? Math.min(plan.mbps * DCT.sim.mods.mult(state, 'linkMbps'), portMbps, routerMbps) : 0;
+      let linkMbps = active ? Math.min(plan.mbps * DCT.sim.mods.mult(state, 'linkMbps'), portMbps, routerMbps) : 0;
+      // BGP multihomed (ASN próprio + dois circuitos): o prefixo sai pelas duas operadoras e os links somam
+      let activeActive = false;
+      if (active && active.role === 'primary' && DCT.sim.bgp.multihomed(state) && usable(r)) {
+        const src2 = byId[r.dev], port2 = ifaceOf(src2, r.iface).mbps;
+        const rtCap = src2.id === source.id ? routerMbps : routerMbps + EQ[src2.model].throughputMbps;
+        linkMbps = Math.min(plan.mbps * 2 * DCT.sim.mods.mult(state, 'linkMbps'), portMbps + port2, rtCap);
+        activeActive = true;
+      }
 
       // Busca em largura a partir do roteador de borda (servidores são folhas).
       const parent = {};
@@ -585,7 +593,7 @@ DCT.sim.dcim = (function () {
       for (const rt of routers) { routerPorts += interfaces(rt).length; routerPortsUsed += api.portsUsed(state, rt); }
 
       return {
-        coreUp, internetUp: !!active && linkMbps > 0, internetReason, activeCircuit: active ? active.role : null,
+        coreUp, internetUp: !!active && linkMbps > 0, internetReason, activeCircuit: active ? active.role : null, activeActive,
         sourceId: source ? source.id : null, linkMbps, planMbps: plan.mbps, portMbps, routerMbps,
         serverNet, switchInfo, cableLoad, reached, lan, parent: lanParent, routerPorts, routerPortsUsed,
       };

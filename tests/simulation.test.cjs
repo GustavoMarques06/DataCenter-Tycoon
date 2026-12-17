@@ -2767,5 +2767,59 @@ test('Visitas dão no máximo 3 pontos de reputação por mês', () => {
   assert(s.reputation <= 53, 'reputação ' + s.reputation);
 });
 
+test('Borda: ASN exige nível 2; com ASN + 2 circuitos os links somam (BGP ativo-ativo)', () => {
+  const DCT = loadGame();
+  const { s } = basicSetup(DCT, { money: 1e7 });
+  const B = DCT.sim.bgp;
+  assert(!B.registerAsn(s).ok, 'nível 1 não registra');
+  s.level = 2;
+  assert(DCT.sim.network.setRedundant(s, true).ok);
+  const before = DCT.sim.snapshot(s).net.linkMbps;
+  assert(B.registerAsn(s).ok, 'registra no nível 2');
+  assert(/^\d+\.\d+\.\d+\.0\/22$/.test(s.bgp.prefix4), 'prefixo ' + s.bgp.prefix4);
+  const after = DCT.sim.snapshot(s);
+  assert(after.net.activeActive, 'ativo-ativo');
+  assert(after.net.linkMbps > before, 'capacidade somada: ' + before + ' -> ' + after.net.linkMbps);
+  assert(DCT.sim.network.monthlyCost(s) > 0);
+});
+
+test('Borda: o IX tira tráfego do trânsito e segura parte dos clientes com a operadora fora', () => {
+  const DCT = loadGame();
+  const { s, serverId } = basicSetup(DCT, { money: 1e7 });
+  loadServer(DCT, s, serverId);
+  s.contracts[0].type = 'ecommerce'; s.contracts[0].req.mbps = 40;
+  s.level = 2;
+  const B = DCT.sim.bgp;
+  assert(!B.joinIx(s, 1000).ok, 'sem ASN não entra');
+  assert(B.registerAsn(s).ok);
+  assert(B.joinIx(s, 1000).ok, B.ixBlock(s, 1000));
+  const snap = DCT.sim.snapshot(s);
+  assert(snap.edge.ixMbps > 0 && snap.edge.transitMbps < snap.demandMbps, 'offload ' + JSON.stringify(snap.edge));
+  s.isp.up = false;
+  const down = DCT.sim.snapshot(s);
+  assert(!down.net.internetUp, 'trânsito fora');
+  const c = down.contracts[s.contracts[0].id];
+  assert(c.up > 0 && c.up < 1, 'parcial via IX: ' + c.up + ' ' + c.label);
+  // latência: São Paulo é mais perto que Fortaleza dos usuários
+  const sp = B.latency(s, 0).ms;
+  assert(sp > 0 && sp < 30, 'latência ' + sp);
+});
+
+test('Elétrica: classificação N / N+1 / 2N e "e se falhar" do ramal A', () => {
+  const DCT = loadGame();
+  const R = DCT.sim.electrical.redundancy;
+  eq(R([10, 10], 10).label, '2N');
+  eq(R([10, 10, 10], 20).label, 'N+1');
+  eq(R([10, 10], 20).label, 'N');
+  eq(R([5], 10).label, 'Abaixo de N');
+  const { s } = basicSetup(DCT, { money: 1e7 });
+  const snap = DCT.sim.snapshot(s);
+  const wa = DCT.sim.electrical.whatIf(s, snap, 'feedA');
+  assert(wa.lines.length && wa.title.includes('A'), JSON.stringify(wa));
+  const wu = DCT.sim.electrical.whatIf(s, snap, 'utility');
+  eq(wu.tone, 'red', 'sem UPS nem gerador a queda derruba tudo');
+  eq(DCT.sim.electrical.tier(s, snap).tier, 0);
+});
+
 console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');
 process.exit(failed ? 1 : 0);

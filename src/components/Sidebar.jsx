@@ -4,7 +4,7 @@ import { useUI } from '../ui/UIContext';
 import { play } from '../ui/sound';
 import {
   LayoutDashboard, Map as MapIcon, FileText, TriangleAlert, Wallet, Cable, SquareTerminal, Building2, Boxes, ShoppingCart, Swords, FlaskConical,
-  CalendarDays, GraduationCap, ShieldAlert, Earth, Gauge, Briefcase, Rocket, Building, Warehouse,
+  CalendarDays, GraduationCap, BookOpen, ShieldAlert, Earth, Gauge, Briefcase, Rocket, Building, Warehouse,
 } from 'lucide-react';
 
 /**
@@ -108,6 +108,10 @@ export default function Sidebar() {
         );
       })}
       <span className="spacer" />
+      <button className="rail-btn rail-tut" onClick={() => { play('click'); DCT.bus.emit('guide'); }} title="Guia técnico: redes, energia, refrigeração e operação (G)">
+        <span className="rail-ic"><BookOpen size={18} strokeWidth={1.8} /></span>
+        <span className="rail-label">Guia</span>
+      </button>
       {!(state.tutorial && state.tutorial.active) && (
         <button className="rail-btn rail-tut tut-restart" onClick={() => { play('click'); ui.startTutorial(); }}
           title="Refazer o passo a passo das primeiras horas · atalhos: Espaço pausa, 1/2/3 velocidade, Ctrl+S salva, Esc fecha">

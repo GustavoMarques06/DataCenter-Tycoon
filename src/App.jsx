@@ -15,6 +15,7 @@ import Tutorial from './components/Tutorial';
 import SaveManager from './components/SaveManager';
 import { Toasts, WelcomeModal, GameOverModal, ConfirmModal, HelpModal } from './components/Overlays';
 import { setting, onSettings } from './ui/settings';
+import Guide from './components/Guide';
 import Dashboard from './views/Dashboard';
 import FloorPlan from './views/FloorPlan';
 import Shop from './views/Shop';
@@ -118,6 +119,8 @@ export default function App({ isNew }) {
   // Falência
   useEffect(() => DCT.bus.on('gameover', () => setModal({ type: 'gameover' })), []);
   useEffect(() => DCT.bus.on('help', () => setModal({ type: 'help' })), []);
+  const [guide, setGuide] = useState(null);
+  useEffect(() => DCT.bus.on('guide', (id) => setGuide({ id: typeof id === 'string' ? id : null, k: Date.now() })), []);
   useEffect(() => DCT.bus.on('goview', (v) => VIEW_COMPONENTS[v] && setView(v)), []);
 
   // Pausa ao sair da aba (opcional) e classe de "menos animação"
@@ -144,6 +147,7 @@ export default function App({ isNew }) {
       if (e.target.closest('select, textarea, input:not([type=checkbox]):not([type=radio])')) return;
       if (e.code === 'Space') { e.preventDefault(); play('toggle'); DCT.engine.togglePause(); }
       else if (e.key === '1' || e.key === '2' || e.key === '3') { play('toggle'); DCT.engine.setSpeed(Number(e.key) - 1); }
+      else if ((e.key === 'g' || e.key === 'G') && !e.ctrlKey && !e.metaKey && !document.querySelector('.modal, .wd-screen, .gd')) { e.preventDefault(); setGuide({ id: null, k: Date.now() }); }
       else if (e.key === '?') { if (!document.querySelector('.modal')) setModal({ type: 'help' }); }
       else if (!e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('.modal, .wd-screen') && GO[e.key.toLowerCase()]) {
         const k = e.key.toLowerCase();
@@ -201,6 +205,7 @@ export default function App({ isNew }) {
       {modal?.type === 'saves' && <SaveManager onClose={() => setModal(DCT.engine.state.gameOver ? { type: 'gameover' } : null)} onLoaded={applyLoaded} toast={toast} />}
       {modal?.type === 'confirm' && <ConfirmModal {...modal} onClose={closeModal} />}
       {modal?.type === 'help' && <HelpModal onClose={closeModal} />}
+      {guide && <Guide start={guide.id} onClose={() => setGuide(null)} onGo={([v, tab]) => { setGuide(null); if (tab) setDcimTab(tab); setView(v); }} />}
     </UIContext.Provider>
   );
 }

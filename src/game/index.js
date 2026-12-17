@@ -18,6 +18,8 @@ import './data/events.js';
 import './data/security.js';
 import './data/cities.js';
 import './data/company.js';
+import './data/peering.js';
+import './data/glossary.js';
 // Núcleo
 import './core/utils.js';
 import './core/state.js';
@@ -28,6 +30,8 @@ import './sim/infrastructure.js';
 import './sim/economy.js';
 import './sim/power.js';
 import './sim/network.js';
+import './sim/bgp.js';
+import './sim/electrical.js';
 import './sim/dcim.js';
 import './sim/cooling.js';
 import './sim/customers.js';

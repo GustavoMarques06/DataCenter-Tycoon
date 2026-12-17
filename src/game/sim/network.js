@@ -46,7 +46,7 @@ DCT.sim.network = (function () {
     /** Custo mensal dos circuitos (sem os blocos IPv4 adicionais). */
     monthlyCost(state) {
       const base = DCT.data.ispPlans[state.isp.plan].monthly;
-      return base + (state.isp.redundant ? base * DCT.config.REDUNDANT_LINK_RATE : 0);
+      return base + (state.isp.redundant ? base * DCT.config.REDUNDANT_LINK_RATE : 0) + DCT.sim.bgp.monthlyCost(state);
     },
 
     compute(state) { return DCT.sim.dcim.compute(state); },

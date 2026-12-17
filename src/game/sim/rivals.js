@@ -76,7 +76,7 @@ DCT.sim.rivals = (function () {
     /** Valor de cada proposta para o cliente: { you, rivals: [{ rival, monthly, score }] }. */
     scores(state, offer, monthly) {
       const ref = offer.monthly;
-      const you = YOU_BONUS * DCT.sim.research.bidBonus(state, offer.type) * repScore(state.reputation) * priceScore(monthly / ref);
+      const you = YOU_BONUS * DCT.sim.research.bidBonus(state, offer.type) * DCT.sim.bgp.winMult(state, offer.type) * repScore(state.reputation) * priceScore(monthly / ref);
       const rivals = (offer.bids || []).map((b) => ({ ...b, score: repScore(api.rival(state, b.rival).rep) * priceScore(b.monthly / ref) * R[b.rival].quality }));
       return { you, rivals };
     },
