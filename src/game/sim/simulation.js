@@ -27,6 +27,7 @@ function siteHour(state, h, day, month) {
   S.weather.hourly(state, day); // tempo do dia na cidade do site
   S.incidents.tick(state, S.snapshot(state));
   S.staff.tick(state);
+  S.crew.hourly(state, day, month);
   S.power.tick(state);
   S.cooling.tick(state);
 
@@ -98,6 +99,7 @@ DCT.sim.tick = function (state) {
     }
     if (month) {
       S.rivals.monthly(state);
+      S.endgame.monthly(state);
       S.economy.closeMonth(state, h / (cfg.HOURS_PER_DAY * cfg.DAYS_PER_MONTH) - 1);
     }
     S.objectives.check(state, S.snapshot(state));

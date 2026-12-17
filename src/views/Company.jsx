@@ -31,6 +31,89 @@ const SEN_STARS = { jr: 1, pl: 2, sr: 3 };
 const ACH_ICON = { handshake: Handshake, users: Users, coins: Coins, gem: Gem, building: Building, shield: Shield, rocket: Rocket, layout: LayoutGrid, cpu: Cpu, key: KeyRound, globe: Globe, star: Star, trending: TrendingUp, zap: Zap, shieldcheck: ShieldCheck, award: Award, wrench: Wrench };
 const TL_ICON = { achievement: Medal, build: Building2, fire: Flame, peak: TrendingUp, visit: Star, lease: KeyRound };
 
+/** Requisito com check (reaproveita o visual dos requisitos de nível). */
+function Req({ r }) {
+  return (
+    <div className={'co-req' + (r.ok ? ' ok' : '')}>
+      <span className="co-req-ico">{r.ok ? <Check size={13} /> : <X size={13} />}</span>
+      <span className="co-req-txt">{r.text}</span>
+      {r.value != null && <span className="co-req-val">{r.value}</span>}
+    </div>
+  );
+}
+
+/** Gráfico simples do preço da ação. */
+function Spark({ pts }) {
+  if (pts.length < 2) return null;
+  const w = 220, h = 48, ys = pts.map((p) => p.price), lo = Math.min(...ys), hi = Math.max(...ys), k = hi - lo || 1;
+  const d = pts.map((p, i) => (i ? 'L' : 'M') + ((i / (pts.length - 1)) * w).toFixed(1) + ',' + (h - 4 - ((p.price - lo) / k) * (h - 8)).toFixed(1)).join(' ');
+  const up = ys[ys.length - 1] >= ys[0];
+  return <svg width={w} height={h} className="eg-spark"><path d={d} fill="none" stroke={up ? '#22c55e' : '#ef4444'} strokeWidth="2" /></svg>;
+}
+
+/** Depois do nível 4: Tier IV, compra de concorrentes e abertura de capital. */
+function Endgame({ state }) {
+  const ui = useUI();
+  const act = useAct();
+  const G = DCT.sim.endgame, E = G.ensure(state);
+  const R = DCT.data.rivals, L = DCT.sim.rivals.ensure(state);
+  const locked = !G.unlocked(state);
+  const t4 = G.tier4Reqs(state), ipo = G.ipoReqs(state);
+  const subs = G.subsidiaries(state);
+  return (
+    <Panel title={<><Rocket size={14} /> Depois do nível 4</>} right={<span className="muted small">{locked ? 'libera no Hyperscale Data Center' : 'metas de empresa grande'}</span>}>
+      <div className={'eg-grid' + (locked ? ' locked' : '')}>
+        <div className="eg-card">
+          <h4><ShieldCheck size={15} /> Certificação Tier IV</h4>
+          {E.tier4 ? <p className="c-green small">Sede certificada em {U.fmtDate(E.tier4.at, false)}. Bancos, governo e hospitais pagam +15%.</p> : (
+            <>
+              <p className="muted small">Auditoria de {U.fmtMoney(G.TIER4_COST)}. Dá +5 de reputação e +15% nas propostas de bancos, governo e hospitais.</p>
+              <div className="co-reqs">{t4.map((r) => <Req key={r.text} r={r} />)}</div>
+              <button className="btn small primary" disabled={locked || !t4.every((r) => r.ok)} onClick={() => act(G.certify(state), { sound: 'success' })}>Chamar a auditoria</button>
+            </>
+          )}
+        </div>
+        <div className="eg-card">
+          <h4><Handshake size={15} /> Comprar concorrentes</h4>
+          <p className="muted small">A empresa comprada sai das disputas e a carteira dela vira receita (35% de margem por mês).</p>
+          <div className="eg-rivals">
+            {Object.keys(R).map((id) => {
+              const s = L.list[id], why = G.buyBlock(state, id), price = G.price(state, id);
+              return (
+                <div key={id} className="eg-rival" style={{ '--c': R[id].color }}>
+                  <b>{R[id].name}</b>
+                  <small className="muted">{U.fmtMoney(s.mrr)}/mês · reputação {U.fmtNum(s.rep)}</small>
+                  {s.acquired ? <span className="small c-green">Sua desde {U.fmtDate(s.acquired, false)}</span> : (
+                    <button className="btn tiny" disabled={!!why} title={why || ''} onClick={() => ui.confirm({ title: 'Comprar a ' + R[id].name, text: 'Oferta de ' + U.fmtMoney(price) + ' (cerca de 18 meses da receita dela). Ela deixa de disputar clientes com você e passa a render ' + U.fmtMoney(Math.round(s.mrr * 0.35)) + '/mês.', confirmLabel: 'Fechar a compra', onConfirm: () => act(G.buy(state, id), { sound: 'success' }) })}>Comprar · {U.fmtMoney(price)}</button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {subs.length > 0 && <p className="small">Controladas rendem {U.fmtMoney(Math.round(G.subsidiaryIncome(state)))}/mês.</p>}
+        </div>
+        <div className="eg-card">
+          <h4><TrendingUp size={15} /> Abertura de capital (IPO)</h4>
+          {E.ipo ? (
+            <>
+              <p className="small">Ação a <b>R$ {U.fmtNum(E.ipo.price, 2)}</b> · {E.ipo.beats} trimestre(s) acima da meta, {E.ipo.misses} abaixo.</p>
+              <Spark pts={E.ipo.history} />
+              <p className="muted small">Meta do trimestre: receita {G.Q_TARGET * 100}% acima de {U.fmtMoney(E.ipo.qBase)} até {U.fmtDate(E.ipo.qAt + 3 * CFG_MONTH, false)}.</p>
+            </>
+          ) : (
+            <>
+              <p className="muted small">Vende 25% da empresa na B3 (avaliação hoje: {U.fmtMoney(G.valuation(state))}). Depois, o mercado cobra {G.Q_TARGET * 100}% de crescimento por trimestre.</p>
+              <div className="co-reqs">{ipo.map((r) => <Req key={r.text} r={r} />)}</div>
+              <button className="btn small primary" disabled={locked || !ipo.every((r) => r.ok)} onClick={() => ui.confirm({ title: 'Abrir o capital', text: 'Você recebe ' + U.fmtMoney(Math.round(G.valuation(state) * 0.25)) + ' agora. A cada trimestre: crescer ' + G.Q_TARGET * 100 + '% sobe a ação e a reputação; ficar abaixo derruba os dois.', confirmLabel: 'Tocar o sino', onConfirm: () => act(G.goPublic(state), { sound: 'success' }) })}>Abrir capital</button>
+            </>
+          )}
+        </div>
+      </div>
+    </Panel>
+  );
+}
+const CFG_MONTH = DCT.config.HOURS_PER_DAY * DCT.config.DAYS_PER_MONTH;
+
 /** Conquistas: marcos da empresa (sem prêmio em dinheiro). */
 function Achievements({ state }) {
   const A = DCT.sim.achievements, done = A.ensure(state).done;
@@ -471,14 +554,51 @@ function PostCard({ state, post }) {
           <div className="co-job-bar"><i style={{ width: prog * 100 + '%' }} /></div>
         </div>
       )}
+      <CrewBox state={state} post={post} />
       <WeekStrip post={post} now={weekHour(h)} />
       <div className="co-post-foot">
         <span className="co-handles">{role.handles.map((k) => <span key={k} className="co-chip sm">{kinds[k].title}</span>)}</span>
       </div>
       <div className="co-post-foot">
         <span className="muted small" title={'Desde ' + U.fmtDate(post.hiredAt, false)}><Check size={11} /> {post.jobs} atendimento(s)</span>
-        <b className="mono">{U.fmtMoney(St.monthlyCost(post.role, post.seniority, post.coverage))}<small className="muted">/mês</small></b>
+        <b className="mono">{U.fmtMoney(St.postCost(post))}<small className="muted">/mês</small></b>
       </div>
+    </div>
+  );
+}
+
+/** Moral, cansaço, férias, curso e pedido de aumento de um posto. */
+function CrewBox({ state, post }) {
+  const act = useAct();
+  const C = DCT.sim.crew;
+  C.ensure(post);
+  const h = state.time.hour;
+  const away = C.away(state, post);
+  const T = C.TRAIN[post.seniority], tb = C.trainBlock(state, post);
+  const bar = (v, bad) => <div className="crew-bar"><i style={{ width: v + '%', background: bad ? '#ef4444' : v > 60 ? '#22c55e' : '#f59e0b' }} /></div>;
+  return (
+    <div className="crew">
+      <div className="crew-row" title="Moral: abaixo de 30 a pessoa pode pedir demissão; acima de 80 repara 10% mais rápido">
+        <span>Moral</span>{bar(post.morale, post.morale < 30)}<small className="muted">{C.mood(post)}</small>
+      </div>
+      <div className="crew-row" title="Cansaço: sobe atendendo chamados (mais de madrugada) e desce fora do turno; acima de 70 o reparo leva 30% mais">
+        <span>Cansaço</span><div className="crew-bar"><i style={{ width: post.fatigue + '%', background: post.fatigue > 70 ? '#ef4444' : post.fatigue > 45 ? '#f59e0b' : '#38bdf8' }} /></div><small className="muted">{Math.round(post.fatigue)}%</small>
+      </div>
+      {away === 'vacation' && <div className="crew-note">De férias até {U.fmtDate(post.vacation.to, false)}</div>}
+      {away === 'training' && <div className="crew-note">Em curso até {U.fmtDate(post.training.until, false)}: vira {SD.seniority[post.training.to].label.toLowerCase()}</div>}
+      {!away && post.vacation && post.vacation.from > h && (
+        <div className="crew-note">Férias a partir de {U.fmtDate(post.vacation.from, false)} <button className="btn tiny" onClick={() => act(C.postponeVacation(state, post.id))}>Adiar (−moral)</button></div>
+      )}
+      {post.quitAt && <div className="crew-note bad">Pediu demissão: sai em {U.fmtDate(post.quitAt, false)}</div>}
+      {post.ask && (
+        <div className="crew-note warn">
+          Pediu {Math.round(post.ask.pct * 100)}% de aumento (+{U.fmtMoney(Math.round(DCT.sim.staff.postCost(post) * post.ask.pct))}/mês)
+          <span className="crew-btns"><button className="btn tiny primary" onClick={() => act(C.answerRaise(state, post.id, true))}>Dar aumento</button><button className="btn tiny" onClick={() => act(C.answerRaise(state, post.id, false))}>Negar</button></span>
+        </div>
+      )}
+      {T && !away && (
+        <button className="btn tiny" disabled={!!tb} title={tb || ''} onClick={() => act(C.train(state, post.id))}>Curso para {SD.seniority[T.to].label.toLowerCase()} · {U.fmtMoney(T.cost)} · {T.days} dias</button>
+      )}
     </div>
   );
 }
@@ -701,6 +821,7 @@ export default function Company() {
 
       <Team state={state} />
       <Objectives state={state} />
+      <Endgame state={state} />
       <Achievements state={state} />
       <CompanyTimeline state={state} />
     </div>

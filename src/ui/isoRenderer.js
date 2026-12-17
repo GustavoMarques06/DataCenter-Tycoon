@@ -208,6 +208,8 @@ function drawRack(ctx, v, state, snap, f, t, detail, opts) {
   const devs = DCT.sim.infra.devicesInRack(state, f.id);
   const selDev = opts.selection && devs.find((d) => d.id === opts.selection);
   const devPos = {};
+  const tiny = pu < 1.2, runs = [];
+  if (tiny) devs.sort((a, b) => a.u - b.u);
   for (const d of devs) {
     const dm = EQ[d.model];
     const v0 = vOf(d.u - 1), v1 = vOf(d.u - 1 + dm.units) - 0.003;
@@ -217,6 +219,11 @@ function drawRack(ctx, v, state, snap, f, t, detail, opts) {
     const shape = quad(F, 0.1, 0.9, v0, v1);
     if (!fine) {
       const base = bad ? '#7f1d1d' : off ? '#2d2b29' : CAT_COLOR[dm.category];
+      if (tiny) { // menos de ~1 px por U: junta equipamentos vizinhos da mesma cor numa faixa só
+        const last = runs[runs.length - 1];
+        if (last && last.base === base && Math.abs(last.v1 - v0) < 0.02) last.v1 = Math.max(last.v1, v1); else runs.push({ base, off, v0, v1 });
+        continue;
+      }
       poly(ctx, quad(F, 0.11, 0.89, v0, v1), shade(base, off ? 1 : 0.75));
       if (detail && !off) {
         const hs = hash(d.id);
@@ -283,6 +290,8 @@ function drawRack(ctx, v, state, snap, f, t, detail, opts) {
     B.devHits.push({ id: d.id, poly: shape });
   }
 
+  for (const r of runs) poly(ctx, quad(F, 0.11, 0.89, r.v0, r.v1), shade(r.base, r.off ? 1 : 0.75));
+
   // Patch cords pelo organizador vertical da direita
   if (fine && detail) {
     for (const c of state.cables) {
@@ -316,19 +325,19 @@ function drawRack(ctx, v, state, snap, f, t, detail, opts) {
     if (detail) { const p0 = F(0.9, 0.45), p1 = F(0.9, 0.6); ctx.strokeStyle = '#aaa6a2'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke(); ctx.lineWidth = 1; }
     // LEDs vistos através da porta perfurada (piscam em qualquer zoom)
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    const s1 = Math.max(1.3, v.th * 0.06);
+    const s1 = Math.max(1.3, v.th * 0.06), far = tiny || v.th < 9; // longe: um LED por servidor, sem halo
     for (const id in devPos) {
       const { d, v: vv } = devPos[id];
       if (!DCT.sim.power.deviceRunning(state, d)) continue;
       const bad = d.status === 'failed' || d.status === 'repairing' || d.thermal === 'shutdown';
       const hacked = hackSet.has(d.id);
       const hs = hash(d.id);
-      for (let k = 0; k < 2; k++) {
+      for (let k = 0; k < (far ? 1 : 2); k++) {
         const on = hacked ? ((Math.floor(t / 47) * 2654435761 + k * 97 + hs) >>> 0) % 3 !== 0 : bad ? Math.floor(t / 350) % 2 === 0 : ((t / (110 + (hs % 160)) + hs * 0.29 + k * 0.43) % 1) < (k ? 0.35 : 0.8);
         if (!on) continue;
         const col = hacked ? (k ? '255,60,200' : '190,90,255') : bad ? '255,70,70' : d.status === 'degraded' ? '251,191,36' : k ? '96,165,250' : '74,222,128';
         const p = F(0.72 + k * 0.09, vv);
-        ctx.fillStyle = 'rgba(' + col + ',.22)'; ctx.fillRect(p[0] - s1 * 1.6, p[1] - s1 * 1.6, s1 * 3.2, s1 * 3.2);
+        if (!far) { ctx.fillStyle = 'rgba(' + col + ',.22)'; ctx.fillRect(p[0] - s1 * 1.6, p[1] - s1 * 1.6, s1 * 3.2, s1 * 3.2); }
         ctx.fillStyle = 'rgba(' + col + ',.95)'; ctx.fillRect(p[0] - s1 / 2, p[1] - s1 / 2, s1, s1);
         frameLeds.push([p[0], p[1], col, s1]);
       }
@@ -362,11 +371,11 @@ function drawRack(ctx, v, state, snap, f, t, detail, opts) {
   }
   // LED de status no topo
   const tone = TONE[rackTone(state, snap, f.id)];
-  ctx.save();
-  ctx.shadowColor = tone; ctx.shadowBlur = 8;
-  ctx.fillStyle = tone;
+  // brilho falso (shadowBlur por rack custa caro em salas grandes)
+  ctx.globalAlpha = 0.28; ctx.fillStyle = tone;
+  ctx.beginPath(); ctx.ellipse(B.topC[0], B.topC[1], v.th * 0.26, v.th * 0.13, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1;
   ctx.beginPath(); ctx.ellipse(B.topC[0], B.topC[1], v.th * 0.12, v.th * 0.06, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
   return B;
 }
 
@@ -711,21 +720,22 @@ function drawTray(ctx, v, it) {
   const seg = (o) => (alongX ? [v.P(f.x, f.y + 0.5 + o, z), v.P(f.x + 1, f.y + 0.5 + o, z)] : [v.P(f.x + 0.5 + o, f.y, z), v.P(f.x + 0.5 + o, f.y + 1, z)]);
   const a = seg(-0.22), b = seg(0.22);
   poly(ctx, [a[0], a[1], b[1], b[0]], 'rgba(120,132,150,.18)');
-  // cabos no leito
+  const far = th < 9; // longe: só o leito e os trilhos
+  // trilhos e travessas (um traço só)
+  ctx.strokeStyle = '#9aa5b4'; ctx.lineWidth = Math.max(1, th * 0.06);
+  ctx.beginPath();
+  for (const s of [a, b]) { ctx.moveTo(s[0][0], s[0][1]); ctx.lineTo(s[1][0], s[1][1]); }
+  if (!far) for (const u of [0.25, 0.75]) { const p = lerp(a[0], a[1], u), q = lerp(b[0], b[1], u); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); }
+  ctx.stroke();
+  if (far) { ctx.lineWidth = 1; return; }
+  // cabos no leito, e a descida para o rack na mesma cor (um traço por cor)
   const cols = ['rgba(59,130,246,.9)', 'rgba(250,204,21,.85)', 'rgba(34,211,238,.85)'];
   ctx.lineWidth = Math.max(1, th * 0.07);
-  cols.forEach((c, i) => { const s = seg(-0.1 + i * 0.1); ctx.strokeStyle = c; ctx.beginPath(); ctx.moveTo(s[0][0], s[0][1] - 1); ctx.lineTo(s[1][0], s[1][1] - 1); ctx.stroke(); });
-  // trilhos e travessas
-  ctx.strokeStyle = '#9aa5b4'; ctx.lineWidth = Math.max(1, th * 0.06);
-  for (const s of [a, b]) { ctx.beginPath(); ctx.moveTo(s[0][0], s[0][1]); ctx.lineTo(s[1][0], s[1][1]); ctx.stroke(); }
-  for (const u of [0.25, 0.75]) { const p = lerp(a[0], a[1], u), q = lerp(b[0], b[1], u); ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); }
-  // descida para o rack
-  if (!drop) { ctx.lineWidth = 1; return; }
-  ctx.lineWidth = Math.max(1, th * 0.06);
-  for (const [o, c] of [[-0.06, cols[0]], [0.06, cols[2]]]) {
-    const top = v.P(f.x + 0.5 + o, f.y + 0.5, z), bot = v.P(f.x + 0.5 + o, f.y + 0.5, rz);
-    ctx.strokeStyle = c; ctx.beginPath(); ctx.moveTo(top[0], top[1]); ctx.lineTo(bot[0], bot[1]); ctx.stroke();
-  }
+  cols.forEach((c, i) => {
+    const s = seg(-0.1 + i * 0.1); ctx.strokeStyle = c; ctx.beginPath(); ctx.moveTo(s[0][0], s[0][1] - 1); ctx.lineTo(s[1][0], s[1][1] - 1);
+    if (drop && i !== 1) { const o = i ? 0.06 : -0.06, top = v.P(f.x + 0.5 + o, f.y + 0.5, z), bot = v.P(f.x + 0.5 + o, f.y + 0.5, rz); ctx.moveTo(top[0], top[1]); ctx.lineTo(bot[0], bot[1]); }
+    ctx.stroke();
+  });
   ctx.lineWidth = 1;
 }
 
@@ -1860,14 +1870,20 @@ function heatColor(temp, a) {
  * opts: { hover:{x,y}|null, hoverId, selection, buildModel, heatmap, reduced }
  * Retorna [{ id, poly }] na ordem de desenho (para pickObject).
  */
+let floorCache = null;
+const snapIds = new WeakMap(); let snapSeq = 0;
+const snapId = (o) => { if (!o) return 0; let i = snapIds.get(o); if (!i) { i = ++snapSeq; snapIds.set(o, i); } return i; };
 export function drawIso(canvas, state, snap, cam, opts, t) {
+  return DCT.sim.infra.withRackIndex(state, () => drawIsoFrame(canvas, state, snap, cam, opts, t));
+}
+function drawIsoFrame(canvas, state, snap, cam, opts, t) {
   const cssW = canvas.clientWidth, cssH = canvas.clientHeight;
   if (!cssW || !cssH) return [];
   const dpr = window.devicePixelRatio || 1;
   if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
     canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
   }
-  const ctx = canvas.getContext('2d');
+  let ctx = canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const v = makeView(state, cam, cssW, cssH);
   ctx0 = ctx;
@@ -1927,9 +1943,23 @@ export function drawIso(canvas, state, snap, cam, opts, t) {
   const amb = !opts.heatmap && snap.thermalCtx;
   const wallCols = new Map(hallsOf(state).map((hl) => [hl.x0 - 1, hl]));
   const colHall = new Map(); for (const hl of hallsOf(state)) for (let x = hl.x0; x < hl.x0 + hl.w; x++) colHall.set(x, hl);
-  for (let y = 0; y < H; y++) {
+  // O piso só muda com a câmera, a planta ou o calor: desenha uma vez numa camada e reaproveita
+  const fkey = [cam.zoom, cam.px, cam.py, cssW, cssH, dpr, W, H, TH.floor[0], [...occupied].join(';'), hallsOf(state).map((hl) => hl.x0 + hl.kind + !!hl.lease).join(), tctx ? 'h' : '', snapId(snap), detail].join('|');
+  const fresh = !floorCache || floorCache.key !== fkey || floorCache.c.width !== canvas.width || floorCache.c.height !== canvas.height;
+  const real = ctx;
+  if (fresh) {
+    if (!floorCache || floorCache.c.width !== canvas.width || floorCache.c.height !== canvas.height) {
+      const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; floorCache = { c, key: '' };
+    }
+    floorCache.key = fkey;
+    const fc = floorCache.c.getContext('2d');
+    fc.setTransform(1, 0, 0, 1, 0, 0); fc.clearRect(0, 0, canvas.width, canvas.height); fc.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx = fc;
+  }
+  if (fresh) for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const pts = [v.P(x, y), v.P(x + 1, y), v.P(x + 1, y + 1), v.P(x, y + 1)];
+      { const cx = (pts[0][0] + pts[2][0]) / 2, cy = (pts[1][1] + pts[3][1]) / 2; if (cx < -th * 2 || cx > cssW + th * 2 || cy < -th * 2 || cy > cssH + th * 2) continue; }
       const k = x + ',' + y;
       const alt = (x + y) % 2 === 0;
       const hw = wallCols.get(x);
@@ -1948,6 +1978,8 @@ export function drawIso(canvas, state, snap, cam, opts, t) {
       }
     }
   }
+  ctx = real;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(floorCache.c, 0, 0); ctx.restore();
   drawFloorDecor(ctx, v, state, t);
   drawHallFloor(ctx, v, state);
   const yard = yardItems(state, v, opts, t, night);
@@ -2012,7 +2044,9 @@ export function drawIso(canvas, state, snap, cam, opts, t) {
   const hits = [];
   if (dcDoor.poly) hits.push({ id: 'door', poly: dcDoor.poly });
   const tops = {};
+  const offscreen = (x, y) => { const p = v.P(x + 0.5, y + 0.5); return p[0] < -th * 3 || p[0] > cssW + th * 3 || p[1] < -th * 2 || p[1] > cssH + th * 6; };
   for (const it of items) {
+    { const o = it.lrack || it.glass || it.hwall || (it.tray && it.tray.f); if (o && o.x != null && offscreen(o.x, o.y)) continue; }
     if (it.tech) { const r = drawTech(ctx, v, it.tech, t, night); if (tour.run && it.tech === tour.run.members[0]) tour.run.head = r.top; hits.push({ id: 'tech:' + it.tech.id, poly: [[r.box[0], r.box[1]], [r.box[2], r.box[1]], [r.box[2], r.box[3]], [r.box[0], r.box[3]]] }); continue; }
     if (it.tray) { drawTray(ctx, v, it.tray); continue; }
     if (it.glass) { drawContainment(ctx, v, it.glass); continue; }

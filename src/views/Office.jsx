@@ -160,7 +160,7 @@ function Badge({ state, postId, onClose, onTeam }) {
         <dt>Agora</dt><dd>{inc ? 'Atendendo: ' + DCT.sim.incidents.title(state, inc) : PLACE[place]}</dd>
         <dt>Chamados</dt><dd>{post.jobs || 0} resolvido(s)</dd>
         <dt>Na empresa desde</dt><dd>{U.fmtDate(post.hiredAt)}</dd>
-        <dt>Custo do posto</dt><dd>{U.fmtMoney(S.monthlyCost(post.role, post.seniority, post.coverage))}/mês</dd>
+        <dt>Custo do posto</dt><dd>{U.fmtMoney(S.postCost(post))}/mês</dd>
       </dl>
       {post.names && post.names.length > 1 && <p className="badge-shift">Revezam no posto: {post.names.slice(1).join(', ')}</p>}
       <button className="btn small" onClick={onTeam}>Ver a equipe</button>

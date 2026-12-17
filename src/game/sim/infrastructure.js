@@ -19,6 +19,7 @@ DCT.sim.infra = (function () {
     server: 'SRV', switch: 'SW', router: 'RT',
   };
 
+  let rackIdx = null; // índice temporário (withRackIndex)
   const api = {
     model(id) { return EQ[id]; },
 
@@ -32,7 +33,18 @@ DCT.sim.infra = (function () {
     racks(state) { return api.floorOf(state, 'rack'); },
     devicesOf(state, category) { return state.devices.filter((d) => EQ[d.model].category === category); },
     servers(state) { return api.devicesOf(state, 'server'); },
-    devicesInRack(state, rackId) { return state.devices.filter((d) => d.rackId === rackId); },
+    devicesInRack(state, rackId) {
+      if (rackIdx && rackIdx.state === state) { const l = rackIdx.map.get(rackId); return l ? l.slice() : []; }
+      return state.devices.filter((d) => d.rackId === rackId);
+    },
+    /** Roda fn com os equipamentos indexados por rack (só para leitura, ex.: desenhar um quadro). */
+    withRackIndex(state, fn) {
+      if (rackIdx) return fn();
+      const map = new Map();
+      for (const d of state.devices) { let l = map.get(d.rackId); if (!l) map.set(d.rackId, (l = [])); l.push(d); }
+      rackIdx = { state, map };
+      try { return fn(); } finally { rackIdx = null; }
+    },
     inventoryCount(state, modelId) { return state.inventory.filter((i) => i.model === modelId).length; },
     /** Item de estoque por id ('I12') ou o primeiro de um modelo. */
     findInventory(state, ref) {

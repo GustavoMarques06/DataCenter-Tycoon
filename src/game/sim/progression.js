@@ -170,13 +170,16 @@ DCT.sim.staff = (function () {
       return Math.round(SD.roles[roleId].salary * SD.CHARGES * SD.seniority[sen].mult * SD.coverage[cov].mult);
     },
     hireCost(roleId, sen, cov) { return Math.round(api.monthlyCost(roleId, sen, cov) * SD.HIRING_MONTHS); },
-    severance(post) { return Math.round(api.monthlyCost(post.role, post.seniority, post.coverage) * SD.SEVERANCE_MONTHS); },
-    payroll(state) { return U.sum(state.staff.posts, (p) => api.monthlyCost(p.role, p.seniority, p.coverage)); },
+    /** Custo do posto com os aumentos concedidos. */
+    postCost(post) { return Math.round(api.monthlyCost(post.role, post.seniority, post.coverage) * (post.pay || 1)); },
+    severance(post) { return Math.round(api.postCost(post) * SD.SEVERANCE_MONTHS); },
+    payroll(state) { return U.sum(state.staff.posts, (p) => api.postCost(p)); },
     headcount(state) { return U.sum(state.staff.posts, (p) => SD.coverage[p.coverage].headcount); },
     label(post) { return post.names[0] + (post.names.length > 1 ? ' +' + (post.names.length - 1) : ''); },
 
     /** Semana começa na segunda (mesma convenção do relógio do terminal). */
     onDuty(state, post) {
+      if (DCT.sim.crew && DCT.sim.crew.away(state, post)) return false; // férias ou curso
       if (post.coverage === '24x7') return true;
       const p = U.dateParts(state.time.hour);
       return (p.totalDays + 4) % 7 < 5 && p.hh >= 8 && p.hh < 18;
@@ -249,7 +252,7 @@ DCT.sim.staff = (function () {
         }
         const action = k.actions[0];
         const cost = Math.max(0, U.round(PARTS[inc.kind](action.cost(state, inc)), 10));
-        const hours = k.effect === 'soft' ? 1 : Math.max(1, Math.round(action.hours * SD.seniority[post.seniority].speed));
+        const hours = k.effect === 'soft' ? 1 : Math.max(1, Math.round(action.hours * SD.seniority[post.seniority].speed * (DCT.sim.crew ? DCT.sim.crew.speed(post) : 1)));
         if (state.money < cost) {
           if (!inc.staffBlocked) DCT.log(state, 'warn', SD.roles[post.role].short + ': sem caixa para comprar as peças de "' + INC().title(state, inc) + '" (' + U.fmtMoney(cost) + ').');
           inc.staffBlocked = true;

@@ -123,6 +123,7 @@ DCT.sim.customers = (function () {
         months: U.randInt(t.months[0], t.months[1]),
         expiresAt: state.time.hour + (U.randInt(3, 6) + DCT.sim.mods.add(state, 'offerDays')) * cfg.HOURS_PER_DAY,
       };
+      if (DCT.sim.endgame) offer.monthly = U.round(offer.monthly * DCT.sim.endgame.premium(state, typeId), 50); // sede Tier IV
       // Parte dos clientes pede VM Windows (sorteio determinístico, sem gastar o gerador aleatório).
       if (t.windows && (strHash(offer.id + ':' + client) % 1000) / 1000 < t.windows) {
         offer.req.os = 'windows';

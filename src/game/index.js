@@ -44,12 +44,14 @@ import './sim/market.js';
 import './sim/services.js';
 import './sim/progression.js';
 import './sim/halls.js';
+import './sim/crew.js';
 import './sim/objectives.js';
 import './sim/tutorial.js';
 import './sim/visits.js';
 import './sim/weather.js';
 import './sim/peaks.js';
 import './sim/achievements.js';
+import './sim/endgame.js';
 import './sim/simulation.js';
 // Sistemas
 import './systems/save-system.js';

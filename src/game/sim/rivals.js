@@ -58,7 +58,7 @@ DCT.sim.rivals = (function () {
 
     /** Rivais que entram na concorrência por um tipo de cliente. */
     bidders(state, type) {
-      return Object.keys(R).filter((id) => R[id].segments.includes(type) && !api.inOutage(state, id));
+      return Object.keys(R).filter((id) => R[id].segments.includes(type) && !api.inOutage(state, id) && !api.rival(state, id).acquired);
     },
     /** Propostas dos rivais para uma oferta nova. */
     makeBids(state, offer, opts) {
@@ -180,7 +180,8 @@ DCT.sim.rivals = (function () {
     event(state, kind, id) {
       const L = api.ensure(state);
       const h = state.time.hour;
-      const ids = Object.keys(R);
+      const ids = Object.keys(R).filter((x) => !L.list[x].acquired); // empresas compradas saem do noticiário
+      if (!id && !ids.length) return null;
       id = id || U.pick(ids);
       const r = R[id], s = L.list[id];
       kind = kind || U.pickWeighted(['outage', 'promo', 'expansion', 'award'], (k) => ({ outage: 3, promo: 3, expansion: 2, award: 2 }[k]));
@@ -245,9 +246,10 @@ DCT.sim.rivals = (function () {
     /** Fatia de cada empresa na receita do mercado regional. */
     shares(state) {
       const L = api.ensure(state);
-      const player = DCT.sim.customers.mrr(state);
+      // empresas compradas entram na sua fatia
+      const player = DCT.sim.customers.mrr(state) + U.sum(Object.values(L.list).filter((s) => s.acquired), (s) => s.mrr);
       const rows = [{ id: 'player', name: DCT.sim.company.name(state), mrr: player, color: DCT.sim.company.color(state) }]
-        .concat(Object.entries(L.list).map(([id, s]) => ({ id, name: R[id].name, mrr: s.mrr, color: R[id].color })));
+        .concat(Object.entries(L.list).filter(([, s]) => !s.acquired).map(([id, s]) => ({ id, name: R[id].name, mrr: s.mrr, color: R[id].color })));
       const total = U.sum(rows, (r) => r.mrr) || 1;
       for (const r of rows) r.share = r.mrr / total;
       return { rows, total, player: player / total, rank: rows.slice().sort((a, b) => b.mrr - a.mrr).findIndex((r) => r.id === 'player') + 1 };

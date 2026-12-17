@@ -2684,5 +2684,65 @@ test('Conquistas: desbloqueiam uma vez e entram na linha do tempo', () => {
   eq(A.ensure(s).timeline.length, n, 'não repete');
 });
 
+test('Equipe: curso sobe a senioridade; férias tiram do turno; aumento muda o custo; moral baixa pede demissão', () => {
+  const DCT = loadGame();
+  const s = DCT.sim.newGame();
+  s.money = 1e6;
+  const St = DCT.sim.staff, C = DCT.sim.crew, MONTH = 24 * DCT.config.DAYS_PER_MONTH;
+  const id = St.hire(s, 'tech', 'jr', 'business').id;
+  const p = s.staff.posts.find((x) => x.id === id);
+  assert(C.train(s, id).ok, 'curso');
+  eq(C.away(s, p), 'training');
+  assert(!St.onDuty(s, p), 'em curso não está no turno');
+  s.time.hour = p.training.until; C.hourly(s, false, false);
+  eq(p.seniority, 'pl', 'virou pleno');
+  const cost0 = St.postCost(p);
+  p.ask = { pct: 0.1, at: s.time.hour };
+  assert(C.answerRaise(s, id, true).ok);
+  assert(St.postCost(p) > cost0, 'aumento encarece o posto');
+  p.vacation = { from: s.time.hour, to: s.time.hour + 240 };
+  s.time.hour = s.time.hour - (s.time.hour % 24) + 24 * 7 + 10; // segunda, 10h, dentro das férias
+  p.vacation = { from: s.time.hour - 5, to: s.time.hour + 200 };
+  eq(C.away(s, p), 'vacation'); assert(!St.onDuty(s, p), 'de férias');
+  p.vacation = null;
+  p.morale = 10;
+  let quit = false;
+  for (let m = 1; m <= 24 && !quit; m++) { p.morale = 10; s.time.hour = m * MONTH * 3; C.hourly(s, false, true); quit = !!p.quitAt; }
+  assert(quit, 'moral baixa pede demissão');
+  s.time.hour = p.quitAt; p.morale = 10; C.hourly(s, false, false);
+  assert(!s.staff.posts.includes(p), 'saiu depois do aviso');
+});
+
+test('Fim de jogo: Tier IV encarece propostas premium; compra de rival tira das disputas e rende; IPO dá caixa e cobra crescimento', () => {
+  const DCT = loadGame();
+  const { s, must } = basicSetup(DCT, { money: 1e9 });
+  const G = DCT.sim.endgame, I = DCT.sim.infra;
+  s.level = 4; s.reputation = 90;
+  assert(!G.certify(s).ok, 'sem redundância não certifica');
+  for (const m of ['gen_55', 'gen_55', 'ups_srt10', 'ups_srt10']) must(I.buy(s, m));
+  must(I.placeFloor(s, 'gen_55', 1, 1)); must(I.placeFloor(s, 'gen_55', 2, 1));
+  must(I.placeFloor(s, 'ups_srt10', 3, 1)); must(I.placeFloor(s, 'ups_srt10', 4, 1));
+  s.isp.redundant = true;
+  s.time.hour = 24 * 100;
+  must(G.certify(s));
+  eq(G.premium(s, 'bank'), 1.15); eq(G.premium(s, 'startup'), 1);
+  // compra
+  s.contracts.push({ id: 'Cx', client: 'X', type: 'corporate', req: { vcpu: 1, ramGB: 1, storageGB: 10, mbps: 1 }, sla: 99, monthly: 2e6, months: 12, monthsLeft: 12, serverId: 'none', hoursUp: 0, hoursTotal: 0, breaches: 0 });
+  must(G.buy(s, 'nimbo'));
+  assert(!DCT.sim.rivals.bidders(s, 'small_biz').includes('nimbo'), 'fora das disputas');
+  const rev0 = s.finance.month.revenue['Empresas controladas'] || 0;
+  G.monthly(s);
+  assert((s.finance.month.revenue['Empresas controladas'] || 0) > rev0, 'controlada rende');
+  // IPO
+  const cash = s.money;
+  must(G.goPublic(s));
+  assert(s.money > cash, 'IPO trouxe caixa');
+  const price = s.endgame.ipo.price;
+  s.time.hour += 3 * 24 * DCT.config.DAYS_PER_MONTH;
+  s.contracts[s.contracts.length - 1].monthly *= 1.2;
+  G.monthly(s);
+  assert(s.endgame.ipo.price > price, 'bateu a meta: ação sobe');
+});
+
 console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');
 process.exit(failed ? 1 : 0);
