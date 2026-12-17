@@ -360,3 +360,43 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 6px; border-radius: 5
 body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 .modal:has(.keys-grid) { width: 780px; max-width: 94vw; }
 .keys-row span { white-space: nowrap; }
+
+/* ---------- Painel: racks com cara de rack ---------- */
+.nc-rack { background: linear-gradient(180deg, #1a1e25, #13161b); }
+.nc-rack-heat { height: 3px; border-radius: 2px; margin: 2px 2px -2px; opacity: .85; box-shadow: 0 0 8px currentColor; }
+.nc-rack-col { height: 92px; background:
+    repeating-linear-gradient(180deg, transparent 0 3px, rgba(255,255,255,.025) 3px 4px),
+    linear-gradient(90deg, #26292f 0 4px, #0b0c0e 4px calc(100% - 4px), #26292f calc(100% - 4px));
+  border: 1px solid #33373e; box-shadow: inset 0 0 0 1px rgba(0,0,0,.6), inset 0 6px 10px rgba(0,0,0,.5); }
+.nc-rack-col i { left: 5px; right: 5px; border-radius: 1.5px; min-height: 3px; border-top: 1px solid rgba(255,255,255,.18);
+  background-image: linear-gradient(180deg, rgba(255,255,255,.12), rgba(0,0,0,.25)); box-shadow: inset 0 -1px 0 rgba(0,0,0,.7); }
+.nc-rack-col i.t-green { background-color: #4a5668; }
+.nc-rack-col i.t-green.c-switch, .nc-rack-col i.t-green.c-router { background-color: #2c5a8a; }
+.nc-rack-col i.t-green.c-storage { background-color: #3b3350; }
+.nc-rack-col i::after { content: ''; position: absolute; right: 3px; top: 50%; width: 3px; height: 3px; margin-top: -1.5px; border-radius: 50%; }
+.nc-rack-col i.t-green::after { background: #4ade80; box-shadow: 0 0 4px #4ade80; animation: ncLed 1.7s var(--d, 0s) infinite steps(2); }
+.nc-rack-col i.t-amber::after { background: #fbbf24; box-shadow: 0 0 4px #fbbf24; }
+.nc-rack-col i.t-red::after { background: #fff; }
+.nc-rack-col i.t-gray::after { display: none; }
+@keyframes ncLed { 0% { opacity: 1; } 50% { opacity: .25; } }
+.nc-rack:hover .nc-rack-col { border-color: #4c8dff55; }
+
+/* ---------- Estados vazios dos gráficos ---------- */
+.tc-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 22px 0 26px; }
+.tc-ghost { width: 160px; height: 48px; opacity: .55; }
+.tc-ghost path { stroke: #3a3f47; stroke-width: 1; fill: none; }
+.tc-ghost rect { fill: none; stroke: #3d4450; stroke-width: 1.2; stroke-dasharray: 3 3; }
+.tc-ghost polyline { fill: none; stroke: #3d4f6a; stroke-width: 2; stroke-dasharray: 5 4; stroke-linecap: round; stroke-linejoin: round; animation: ghostDash 2.4s linear infinite; }
+@keyframes ghostDash { to { stroke-dashoffset: -18; } }
+
+/* ---------- Números vivos no topo ---------- */
+.live-num { display: inline-block; font-variant-numeric: tabular-nums; border-radius: 4px; transition: color .5s, text-shadow .5s; }
+.live-num.f-up { color: #4ade80; text-shadow: 0 0 12px rgba(74,222,128,.45); }
+.live-num.f-down { color: #f87171; text-shadow: 0 0 12px rgba(248,113,113,.4); }
+
+/* ---------- Telas entrando com suavidade ---------- */
+.sheet-body > * { animation: sheetIn .22s ease-out both; }
+@keyframes sheetIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.card, .panel, .kpi { transition: border-color .15s, box-shadow .15s, transform .15s; }
+.card:hover, .kpi:hover { border-color: rgba(255,255,255,.14); box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+:focus-visible { outline: 2px solid #4c8dff; outline-offset: 2px; border-radius: 4px; }

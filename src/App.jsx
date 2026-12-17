@@ -118,6 +118,7 @@ export default function App({ isNew }) {
   // Falência
   useEffect(() => DCT.bus.on('gameover', () => setModal({ type: 'gameover' })), []);
   useEffect(() => DCT.bus.on('help', () => setModal({ type: 'help' })), []);
+  useEffect(() => DCT.bus.on('goview', (v) => VIEW_COMPONENTS[v] && setView(v)), []);
 
   // Pausa ao sair da aba (opcional) e classe de "menos animação"
   useEffect(() => {

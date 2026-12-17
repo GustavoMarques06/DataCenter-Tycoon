@@ -72,6 +72,30 @@ function SettingsButton() {
   );
 }
 
+/** Valor em dinheiro que "corre" até o novo número e pisca verde/vermelho ao mudar. */
+function LiveMoney({ value }) {
+  const [shown, setShown] = useState(value);
+  const [flash, setFlash] = useState('');
+  const from = useRef(value), raf = useRef(0), last = useRef(value);
+  useEffect(() => {
+    if (value === last.current) return undefined;
+    const delta = value - last.current; last.current = value;
+    if (Math.abs(delta) >= 1) { setFlash(delta > 0 ? 'up' : 'down'); }
+    const a = from.current, t0 = performance.now();
+    cancelAnimationFrame(raf.current);
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / 450), e = 1 - Math.pow(1 - k, 3);
+      const v = a + (value - a) * e; from.current = v; setShown(v);
+      if (k < 1) raf.current = requestAnimationFrame(step);
+    };
+    raf.current = requestAnimationFrame(step);
+    const tm = setTimeout(() => setFlash(''), 700);
+    return () => clearTimeout(tm);
+  }, [value]);
+  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  return <span className={'live-num' + (flash ? ' f-' + flash : '')}>{U.fmtMoney(Math.round(shown))}</span>;
+}
+
 function TopStat({ label, children, tone }) {
   return (
     <div className="top-stat">
@@ -163,8 +187,8 @@ export default function TopBar() {
       </button>
       <SiteSwitch state={state} ui={ui} />
       <div className="top-money">
-        <TopStat label="Saldo" tone={state.money < 0 ? 'red' : undefined}>{U.fmtMoney(state.money)}</TopStat>
-        <TopStat label="Receita/mês">{U.fmtMoney(DCT.sim.customers.mrr(state))}</TopStat>
+        <TopStat label="Saldo" tone={state.money < 0 ? 'red' : undefined}><LiveMoney value={state.money} /></TopStat>
+        <TopStat label="Receita/mês"><LiveMoney value={DCT.sim.customers.mrr(state)} /></TopStat>
         <div className="top-stat rep" title="Reputação (0 a 100)">
           <label>Reputação</label>
           <div className="rep-row"><b>{U.fmtNum(state.reputation)}</b><Meter value={state.reputation} max={100} tone="green" small /></div>

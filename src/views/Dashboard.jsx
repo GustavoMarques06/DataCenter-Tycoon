@@ -103,10 +103,11 @@ function RackMap({ state, snap, ui }) {
           <button key={r.id} className={'nc-rack t-' + tone} onClick={() => { play('click'); ui.select(r.id); ui.setView('floor'); }}
             title={r.name + ' · ' + devs.length + ' equipamento(s) · ' + U.fmtNum(kw, 2) + ' kW' + (inlet != null ? ' · entrada ' + U.fmtNum(inlet, 1) + ' °C' : '')}>
             <div className="nc-rack-name"><span className={'dot t-' + tone} />{r.name}</div>
+            <div className="nc-rack-heat" style={{ background: inlet == null ? '#3a3f47' : inlet < 25 ? '#38bdf8' : inlet < 30 ? '#4ade80' : inlet < 35 ? '#f59e0b' : '#ef4444' }} />
             <div className="nc-rack-col">
               {devs.map((d) => {
                 const st = deviceStatus(state, snap, d);
-                return <i key={d.id} className={'t-' + st.tone} style={{ bottom: ((d.u - 1) / m.units) * 100 + '%', height: (EQ[d.model].units / m.units) * 100 + '%' }} />;
+                return <i key={d.id} className={'t-' + st.tone + ' c-' + EQ[d.model].category} style={{ bottom: ((d.u - 1) / m.units) * 100 + '%', height: (EQ[d.model].units / m.units) * 100 + '%', '--d': (d.id.length * 37 + d.u * 113) % 1700 + 'ms' }} />;
               })}
             </div>
             <div className="nc-rack-kw"><span style={{ width: Math.min(100, (kw / m.maxKW) * 100) + '%' }} /></div>

@@ -49,7 +49,7 @@ export function TimeChart({ series, height = 170, format = (v) => U.fmtNum(v), a
   const [ref, W] = useWidth();
   const [hi, setHi] = useState(null);
   const n = Math.max(0, ...series.map((s) => s.values.length));
-  if (n < 2) return <div ref={ref} className="tc-empty">{empty}</div>;
+  if (n < 2) return <div ref={ref} className="tc-empty"><GhostChart line />{empty}</div>;
   const all = series.flatMap((s) => s.values).concat(thresholds.map((t) => t.value));
   let min = Math.min(...all), max = Math.max(...all);
   if (minZero) min = Math.min(0, min);
@@ -187,7 +187,7 @@ export function Gauge({ value, max, warn = 0.75, crit = 0.9, size = 150, center,
 export function BarChart({ groups, series, height = 180, format = (v) => U.fmtNum(v), axisFormat, empty = 'Sem dados ainda.' }) {
   const [ref, W] = useWidth();
   const [hi, setHi] = useState(null);
-  if (!groups.length) return <div ref={ref} className="tc-empty">{empty}</div>;
+  if (!groups.length) return <div ref={ref} className="tc-empty"><GhostChart />{empty}</div>;
   const all = groups.flatMap((g) => g.values).concat(0);
   const ticks = niceTicks(Math.min(...all), Math.max(...all));
   const min = ticks[0], max = ticks[ticks.length - 1];
@@ -299,5 +299,17 @@ export function Waterfall({ steps, height = 220, format = (v) => U.fmtNum(v), ax
         </div>
       )}
     </div>
+  );
+}
+
+/** Gráfico "fantasma" para os estados vazios: mostra o que vai aparecer ali. */
+function GhostChart({ line }) {
+  return (
+    <svg className="tc-ghost" viewBox="0 0 160 48" aria-hidden="true">
+      <path d="M0 47.5H160" />
+      {line
+        ? <polyline points="4,38 26,30 48,34 70,20 92,24 114,12 136,16 156,6" />
+        : [10, 22, 16, 30, 24, 36, 28].map((h, i) => <rect key={i} x={8 + i * 21} y={46 - h} width="12" height={h} rx="2" />)}
+    </svg>
   );
 }

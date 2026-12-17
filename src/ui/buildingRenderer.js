@@ -333,6 +333,75 @@ function truck(ctx, v, x, y, color, lights, K, brand) {
 }
 
 /** Quadro da vista externa. Retorna { hits: [{ id, poly, tip }], rain, night }. */
+let skyCity = null;
+/** Céu atrás da maquete: cor pela hora, horizonte, lua, estrelas e a cidade ao longe. */
+function drawSky(ctx, W, H, o) {
+  const { hr, night, dusk, rain, storm, cloudy, t, cityDark } = o;
+  const morning = hr < 12;
+  const top = night ? '#070b16' : dusk ? '#1d1a33' : storm ? '#151a22' : rain ? '#1c232d' : cloudy ? '#202a38' : '#1b2c46';
+  const mid = night ? '#101a2e' : dusk ? (morning ? '#4a3550' : '#5a3348') : storm ? '#232a33' : rain ? '#2a333f' : cloudy ? '#34404f' : '#2f4a6b';
+  const hor = night ? '#1a2238' : dusk ? (morning ? '#c9825a' : '#d06a45') : storm ? '#2c333c' : rain ? '#3a434e' : cloudy ? '#4a5563' : '#5d7c9c';
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, top); g.addColorStop(0.5, mid); g.addColorStop(0.72, hor); g.addColorStop(1, '#0b0d11');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // brilho do horizonte (sol nascendo/se pondo, ou a cidade à noite)
+  const hy = H * 0.7;
+  const glow = ctx.createRadialGradient(W * (morning ? 0.25 : 0.75), hy, 10, W * (morning ? 0.25 : 0.75), hy, W * 0.55);
+  glow.addColorStop(0, dusk ? 'rgba(255,170,90,.28)' : night ? (cityDark ? 'rgba(0,0,0,0)' : 'rgba(255,190,120,.08)') : 'rgba(255,255,255,.05)'); glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+  // estrelas (piscam devagar) e lua
+  if ((night || dusk) && !rain && !storm) {
+    const a0 = night ? 1 : 0.35;
+    for (let i = 0; i < 110; i++) {
+      const s = hash('st' + i), x = (s % 1000) / 1000 * W, y = ((s >>> 10) % 1000) / 1000 * H * 0.55;
+      const tw = 0.55 + 0.45 * Math.sin(t / (700 + (s % 900)) + i);
+      const big = s % 13 === 0;
+      ctx.fillStyle = 'rgba(255,255,255,' + (a0 * tw * (big ? 0.9 : 0.5)) + ')';
+      ctx.fillRect(x, y, big ? 1.8 : 1.1, big ? 1.8 : 1.1);
+    }
+    if (night && !cloudy) {
+      const mx = W * 0.84, my = H * 0.14, r = Math.max(14, W * 0.014);
+      const mg = ctx.createRadialGradient(mx, my, r * 0.6, mx, my, r * 5); mg.addColorStop(0, 'rgba(220,230,255,.18)'); mg.addColorStop(1, 'rgba(220,230,255,0)');
+      ctx.fillStyle = mg; ctx.fillRect(mx - r * 5, my - r * 5, r * 10, r * 10);
+      ctx.fillStyle = '#e8ecf5'; ctx.beginPath(); ctx.arc(mx, my, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(160,170,190,.35)';
+      for (const [dx, dy, rr] of [[-0.3, -0.2, 0.22], [0.25, 0.15, 0.16], [-0.05, 0.35, 0.12]]) { ctx.beginPath(); ctx.arc(mx + dx * r, my + dy * r, rr * r, 0, Math.PI * 2); ctx.fill(); }
+    }
+  }
+  // cidade ao longe: silhuetas com janelas acesas à noite (desenhada uma vez e reaproveitada)
+  const base = H * 0.74;
+  const key = [W, H, night, dusk, cityDark].join('|');
+  if (!skyCity || skyCity.key !== key) {
+    const c = document.createElement('canvas'); const dpr = window.devicePixelRatio || 1;
+    c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
+    const x2 = c.getContext('2d'); x2.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const beacons = [];
+    for (let layer = 0; layer < 2; layer++) {
+      const col = layer ? (night ? '#0c1220' : dusk ? '#241c2c' : '#1c2533') : (night ? '#111a2c' : dusk ? '#2e2436' : '#253042');
+      let x = -20 + layer * 37, k = 0;
+      while (x < W + 20) {
+        const s = hash('cty' + layer + ':' + k++), w = 18 + (s % 46), h = (layer ? 26 : 14) + ((s >>> 7) % (layer ? 90 : 60));
+        x2.fillStyle = col; x2.fillRect(x, base - h + layer * 6, w, h + 40);
+        if (night && !cityDark && layer) {
+          for (let wy = base - h + 12; wy < base; wy += 7) for (let wx = x + 4; wx < x + w - 4; wx += 6) {
+            const q = hash('w' + k + ':' + Math.round(wx - x) + ':' + Math.round(wy - base));
+            if (q % 5 === 0) { x2.fillStyle = q % 3 ? 'rgba(255,214,140,.55)' : 'rgba(170,200,255,.45)'; x2.fillRect(wx, wy, 2, 2.5); }
+          }
+        }
+        if (layer && s % 7 === 0) beacons.push([x + w / 2 - 1, base - h + layer * 6 - 4, k]);
+        x += w + 2 + (s >>> 13) % 10;
+      }
+    }
+    skyCity = { key, c, beacons };
+  }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(skyCity.c, 0, 0); ctx.restore();
+  for (const [bx, by, k] of skyCity.beacons) { ctx.fillStyle = Math.floor(t / 700 + k) % 2 ? 'rgba(255,60,60,.9)' : 'rgba(255,60,60,.25)'; ctx.fillRect(bx, by, 2, 2); }
+  // névoa sobre a cidade para separar da maquete
+  const fog = ctx.createLinearGradient(0, base - 60, 0, H);
+  fog.addColorStop(0, 'rgba(11,13,17,0)'); fog.addColorStop(0.35, 'rgba(11,13,17,.55)'); fog.addColorStop(1, '#0b0d11');
+  ctx.fillStyle = fog; ctx.fillRect(0, base - 60, W, H - base + 60);
+}
+
 export function drawExterior(canvas, state, cam, t) {
   const dpr = window.devicePixelRatio || 1;
   const cssW = canvas.clientWidth, cssH = canvas.clientHeight;
@@ -378,10 +447,7 @@ export function drawExterior(canvas, state, cam, t) {
   const IX0 = -3, IX1 = Lo.W + 3, IY0 = -3, YS = Lo.H, YR = Lo.H + 1.6, YR1 = Lo.H + 5.6, YF = YR1 + 1.4, IY1 = YF + 1.2;
 
   // Fundo (mesma identidade do mapa) com um tom do céu
-  const bg = ctx.createRadialGradient(cssW / 2, cssH * 0.45, 50, cssW / 2, cssH / 2, Math.max(cssW, cssH) * 0.85);
-  bg.addColorStop(0, night ? '#151d2e' : dusk ? '#2c2a3d' : rain ? '#222a36' : '#26354b'); bg.addColorStop(1, '#0b0d11');
-  ctx.fillStyle = bg; ctx.fillRect(0, 0, cssW, cssH);
-  if (night && !rain) { ctx.fillStyle = 'rgba(255,255,255,.55)'; for (let i = 0; i < 60; i++) { const s = hash('st' + i); ctx.fillRect((s % 1000) / 1000 * cssW, ((s >>> 10) % 1000) / 1000 * cssH * 0.4, 1.1, 1.1); } }
+  drawSky(ctx, cssW, cssH, { hr, night, dusk, rain, storm, cloudy, t, cityDark });
 
   // Sombra da maquete sobre o "chão" do fundo
   { const c = P3(v, (IX0 + IX1) / 2, (IY0 + IY1) / 2, -SOIL); const w = (IX1 - IX0 + IY1 - IY0) * th * 0.62;
