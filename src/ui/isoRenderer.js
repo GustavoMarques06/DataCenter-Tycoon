@@ -1944,7 +1944,7 @@ function drawIsoFrame(canvas, state, snap, cam, opts, t) {
   const wallCols = new Map(hallsOf(state).map((hl) => [hl.x0 - 1, hl]));
   const colHall = new Map(); for (const hl of hallsOf(state)) for (let x = hl.x0; x < hl.x0 + hl.w; x++) colHall.set(x, hl);
   // O piso só muda com a câmera, a planta ou o calor: desenha uma vez numa camada e reaproveita
-  const fkey = [cam.zoom, cam.px, cam.py, cssW, cssH, dpr, W, H, TH.floor[0], [...occupied].join(';'), hallsOf(state).map((hl) => hl.x0 + hl.kind + !!hl.lease).join(), tctx ? 'h' : '', snapId(snap), detail].join('|');
+  const fkey = [cam.rot, cam.zoom, cam.px, cam.py, cssW, cssH, dpr, W, H, TH.floor[0], TH.lvl, [...occupied].join(';'), hallsOf(state).map((hl) => hl.x0 + hl.kind + !!hl.lease).join(), tctx ? 'h' : '', snapId(snap), detail].join('|');
   const fresh = !floorCache || floorCache.key !== fkey || floorCache.c.width !== canvas.width || floorCache.c.height !== canvas.height;
   const real = ctx;
   if (fresh) {

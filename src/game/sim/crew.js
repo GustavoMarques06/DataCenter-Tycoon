@@ -104,7 +104,7 @@ DCT.sim.crew = (function () {
         const k = post.coverage === '24x7' ? 0.5 : 1;
         if (away) post.fatigue = clamp(post.fatigue - 1.5);
         else if (busy) post.fatigue = clamp(post.fatigue + 2.2 * k + (U.dateParts(h).hh < 6 ? 1 : 0));
-        else if (on) post.fatigue = clamp(post.fatigue + 0.05);
+        else if (on) post.fatigue = clamp(post.fatigue + (k < 1 ? -0.8 : 0.05)); // no 24×7 quem não está num chamado descansa no revezamento
         else post.fatigue = clamp(post.fatigue - 1.2);
         if (post.fatigue > 80 && h % 24 === 12) post.morale = clamp(post.morale - 1);
         // fim do curso

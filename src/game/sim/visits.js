@@ -28,6 +28,14 @@ DCT.sim.visits = (function () {
     return Math.ceil(h);
   }
 
+  /** Visitas boas ajudam a reputação, mas no máximo 3 pontos por mês (senão viram fábrica de reputação). */
+  const REP_CAP = 3;
+  function repGain(state, V, n) {
+    const m = Math.floor(state.time.hour / (DCT.config.HOURS_PER_DAY * DCT.config.DAYS_PER_MONTH));
+    if (V.repMonth !== m) { V.repMonth = m; V.repGot = 0; }
+    const g = Math.max(0, Math.min(n, REP_CAP - V.repGot));
+    if (g) { V.repGot += g; DCT.sim.customers.changeReputation(state, g); }
+  }
   const api = {
     INVITE_COST,
     ensure(state) {
@@ -110,11 +118,11 @@ DCT.sim.visits = (function () {
       if (verdict === 'encantado') {
         o.monthly = Math.round(o.monthly * 1.08);
         o.expiresAt += 48;
-        DCT.sim.customers.changeReputation(state, 2);
+        repGain(state, V, 2);
         effect = 'proposta subiu 8% e ganhou mais 2 dias';
       } else if (verdict === 'satisfeito') {
         o.expiresAt += 24;
-        DCT.sim.customers.changeReputation(state, 1);
+        repGain(state, V, 1);
         effect = 'mais 1 dia para fechar';
       } else {
         state.offers = state.offers.filter((x) => x !== o);

@@ -184,7 +184,13 @@ DCT.sim.dcim = (function () {
     freeIfaces(state, dev, filter) {
       return interfaces(dev).filter((i) => !api.ifaceBusy(state, dev.id, i.name) && (!filter || filter(i)));
     },
-    portsUsed(state, dev) { return interfaces(dev).filter((i) => api.ifaceBusy(state, dev.id, i.name)).length; },
+    portsUsed(state, dev) {
+      // uma passada pelos cabos (antes era uma busca por porta, caro com muitos cabos)
+      const busy = new Set();
+      for (const c of state.cables) { if (c.a.dev === dev.id) busy.add(c.a.iface); if (c.b.dev === dev.id) busy.add(c.b.iface); }
+      for (const t of [state.isp.term, state.isp.redundantTerm]) if (t && t.dev === dev.id) busy.add(t.iface);
+      return interfaces(dev).filter((i) => busy.has(i.name)).length;
+    },
     peerOf(cable, devId, ifName) {
       return cable.a.dev === devId && (!ifName || cable.a.iface === ifName) ? cable.b : cable.a;
     },

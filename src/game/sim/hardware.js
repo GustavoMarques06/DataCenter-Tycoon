@@ -104,6 +104,11 @@ DCT.sim.hw = (function () {
 
     /** Especificações derivadas de um item (servidor configurado ou equipamento simples). */
     specs(item) {
+      const K = DCT.sim.cache;
+      if (K && K.on) { let v = K.specs.get(item); if (!v) { v = api.specsCalc(item); K.specs.set(item, v); } return { ...v }; }
+      return api.specsCalc(item);
+    },
+    specsCalc(item) {
       const m = EQ[item.model];
       if (m.category !== 'server') {
         return { units: m.units || 0, nominalW: m.powerW || 0, price: m.cost };

@@ -2744,5 +2744,28 @@ test('Fim de jogo: Tier IV encarece propostas premium; compra de rival tira das 
   assert(s.endgame.ipo.price > price, 'bateu a meta: ação sobe');
 });
 
+test('Equipe 24×7 parada descansa no revezamento (não acumula cansaço até pedir demissão)', () => {
+  const DCT = loadGame();
+  const s = DCT.sim.newGame(); s.money = 1e6;
+  const id = DCT.sim.staff.hire(s, 'tech', 'pl', '24x7').id;
+  const p = s.staff.posts.find((x) => x.id === id);
+  DCT.sim.crew.ensure(p); p.fatigue = 60;
+  for (let i = 0; i < 24 * 20; i++) { s.time.hour++; DCT.sim.crew.hourly(s, false, false); }
+  assert(p.fatigue < 10, 'cansaço caiu: ' + p.fatigue);
+  assert(s.staff.posts.includes(p), 'continua na empresa');
+});
+
+test('Visitas dão no máximo 3 pontos de reputação por mês', () => {
+  const DCT = loadGame();
+  const s = DCT.sim.newGame(); s.reputation = 50;
+  const V = DCT.sim.visits.ensure(s);
+  for (let i = 0; i < 6; i++) {
+    s.offers.push({ id: 'OV' + i, client: 'X' + i, type: 'small_biz', monthly: 1000, expiresAt: s.time.hour + 99, req: { vcpu: 1, ramGB: 1, storageGB: 1, mbps: 1 } });
+    DCT.sim.visits.evaluate = () => ({ score: 99, notes: [] });
+    DCT.sim.visits.run(s, 'OV' + i);
+  }
+  assert(s.reputation <= 53, 'reputação ' + s.reputation);
+});
+
 console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');
 process.exit(failed ? 1 : 0);

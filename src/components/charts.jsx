@@ -72,7 +72,7 @@ export function TimeChart({ series, height = 170, format = (v) => U.fmtNum(v), a
   const ends = series.map((s, k) => ({ k, y: y(s.values[s.values.length - 1]) })).sort((a, b) => a.y - b.y);
   for (let j = 1; j < ends.length; j++) if (ends[j].y - ends[j - 1].y < 14) ends[j].y = ends[j - 1].y + 14;
   const endY = {}; ends.forEach((e) => { endY[e.k] = e.y; });
-  const xt = [0, Math.floor((n - 1) / 2), n - 1];
+  const xt = [...new Set([0, Math.floor((n - 1) / 2), n - 1])]; // com poucos pontos os índices se repetiam
 
   return (
     <div className="tc" ref={ref}>

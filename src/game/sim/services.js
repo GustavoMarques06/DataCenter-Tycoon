@@ -6,7 +6,18 @@
 globalThis.DCT = globalThis.DCT || {};
 DCT.sim = DCT.sim || {};
 
+/**
+ * Cache de leitura: o snapshot só lê o estado, então dentro dele a especificação e o
+ * uso de cada servidor (e os equipamentos de cada rack) são calculados uma vez só.
+ */
+DCT.sim.cache = { on: false, specs: new Map(), usage: new Map() };
 DCT.sim.snapshot = function (state) {
+  const K = DCT.sim.cache;
+  if (K.on) return snapshotOf(state);
+  K.on = true; K.specs.clear(); K.usage.clear();
+  try { return DCT.sim.infra.withRackIndex(state, () => snapshotOf(state)); } finally { K.on = false; K.specs.clear(); K.usage.clear(); }
+};
+function snapshotOf(state) {
   const EQ = DCT.data.equipment;
   const U = DCT.util;
   const cfg = DCT.config;

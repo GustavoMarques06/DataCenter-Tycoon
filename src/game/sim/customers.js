@@ -22,6 +22,13 @@ DCT.sim.customers = (function () {
 
     /** Recursos consumidos em um servidor pelos contratos hospedados. */
     serverUsage(state, serverId, excludeContractId) {
+      const K = DCT.sim.cache, memo = K && K.on && excludeContractId == null;
+      if (memo) { const hit = K.usage.get(serverId); if (hit && hit.st === state) return { ...hit.u }; }
+      const used = api.serverUsageCalc(state, serverId, excludeContractId);
+      if (memo) K.usage.set(serverId, { st: state, u: { ...used } });
+      return used;
+    },
+    serverUsageCalc(state, serverId, excludeContractId) {
       const used = { vcpu: 0, ramGB: 0, storageGB: 0, gpus: 0 };
       for (const c of state.contracts) {
         if (c.serverId !== serverId || c.id === excludeContractId) continue;
