@@ -15,6 +15,7 @@ import { makeView, poly, lerp, hash, shade, rrect, BASE_TH } from './isoRenderer
 import { drawPerson, lookFor } from './people';
 import { EQ } from './helpers';
 import { xmasTree, bunting, fireworks, confetti } from './holidayDecor';
+import { sceneOf, drawMountains, drawLandmark, drawPalmSilhouette } from './cityScene';
 
 const M = 0.36; // altura de 1 metro em "th" (1 tile ≈ 2 m)
 const SOIL = 5; // profundidade da base da maquete, em metros
@@ -157,7 +158,44 @@ function sunOf(hour, rain) {
 }
 
 /* ---------- Peças ---------- */
+let biomeNow = 'temperate';
+/** Palmeira (cidades tropicais). */
+function palm(ctx, v, x, y, t, k, K) {
+  const base = P3(v, x, y, 0), top = P3(v, x, y, 4.6), r = v.th * (0.95 + (k % 3) * 0.1);
+  const sway = Math.sin(t / 1100 + k) * r * 0.08;
+  ctx.strokeStyle = shade('#8a6a45', K); ctx.lineWidth = Math.max(1.5, v.th * 0.11);
+  ctx.beginPath(); ctx.moveTo(base[0], base[1]); ctx.quadraticCurveTo(base[0] + r * 0.25, (base[1] + top[1]) / 2, top[0] + sway, top[1]); ctx.stroke();
+  ctx.lineWidth = Math.max(1.6, v.th * 0.1); ctx.strokeStyle = shade('#2f7a3a', K);
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + k;
+    const ex = top[0] + sway + Math.cos(a) * r, ey = top[1] + Math.abs(Math.sin(a)) * r * 0.25 + r * 0.35;
+    ctx.beginPath(); ctx.moveTo(top[0] + sway, top[1]); ctx.quadraticCurveTo(top[0] + sway + Math.cos(a) * r * 0.5, top[1] - r * 0.3, ex, ey); ctx.stroke();
+  }
+  ctx.fillStyle = shade('#6b4a2a', K); ctx.beginPath(); ctx.arc(top[0] + sway, top[1] + 2, r * 0.13, 0, 7); ctx.fill();
+}
+/** Pinheiro (cidades frias). */
+function pine(ctx, v, x, y, t, k, K) {
+  const base = P3(v, x, y, 0), top = P3(v, x, y, 4.2), r = v.th * (0.5 + (k % 3) * 0.08);
+  ctx.strokeStyle = shade('#4a3220', K); ctx.lineWidth = Math.max(1.5, v.th * 0.12); line(ctx, base, P3(v, x, y, 1));
+  const sway = Math.sin(t / 1600 + k) * r * 0.04;
+  for (let i = 0; i < 3; i++) {
+    const yb = base[1] - (base[1] - top[1]) * (0.18 + i * 0.25), w = r * (1.15 - i * 0.28), hh = (base[1] - top[1]) * 0.42;
+    ctx.fillStyle = shade(i % 2 ? '#24553a' : '#1f4a33', K);
+    ctx.beginPath(); ctx.moveTo(base[0] - w + sway, yb); ctx.lineTo(base[0] + sway * 2, yb - hh); ctx.lineTo(base[0] + w + sway, yb); ctx.closePath(); ctx.fill();
+  }
+}
+/** Árvore de cerrado/savana: copa larga e achatada. */
+function acacia(ctx, v, x, y, t, k, K) {
+  const base = P3(v, x, y, 0), top = P3(v, x, y, 3), r = v.th * (0.8 + (k % 3) * 0.1);
+  ctx.strokeStyle = shade('#5b3d22', K); ctx.lineWidth = Math.max(1.5, v.th * 0.12);
+  ctx.beginPath(); ctx.moveTo(base[0], base[1]); ctx.lineTo(top[0] - r * 0.2, top[1]); ctx.moveTo(base[0], (base[1] + top[1]) / 2); ctx.lineTo(top[0] + r * 0.3, top[1]); ctx.stroke();
+  ctx.fillStyle = shade('#56762f', K); ctx.beginPath(); ctx.ellipse(top[0], top[1] - r * 0.1, r * 1.05, r * 0.32, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = shade('#7c9a3e', K); ctx.beginPath(); ctx.ellipse(top[0] - r * 0.2, top[1] - r * 0.2, r * 0.6, r * 0.18, 0, 0, 7); ctx.fill();
+}
 function tree(ctx, v, x, y, t, k, K) {
+  if (biomeNow === 'tropical') return palm(ctx, v, x, y, t, k, K);
+  if (biomeNow === 'cold') return pine(ctx, v, x, y, t, k, K);
+  if (biomeNow === 'savanna' || biomeNow === 'arid') return acacia(ctx, v, x, y, t, k, K);
   const base = P3(v, x, y, 0), top = P3(v, x, y, 3.4), r = v.th * (0.62 + (k % 3) * 0.1);
   ctx.strokeStyle = shade('#5b3d22', K); ctx.lineWidth = Math.max(1.5, v.th * 0.13);
   line(ctx, base, top); ctx.lineWidth = 1;
@@ -336,7 +374,8 @@ function truck(ctx, v, x, y, color, lights, K, brand) {
 let skyCity = null;
 /** Céu atrás da maquete: cor pela hora, horizonte, lua, estrelas e a cidade ao longe. */
 function drawSky(ctx, W, H, o) {
-  const { hr, night, dusk, rain, storm, cloudy, t, cityDark } = o;
+  const { hr, night, dusk, rain, storm, cloudy, t, cityDark, city } = o;
+  const sc = sceneOf(city);
   const morning = hr < 12;
   const top = night ? '#070b16' : dusk ? '#1d1a33' : storm ? '#151a22' : rain ? '#1c232d' : cloudy ? '#202a38' : '#1b2c46';
   const mid = night ? '#101a2e' : dusk ? (morning ? '#4a3550' : '#5a3348') : storm ? '#232a33' : rain ? '#2a333f' : cloudy ? '#34404f' : '#2f4a6b';
@@ -370,17 +409,20 @@ function drawSky(ctx, W, H, o) {
   }
   // cidade ao longe: silhuetas com janelas acesas à noite (desenhada uma vez e reaproveitada)
   const base = H * 0.74;
-  const key = [W, H, night, dusk, cityDark].join('|');
+  const key = [W, H, night, dusk, cityDark, city].join('|');
   if (!skyCity || skyCity.key !== key) {
     const c = document.createElement('canvas'); const dpr = window.devicePixelRatio || 1;
     c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
     const x2 = c.getContext('2d'); x2.setTransform(dpr, 0, 0, dpr, 0, 0);
     const beacons = [];
+    const seed = [...String(city)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 99991, 7);
+    if (sc.mountains) drawMountains(x2, W, base + 4, sc.mountains, night ? ['#0d1424', '#111a2c'] : dusk ? ['#2a2236', '#30283e'] : ['#2a3a52', '#2f4058'], sc.snowcap, seed);
+    const dens = [0.6, 0.6, 1, 1.35][sc.dense] || 1;
     for (let layer = 0; layer < 2; layer++) {
       const col = layer ? (night ? '#0c1220' : dusk ? '#241c2c' : '#1c2533') : (night ? '#111a2c' : dusk ? '#2e2436' : '#253042');
       let x = -20 + layer * 37, k = 0;
       while (x < W + 20) {
-        const s = hash('cty' + layer + ':' + k++), w = 18 + (s % 46), h = (layer ? 26 : 14) + ((s >>> 7) % (layer ? 90 : 60));
+        const s = hash('cty' + city + layer + ':' + k++), w = 18 + (s % 46), h = ((layer ? 26 : 14) + ((s >>> 7) % (layer ? 90 : 60))) * dens;
         x2.fillStyle = col; x2.fillRect(x, base - h + layer * 6, w, h + 40);
         if (night && !cityDark && layer) {
           for (let wy = base - h + 12; wy < base; wy += 7) for (let wx = x + 4; wx < x + w - 4; wx += 6) {
@@ -392,6 +434,10 @@ function drawSky(ctx, W, H, o) {
         x += w + 2 + (s >>> 13) % 10;
       }
     }
+    // marco da cidade e palmeiras no horizonte
+    const front = night ? '#0c1220' : dusk ? '#241c2c' : '#1c2533';
+    if (sc.landmark) drawLandmark(x2, sc.landmark, W * 0.64, base + 6, Math.max(0.9, H / 620), front, night && !cityDark);
+    if (sc.biome === 'tropical') for (let i = 0; i < 7; i++) { const px = (hash('palm' + city + i) % 1000) / 1000 * W; drawPalmSilhouette(x2, px, base + 8, 30 + (i % 3) * 8, front); }
     skyCity = { key, c, beacons };
   }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(skyCity.c, 0, 0); ctx.restore();
@@ -447,7 +493,8 @@ export function drawExterior(canvas, state, cam, t) {
   const IX0 = -3, IX1 = Lo.W + 3, IY0 = -3, YS = Lo.H, YR = Lo.H + 1.6, YR1 = Lo.H + 5.6, YF = YR1 + 1.4, IY1 = YF + 1.2;
 
   // Fundo (mesma identidade do mapa) com um tom do céu
-  drawSky(ctx, cssW, cssH, { hr, night, dusk, rain, storm, cloudy, t, cityDark });
+  biomeNow = sceneOf(DCT.sim.sites.cityOf(state)).biome;
+  drawSky(ctx, cssW, cssH, { hr, night, dusk, rain, storm, cloudy, t, cityDark, city: DCT.sim.sites.cityOf(state) });
 
   // Sombra da maquete sobre o "chão" do fundo
   { const c = P3(v, (IX0 + IX1) / 2, (IY0 + IY1) / 2, -SOIL); const w = (IX1 - IX0 + IY1 - IY0) * th * 0.62;

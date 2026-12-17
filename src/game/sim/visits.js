@@ -66,7 +66,7 @@ DCT.sim.visits = (function () {
       const lvl = Math.max(1, Math.min(4, state.level || 1));
       if (lvl > 1) add((lvl - 1) * 4, 'Instalação ' + DCT.data.levels[lvl - 1].name);
       if (DCT.sim.research.has(state, 'containment')) add(3, 'Corredores confinados');
-      const style = state.company && state.company.roomStyle;
+      const style = DCT.sim.company.roomStyleOf(state);
       if (style === 'hospital') add(4, 'Sala impecável, toda branca');
       else if (style === 'led') add(5, 'Visual de impacto com LED');
       else if (style === 'industrial') add(2, 'Visual industrial bem cuidado');

@@ -23,13 +23,16 @@ DCT.sim.company = (function () {
     },
     name(state) { return (state && state.company && state.company.name) || 'Sua empresa'; },
     color(state) { return (state && state.company && state.company.color) || DCT.data.playerColor; },
+    /** Estilo da sala do site atual (cada site tem o seu; a sede herda o da empresa). */
+    roomStyleOf(state) { return (state.room && state.room.style) || (state.company && state.company.roomStyle) || 'classic'; },
     /** Visual da sala de servidores (só aparência). */
     ROOM_STYLES: { classic: 'Padrão', hospital: 'Branco hospitalar', led: 'Escuro com LED', industrial: 'Industrial' },
     setRoomStyle(state, id) {
       if (!api.ROOM_STYLES[id]) return { ok: false, msg: 'Estilo inválido.' };
       if (!state.company) return { ok: false, msg: 'Funde a empresa primeiro.' };
-      state.company.roomStyle = id;
-      DCT.log(state, 'info', 'Novo visual da sala de servidores: ' + api.ROOM_STYLES[id] + '.');
+      if (state.room) state.room.style = id;
+      if (!DCT.sim.sites || DCT.sim.sites.isHq(state)) state.company.roomStyle = id;
+      DCT.log(state, 'info', 'Novo visual da sala de servidores' + (DCT.sim.sites && !DCT.sim.sites.isHq(state) ? ' em ' + DCT.sim.sites.name(state) : '') + ': ' + api.ROOM_STYLES[id] + '.');
       return { ok: true, msg: 'Visual da sala: ' + api.ROOM_STYLES[id] + '.' };
     },
     city(state) { return D().cities[api.ensure(state).city] || D().cities.sao_paulo; },

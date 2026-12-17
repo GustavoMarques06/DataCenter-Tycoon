@@ -19,6 +19,7 @@ import './data/security.js';
 import './data/cities.js';
 import './data/company.js';
 import './data/peering.js';
+import './data/carriers.js';
 import './data/dci.js';
 import './data/glossary.js';
 // Núcleo

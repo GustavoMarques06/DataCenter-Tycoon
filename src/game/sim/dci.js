@@ -96,7 +96,7 @@ DCT.sim.dci = (function () {
     remoteInternet(state, id) {
       const b = S().bundle(state, id);
       if (!b || !b.isp || b.isp.plan === 'none' || !b.isp.term) return 0;
-      if (!b.isp.up && !(b.isp.redundant && b.isp.redundantTerm)) return 0;
+      if (!b.isp.up && !(b.isp.redundant && b.isp.redundantTerm && b.isp.up2 !== false)) return 0;
       if (b.security && b.security.suspended) return 0;
       const mbps = (DCT.data.ispPlans[b.isp.plan] || {}).mbps || 0;
       return Math.max(0, mbps - U.sum(b.contracts || [], (c) => (c.req && c.req.mbps) || 0)); // só a banda que sobra lá

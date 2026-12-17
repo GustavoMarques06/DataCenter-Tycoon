@@ -409,7 +409,7 @@ export default function FloorPlan() {
           <div className="iso-style-menu">
             <div className="iso-style-head">Estilo da sala</div>
             {ROOM_STYLES.map((s) => {
-              const cur = ((state.company && state.company.roomStyle) || 'classic') === s.id;
+              const cur = DCT.sim.company.roomStyleOf(state) === s.id;
               return (
                 <button key={s.id} className={'iso-style-opt' + (cur ? ' on' : '')} onClick={() => { act(DCT.sim.company.setRoomStyle(state, s.id), { sound: 'toggle' }); }}>
                   <span className="iso-style-sw">{s.swatch.map((c, i) => <i key={i} style={{ background: c }} />)}</span>

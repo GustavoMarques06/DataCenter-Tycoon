@@ -38,7 +38,7 @@
   }
   const devName = (state, id) => { const d = infra().deviceById(state, id); return d ? d.name : '?'; };
   function peerLabel(state, ps) {
-    if (ps.circuit) return (ps.circuit === 'primary' ? D.providers.primary : D.providers.redundant) + ' (circuito ' + (ps.circuit === 'primary' ? 'principal' : 'redundante') + ')';
+    if (ps.circuit) return DCT.sim.network.providerName(state, ps.circuit) + ' (circuito ' + (ps.circuit === 'primary' ? 'principal' : 'redundante') + ')';
     if (!ps.peer) return '';
     return devName(state, ps.peer.dev) + ' ' + ps.peer.iface;
   }

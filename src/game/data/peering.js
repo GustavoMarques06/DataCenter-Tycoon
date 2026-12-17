@@ -11,6 +11,19 @@ globalThis.DCT = globalThis.DCT || {};
 DCT.data = DCT.data || {};
 
 DCT.data.peering = {
+  /** Redes de destino para o mapa de rotas e o traceroute (ASNs reais). ix: está no PTT. */
+  dests: [
+    { id: 'google', name: 'Google', asn: 15169, ip: '142.250.79.14', host: 'www.google.com', ix: true },
+    { id: 'meta', name: 'Meta', asn: 32934, ip: '157.240.12.35', host: 'www.facebook.com', ix: true },
+    { id: 'netflix', name: 'Netflix', asn: 2906, ip: '54.94.140.11', host: 'www.netflix.com', ix: true },
+    { id: 'cloudflare', name: 'Cloudflare', asn: 13335, ip: '1.1.1.1', host: 'one.one.one.one', ix: true },
+    { id: 'aws', name: 'Amazon AWS', asn: 16509, ip: '52.67.0.10', host: 'sa-east-1.amazonaws.com', ix: true },
+    { id: 'microsoft', name: 'Microsoft', asn: 8075, ip: '20.201.28.151', host: 'www.microsoft.com', ix: true },
+    { id: 'claro', name: 'Usuários Claro', asn: 28573, ip: '177.32.0.1', host: 'virtua.com.br', ix: true, eyeball: true },
+    { id: 'vivo', name: 'Usuários Vivo', asn: 26599, ip: '177.79.0.1', host: 'vivo.com.br', ix: false, eyeball: true },
+  ],
+  /** Pequenas redes que às vezes anunciam o prefixo alheio (vazamento ou sequestro). */
+  hijackers: [61440, 263052, 52863, 270718, 264409, 37963, 9009, 45899],
   asn: { setup: 4200, monthly: 260, first: 263100 }, // ASN de 32 bits da faixa brasileira (262144+)
   /** Porta no IX: transporte até o PIX (Brasil) ou porta do IX (exterior), por mês. */
   ports: {

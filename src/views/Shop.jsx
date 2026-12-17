@@ -72,7 +72,7 @@ export default function Shop() {
   else if (S.kind === 'vendor' || S.kind === 'infra') page = <StoreSite key={site} state={state} site={site} cmp={cmp} setCmp={setCmp} onCustomize={(model, cfg) => { play('click'); setCustom({ model, cfg }); }} />;
   else if (S.kind === 'used') page = <UsedSite state={state} />;
   else if (S.kind === 'parts') page = <PartsSite state={state} onUpgrade={setUpgrade} />;
-  else if (S.kind === 'isp') page = <div className="isp-site"><header className="isp-head"><Favicon site="fibranet" size={26} /> <b>Embratel</b> <span className="muted small">· {S.tagline}</span></header><Internet state={state} snap={snap} /></div>;
+  else if (S.kind === 'isp') page = <div className="isp-site"><header className="isp-head"><Favicon site="fibranet" size={26} /> <b>Operadoras</b> <span className="muted small">· {S.tagline}</span></header><Internet state={state} snap={snap} /></div>;
   else page = <div className="intra"><header className="intra-head">Intranet · <b>Estoque da empresa</b></header><Stock state={state} onUpgrade={setUpgrade} /></div>;
 
   return (

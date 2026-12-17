@@ -275,6 +275,10 @@ DCT.sim.sites = (function () {
       state.sites.push({ id, city: b.city, tier: START_TIER, openedAt: state.time.hour });
       state.siteData[id] = api.freshLocal(state, START_TIER);
       api.withSite(state, id, () => DCT.sim.dcim.initState(state));
+      // cada filial nasce com a cara da região (e diferente da sede)
+      { const c = C()[b.city] || {}; const hqStyle = (state.company && state.company.roomStyle) || 'classic';
+        const order = c.tempC >= 24 ? ['hospital', 'led', 'industrial', 'classic'] : c.tempC <= 9 ? ['industrial', 'led', 'hospital', 'classic'] : c.country === 'BR' ? ['led', 'industrial', 'hospital', 'classic'] : ['industrial', 'hospital', 'led', 'classic'];
+        state.siteData[id].room.style = order.find((x) => x !== hqStyle); }
       E.build = null;
       if (E.planned === b.city) E.planned = null;
       const L = LV()[START_TIER - 1];

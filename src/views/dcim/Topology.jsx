@@ -192,7 +192,7 @@ export default function Topology({ state, snap }) {
       const term = role === 'primary' ? state.isp.term : state.isp.redundantTerm;
       if (!term || !T.pos[term.dev]) continue;
       const active = net.activeCircuit === role;
-      const down = role === 'primary' && !state.isp.up;
+      const down = role === 'primary' ? !state.isp.up : state.isp.up2 === false;
       const e = { id: 'ckt-' + role, cables: [], mbps: net.linkMbps || plan.mbps, load: active ? snap.demandMbps : 0, up: active, failed: down, a: 'net', b: term.dev, ckt: role };
       circuits.push({ e, d: curve(X_NET + 150, T.netY + (role === 'primary' ? -8 : 8), T.pos[term.dev].x, T.pos[term.dev].y) });
     }
@@ -219,7 +219,7 @@ export default function Topology({ state, snap }) {
     if (e.ckt) {
       return (
         <>
-          <b>{e.ckt === 'primary' ? DCT.data.dcim.providers.primary : DCT.data.dcim.providers.redundant}</b> <span className="muted">· {plan.name}</span>
+          <b>{DCT.sim.network.providerName(state, e.ckt)}</b> <span className="muted">· {plan.name}</span>
           <div>{e.failed ? <span className="c-red">Circuito fora do ar</span> : e.up ? <span className="c-green">Ativo</span> : <span className="muted">Standby (failover)</span>}</div>
           {e.up && <div className="muted">Uso: {U.fmtNum(e.load)} de {S.fmtMbps(e.mbps)} ({Math.round((e.load / e.mbps) * 100)}%)</div>}
         </>

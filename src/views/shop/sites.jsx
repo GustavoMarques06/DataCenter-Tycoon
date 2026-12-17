@@ -14,7 +14,7 @@ import { play } from '../../ui/sound';
 import { partLabel } from '../../components/UpgradeModal';
 import PartArt from '../../components/PartArt';
 import { SiteLogo, VendorMark } from './logos';
-import { ProductCard, Compare, metrics, unitPrice, SORTS, LockBadge, Stepper } from './common';
+import { ProductCard, ProductRow, Compare, metrics, unitPrice, SORTS, LockBadge, Stepper } from './common';
 import {
   Globe, ShieldCheck, Package, AlertTriangle, Lock, Check, MapPin, Server, Search, Star, Clock, FileSearch,
   Wrench, Cpu, MemoryStick, HardDrive, PlugZap, Flame, BadgeCheck, TrendingDown, Store, Building2, Truck,
@@ -33,10 +33,21 @@ export const SITES = {
   inframax: { name: 'Ingram Micro', url: 'dcnet://ingrammicro.com.br/datacenter', color: '#f59e0b', letter: 'I', kind: 'infra', group: 'Infraestrutura', tagline: 'Racks, refrigeração e energia: APC, Vertiv, Schneider, Stemac, Cummins' },
   serverbazar: { name: 'Mercado Livre', url: 'dcnet://mercadolivre.com.br/servidores', color: '#eab308', letter: 'B', kind: 'used', group: 'Mercados', tagline: 'Usados e seminovos de empresas e leilões. Compre por sua conta e risco.' },
   pecacerta: { name: 'KaBuM!', url: 'dcnet://kabum.com.br/hardware', color: '#22d3ee', letter: 'P', kind: 'parts', group: 'Mercados', tagline: 'Processadores, memória, discos e fontes para upgrade' },
-  fibranet: { name: 'Embratel', url: 'dcnet://embratel.com.br/empresas', color: '#a855f7', letter: 'F', kind: 'isp', group: 'Serviços', tagline: 'Link dedicado com SLA para data centers' },
+  fibranet: { name: 'Operadoras', url: 'dcnet://operadoras/link-dedicado', color: '#a855f7', letter: 'F', kind: 'isp', group: 'Serviços', tagline: 'Compare as operadoras de trânsito IP da sua cidade' },
   estoque: { name: 'Intranet — Estoque', url: 'dcnet://intranet/estoque', color: '#aaa6a2', letter: 'E', kind: 'stock', group: 'Intranet', tagline: 'O que a empresa já comprou e ainda não instalou' },
 };
 const FLOOR_CATS = ['rack', 'cooling', 'ups', 'panel', 'generator'];
+/** Identidade de cada loja: tema, links do topo, faixa de promoção, tipo de banner, catálogo e rodapé. */
+const LOOK = {
+  dell: { theme: 'light', util: ['Suporte', 'Drivers e downloads', 'Comunidade', 'Fale com vendas'], promo: 'PowerEdge em até 12× sem juros · Frete grátis para todo o Brasil', hero: 'banner', layout: 'grid', foot: '© 2026 Dell Inc. Todos os direitos reservados.' },
+  hpe: { theme: 'dark', util: ['HPE GreenLake', 'Suporte', 'Parceiros', 'Comunidade'], promo: 'Use ProLiant como serviço: pague pelo que consumir com o HPE GreenLake', hero: 'split', layout: 'grid', foot: '© Hewlett Packard Enterprise Development LP' },
+  lenovo: { theme: 'light', util: ['Lenovo Pro para empresas', 'Rastrear pedido', 'Suporte'], promo: 'Semana ThinkSystem: até 15% em servidores rack', hero: 'stripe', layout: 'grid', foot: '© Lenovo 2026 · Todos os direitos reservados' },
+  supermicro: { theme: 'navy', util: ['Products', 'Solutions', 'Support', 'Where to Buy'], promo: 'Building Block Solutions® · We Keep IT Green®', hero: 'none', layout: 'table', foot: 'Copyright © 2026 Super Micro Computer, Inc. All rights reserved.' },
+  cisco: { theme: 'light', util: ['Produtos e serviços', 'Suporte', 'Saiba mais', 'Parceiros'], promo: 'Catalyst e Nexus com licença Smart e garantia limitada vitalícia', hero: 'banner', layout: 'grid', foot: '© 2026 Cisco Systems, Inc.' },
+  mikrotik: { theme: 'retro', util: ['Home', 'About', 'Buy', 'Jobs', 'Hardware', 'Software', 'Support', 'Training'], promo: null, hero: 'none', layout: 'table', foot: '© Mikrotīkls SIA · Riga, Latvia' },
+  juniper: { theme: 'dark', util: ['Products', 'Solutions', 'Support', 'Juniper Mist AI'], promo: 'Roteamento MX: o padrão das operadoras', hero: 'split', layout: 'grid', foot: '© 2026 Juniper Networks, Inc.' },
+  inframax: { theme: 'b2b', util: ['Minha conta', 'Cotações', 'Pedidos', 'Rastreio', 'Financeiro'], promo: 'Distribuidor oficial APC, Vertiv, Schneider, Stemac e Cummins · Faturamento em 28 dias para CNPJ', hero: 'none', layout: 'table', foot: '© Ingram Micro Brasil Ltda. · Atendimento exclusivo a revendas e empresas' },
+};
 const CAT_LABEL = { server: 'Servidores', switch: 'Switches', router: 'Roteadores', rack: 'Racks', cooling: 'Refrigeração', ups: 'UPS / Nobreak', panel: 'Quadros elétricos', generator: 'Geradores' };
 
 export function Favicon({ site, size = 16 }) {
@@ -64,7 +75,7 @@ export function Home({ state, go }) {
     for (const [k, tbl] of Object.entries({ cpu: DCT.data.hw.cpus, mem: DCT.data.hw.memory, drive: DCT.data.hw.drives, psu: DCT.data.hw.psus })) {
       for (const [pid, p] of Object.entries(tbl)) if (p.name.toLowerCase().includes(ql)) results.push({ site: 'pecacerta', title: p.name, sub: 'KaBuM! · ' + U.fmtMoney(p.price) });
     }
-    if ('internet link fibra banda'.includes(ql)) results.push({ site: 'fibranet', title: 'Link dedicado para empresas', sub: 'Embratel' });
+    if ('internet link fibra banda'.includes(ql)) results.push({ site: 'fibranet', title: 'Link dedicado para empresas', sub: 'Operadoras da sua cidade' });
   }
   return (
     <div className="dn-home">
@@ -131,8 +142,10 @@ export function StoreSite({ state, site, onCustomize, cmp, setCmp }) {
       return [...cur, { key: id + ':' + Date.now(), id, config, preset }].slice(-4);
     });
   };
+  const look = LOOK[site] || { theme: 'dark', hero: 'split', layout: 'grid' };
   return (
-    <div className="st" style={{ '--c': S.color }}>
+    <div className={'st st-' + look.theme + ' st-hero-' + look.hero + ' st-site-' + site} style={{ '--c': S.color }}>
+      {look.util && <div className="st-util">{look.util.map((u) => <span key={u}>{u}</span>)}<span className="spacer" /><span>Brasil · PT</span></div>}
       <header className="st-head">
         <div className="st-brand"><Favicon site={site} size={30} /><span>{S.name}</span></div>
         <nav>
@@ -140,7 +153,8 @@ export function StoreSite({ state, site, onCustomize, cmp, setCmp }) {
           {cats.map((c) => <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>{CAT_LABEL[c]}</button>)}
         </nav>
       </header>
-      {hero && !cat && (
+      {look.promo && <div className="st-promo">{look.promo}</div>}
+      {hero && !cat && look.hero !== 'none' && (
         <div className="st-hero">
           <div className="st-hero-txt">
             <small>{S.tagline}</small>
@@ -162,13 +176,21 @@ export function StoreSite({ state, site, onCustomize, cmp, setCmp }) {
         <div className="spacer" />
         <select value={sort} onChange={(e) => setSort(e.target.value)}>{Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
       </div>
-      <div className={'sp-grid' + (list.some((id) => EQ[id].category === 'server') ? ' wide' : '')}>
-        {list.map((id) => (
-          <ProductCard key={id} state={state} id={id} maxes={maxes} comparing={cmp.some((c) => c.id === id)}
-            onCompare={toggleCompare} onCustomize={onCustomize} />
-        ))}
-      </div>
+      {look.layout === 'table' ? (
+        <table className="pr-table">
+          <thead><tr><th /><th>Produto</th><th>Configuração</th><th>Preço</th><th /></tr></thead>
+          <tbody>{list.map((id) => <ProductRow key={id} state={state} id={id} onCustomize={onCustomize} />)}</tbody>
+        </table>
+      ) : (
+        <div className={'sp-grid' + (list.some((id) => EQ[id].category === 'server') ? ' wide' : '')}>
+          {list.map((id) => (
+            <ProductCard key={id} state={state} id={id} maxes={maxes} comparing={cmp.some((c) => c.id === id)}
+              onCompare={toggleCompare} onCustomize={onCustomize} />
+          ))}
+        </div>
+      )}
       <Compare list={cmp} onRemove={(k) => setCmp((c) => c.filter((x) => x.key !== k))} onClear={() => setCmp([])} />
+      {look.foot && <footer className="st-foot">{look.foot}</footer>}
     </div>
   );
 }
@@ -353,54 +375,128 @@ export function PartsSite({ state, onUpgrade }) {
   );
 }
 
-/* ---------------- Embratel: operadora ---------------- */
+/* ---------------- Operadoras: trânsito IP ---------------- */
+const fmtSpeed = (m) => (m >= 1000 ? U.fmtNum(m / 1000) + ' Gbps' : m + ' Mbps');
+function QBars({ n }) { return <span className="cr-q">{[1, 2, 3, 4, 5].map((i) => <i key={i} className={i <= n ? 'on' : ''} />)}</span>; }
+export function CarrierMark({ c, size = 'md' }) {
+  return <span className={'cr-mark ' + size} style={{ '--cc': c.color }}>{c.name}</span>;
+}
+
 export function Internet({ state, snap }) {
   const act = useAct();
   const N = DCT.sim.network;
+  const CRD = DCT.data.carriers;
   const plans = DCT.data.ispPlans;
   const demand = snap.demandMbps;
+  const city = DCT.data.cities[DCT.sim.sites.cityOf(state)];
+  const at = N.carriersAt(state);
+  const prim = N.carrierId(state, 'primary'), red = N.carrierId(state, 'redundant');
+  const [sel, setSel] = useState(prim);
+  const C = CRD.list[sel] || CRD.list[prim];
   const logW = (mbps) => (mbps <= 0 ? 0 : Math.max(4, (Math.log10(mbps) / 4) * 100)); // 1 Mbps..10 Gbps
+  const bill = N.bill(state);
+  const burst = N.billing(state) === 'burst';
+  const has = state.isp.plan !== 'none';
+  const hire = (id) => {
+    if (sel !== prim) { const r = N.setCarrier(state, 'primary', sel); if (!r.ok) return act(r); }
+    act(N.setPlan(state, id));
+  };
+  const mttr = (m) => (m <= 0.8 ? 'rápido' : m <= 1 ? 'normal' : 'lento');
   return (
-    <div className="sp-isp">
-      <div className="sp-isp-now">
-        <div><span>Demanda dos clientes</span><b>{U.fmtNum(demand)} Mbps</b></div>
-        <div><span>Plano atual</span><b>{plans[state.isp.plan].name}</b></div>
-        <div><span>Vazão dos roteadores</span><b>{U.fmtNum(snap.net.routerMbps)} Mbps</b></div>
-        <div><span>Uso do link</span><b className={snap.congestion > 0.85 ? 'c-red' : snap.congestion > 0.6 ? 'c-amber' : ''}>{U.fmtPct(snap.congestion * 100, 0)}</b></div>
+    <div className="sp-isp cr" style={{ '--c': C.color }}>
+      <div className="cr-hero">
+        <div>
+          <small>Trânsito IP dedicado · {city.name}{city.uf && city.country === 'BR' ? ' (' + city.uf + ')' : ''}</small>
+          <h2>{at.length} operadoras atendem este prédio</h2>
+          <p className="muted">Compare rede, SLA e preço. Dois circuitos de operadoras diferentes sobrevivem à queda do backbone de uma delas.</p>
+        </div>
+        <div className="sp-isp-now">
+          <div><span>Demanda</span><b>{U.fmtNum(demand)} Mbps</b></div>
+          <div><span>Principal</span><b>{has ? CRD.list[prim].name + ' · ' + fmtSpeed(plans[state.isp.plan].mbps) : '—'}</b></div>
+          <div><span>Redundante</span><b>{state.isp.redundant ? CRD.list[red].name : '—'}</b></div>
+          <div><span>Uso do link</span><b className={snap.congestion > 0.85 ? 'c-red' : snap.congestion > 0.6 ? 'c-amber' : ''}>{U.fmtPct(snap.congestion * 100, 0)}</b></div>
+        </div>
       </div>
-      <div className="sp-plans" data-tut="isp-plans">
-        {Object.entries(plans).filter(([id]) => id !== 'none').map(([id, p]) => {
-          const current = state.isp.plan === id;
-          const locked = !DCT.sim.progression.allowed(state, 'isp', id);
-          const fits = p.mbps >= demand;
+
+      <div className="cr-list">
+        {at.map((id) => {
+          const c = CRD.list[id];
           return (
-            <div key={id} className={'sp-plan' + (current ? ' current' : '') + (locked ? ' locked' : '')}>
-              {current && <span className="sp-plan-tag">Plano atual</span>}
-              <div className="sp-plan-speed">{p.mbps >= 1000 ? U.fmtNum(p.mbps / 1000) + ' Gbps' : p.mbps + ' Mbps'}</div>
-              <div className="sp-plan-name">{p.name} <LockBadge state={state} kind="isp" id={id} /></div>
-              <div className="sp-plan-meter" title={'Escala logarítmica · marcador = demanda atual (' + U.fmtNum(demand) + ' Mbps)'}>
-                <i style={{ width: logW(p.mbps) + '%' }} />
-                {demand > 0 && <em style={{ left: logW(demand) + '%' }} />}
-              </div>
-              <div className={'sp-plan-fit ' + (fits ? 'ok' : 'bad')}>{fits ? <><Check size={12} /> Atende a demanda atual</> : <><AlertTriangle size={12} /> Abaixo da demanda atual</>}</div>
-              <div className="sp-plan-price"><b>{U.fmtMoney(p.monthly)}</b>/mês <small>· {U.fmtMoney(p.monthly / p.mbps)} por Mbps</small></div>
-              <button className={'btn small' + (current ? '' : ' primary')} disabled={current || locked} onClick={() => act(N.setPlan(state, id))}>{current ? 'Contratado' : locked ? <><Lock size={12} /> Bloqueado</> : 'Contratar'}</button>
-            </div>
+            <button key={id} className={'cr-card' + (sel === id ? ' sel' : '')} style={{ '--cc': c.color }} onClick={() => { play('click'); setSel(id); }}>
+              <CarrierMark c={c} />
+              <span className="cr-asn mono">AS{c.asn} · {c.tier}</span>
+              <span className="cr-row"><span>Rede</span><QBars n={c.q} /></span>
+              <span className="cr-row"><span>SLA</span><b>{c.sla}%</b></span>
+              <span className="cr-row"><span>Reparo</span><b>{mttr(c.mttr)}</b></span>
+              <span className="cr-row"><span>Preço</span><b className={c.price <= 0.85 ? 'c-green' : c.price >= 1.1 ? 'c-amber' : ''}>{c.price < 1 ? '−' + Math.round((1 - c.price) * 100) + '%' : c.price > 1 ? '+' + Math.round((c.price - 1) * 100) + '%' : 'média'}</b></span>
+              <span className="cr-tags">{has && id === prim && <i className="p">Principal</i>}{state.isp.redundant && id === red && <i className="r">Redundante</i>}</span>
+            </button>
           );
         })}
       </div>
-      <div className={'sp-redundant' + (state.isp.redundant ? ' on' : '')}>
-        <ShieldCheck size={26} />
-        <div>
-          <b>Link redundante</b> <span className="muted">— segunda operadora com failover automático</span>
-          <div className="muted small">Custa {Math.round(CFG.REDUNDANT_LINK_RATE * 100)}% do plano principal
-            {state.isp.plan !== 'none' && ' (' + U.fmtMoney(plans[state.isp.plan].monthly * CFG.REDUNDANT_LINK_RATE) + '/mês)'}. Mantém o serviço quando a fibra da operadora principal rompe.</div>
+
+      <div className="cr-site">
+        <header className="cr-site-head"><CarrierMark c={C} size="lg" /><span className="mono">AS{C.asn}</span><span className="muted small">{C.desc}</span></header>
+        <div className="sp-plans" data-tut="isp-plans">
+          {Object.entries(plans).filter(([id]) => id !== 'none').map(([id, p]) => {
+            const current = state.isp.plan === id && sel === prim;
+            const locked = !DCT.sim.progression.allowed(state, 'isp', id);
+            const fits = p.mbps >= demand;
+            const price = Math.round(p.monthly * C.price);
+            return (
+              <div key={id} className={'sp-plan' + (current ? ' current' : '') + (locked ? ' locked' : '')}>
+                {current && <span className="sp-plan-tag">Plano atual</span>}
+                <div className="sp-plan-speed">{fmtSpeed(p.mbps)}</div>
+                <div className="sp-plan-name">IP dedicado {C.name} <LockBadge state={state} kind="isp" id={id} /></div>
+                <div className="sp-plan-meter" title={'Escala logarítmica · marcador = demanda atual (' + U.fmtNum(demand) + ' Mbps)'}>
+                  <i style={{ width: logW(p.mbps) + '%' }} />
+                  {demand > 0 && <em style={{ left: logW(demand) + '%' }} />}
+                </div>
+                <div className={'sp-plan-fit ' + (fits ? 'ok' : 'bad')}>{fits ? <><Check size={12} /> Atende a demanda atual</> : <><AlertTriangle size={12} /> Abaixo da demanda atual</>}</div>
+                <div className="sp-plan-price"><b>{U.fmtMoney(price)}</b>/mês <small>· {U.fmtMoney(price / p.mbps)} por Mbps</small></div>
+                {burst && <small className="muted">No 95º percentil: commit de {fmtSpeed(Math.round(p.mbps * CRD.billing.burst.commit))} por {U.fmtMoney(price * CRD.billing.burst.commitPrice)}/mês</small>}
+                <button className={'btn small' + (current ? '' : ' primary')} disabled={current || locked} onClick={() => hire(id)}>{current ? 'Contratado' : locked ? <><Lock size={12} /> Bloqueado</> : sel !== prim && has ? 'Migrar para ' + C.name : 'Contratar'}</button>
+              </div>
+            );
+          })}
         </div>
-        <button className={'btn small' + (state.isp.redundant ? ' danger' : ' primary')} disabled={state.isp.plan === 'none'} onClick={() => act(N.setRedundant(state, !state.isp.redundant))}>
-          {state.isp.redundant ? 'Cancelar redundância' : 'Contratar redundância'}
-        </button>
       </div>
-      {state.isp.plan !== 'none' && <button className="link small danger-link" onClick={() => act(N.setPlan(state, 'none'))}>Cancelar o link de internet</button>}
+
+      <div className="cr-two">
+        <div className="cr-box">
+          <b>Modelo de cobrança</b>
+          <div className="cr-bill-opts">
+            {Object.entries(CRD.billing).map(([k, B]) => (
+              <button key={k} className={'cr-opt' + (N.billing(state) === k ? ' on' : '')} onClick={() => act(N.setBilling(state, k))} disabled={N.billing(state) === k}>
+                <b>{B.label}</b><small>{B.desc}</small>
+              </button>
+            ))}
+          </div>
+          {has && (
+            <div className="cr-bill">
+              <div><span>{burst ? 'Commit (' + fmtSpeed(bill.commitMbps) + ')' : 'Mensalidade'}</span><b>{U.fmtMoney(bill.base)}</b></div>
+              {burst && <div><span>p95 do trânsito agora</span><b>{fmtSpeed(Math.round(bill.p95))}</b></div>}
+              {burst && <div><span>Excedente ({fmtSpeed(Math.round(bill.overMbps))})</span><b className={bill.over ? 'c-amber' : ''}>{U.fmtMoney(bill.over)}</b></div>}
+              <div className="tot"><span>Conta do circuito principal</span><b>{U.fmtMoney(bill.total)}/mês</b></div>
+            </div>
+          )}
+        </div>
+        <div className={'cr-box sp-redundant' + (state.isp.redundant ? ' on' : '')}>
+          <div className="cr-red-head"><ShieldCheck size={22} /><b>Circuito redundante</b></div>
+          <small className="muted">Segunda operadora com failover automático (com ASN próprio, os dois links somam via BGP). Custa {Math.round(CFG.REDUNDANT_LINK_RATE * 100)}% do plano na operadora escolhida.</small>
+          <label className="cr-red-sel">Operadora
+            <select value={red} onChange={(e) => act(N.setCarrier(state, 'redundant', e.target.value))}>
+              {at.map((id) => <option key={id} value={id}>{CRD.list[id].name} (AS{CRD.list[id].asn})</option>)}
+            </select>
+            {has && <span className="mono">{U.fmtMoney(N.planPrice(state, 'redundant') * CFG.REDUNDANT_LINK_RATE)}/mês</span>}
+          </label>
+          {N.sameCarrier(state) && <div className="warn-line"><AlertTriangle size={13} /> Mesma operadora nos dois circuitos: uma falha no backbone dela derruba os dois.</div>}
+          <button className={'btn small' + (state.isp.redundant ? ' danger' : ' primary')} disabled={!has} onClick={() => act(N.setRedundant(state, !state.isp.redundant))}>
+            {state.isp.redundant ? 'Cancelar redundância' : 'Contratar redundância'}
+          </button>
+        </div>
+      </div>
+      {has && <button className="link small danger-link" onClick={() => act(N.setPlan(state, 'none'))}>Cancelar o link de internet</button>}
     </div>
   );
 }

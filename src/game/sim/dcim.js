@@ -476,7 +476,7 @@ DCT.sim.dcim = (function () {
       const suspended = !!(state.security && state.security.suspended); // operadora cortou por abuso (botnet)
       if (!plan.mbps) internetReason = 'Sem link de internet';
       else if (state.isp.up && !suspended && usable(t)) active = { term: t, role: 'primary' };
-      else if (state.isp.redundant && usable(r)) active = { term: r, role: 'redundant' };
+      else if (state.isp.redundant && state.isp.up2 !== false && usable(r)) active = { term: r, role: 'redundant' };
       else if (!routers.length) internetReason = 'Sem roteador funcionando';
       else if (!t) internetReason = 'Circuito da operadora não terminado em um roteador';
       else if (!state.isp.up) internetReason = 'Link de internet fora do ar';
@@ -495,7 +495,7 @@ DCT.sim.dcim = (function () {
       let linkMbps = viaDci ? Math.min(viaDci.mbps, routerMbps) : active ? Math.min(plan.mbps * DCT.sim.mods.mult(state, 'linkMbps'), portMbps, routerMbps) : 0;
       // BGP multihomed (ASN próprio + dois circuitos): o prefixo sai pelas duas operadoras e os links somam
       let activeActive = false;
-      if (active && active.role === 'primary' && DCT.sim.bgp.multihomed(state) && usable(r)) {
+      if (active && active.role === 'primary' && DCT.sim.bgp.multihomed(state) && state.isp.up2 !== false && usable(r)) {
         const src2 = byId[r.dev], port2 = ifaceOf(src2, r.iface).mbps;
         const rtCap = src2.id === source.id ? routerMbps : routerMbps + EQ[src2.model].throughputMbps;
         linkMbps = Math.min(plan.mbps * 2 * DCT.sim.mods.mult(state, 'linkMbps'), portMbps + port2, rtCap);
@@ -636,7 +636,7 @@ DCT.sim.dcim = (function () {
     ensureIspBlock(state) {
       if (state.ipam.prefixes.some((p) => p.role === 'public' && p.source === 'isp')) return;
       const b = D.ispBlock;
-      state.ipam.prefixes.push({ id: DCT.state.newId(state, 'P'), prefix: b.base + '/' + b.len, vlan: null, role: 'public', source: 'isp', tenant: null, monthly: 0, desc: 'Bloco IPv4 incluso no link (' + D.providers.primary + ')' });
+      state.ipam.prefixes.push({ id: DCT.state.newId(state, 'P'), prefix: b.base + '/' + b.len, vlan: null, role: 'public', source: 'isp', tenant: null, monthly: 0, desc: 'Bloco IPv4 incluso no link (' + DCT.sim.network.providerName(state, 'primary') + ')' });
       api.moveGatewayIp(state);
       DCT.log(state, 'info', 'Bloco IPv4 ' + b.base + '/' + b.len + ' alocado pela operadora.');
     },

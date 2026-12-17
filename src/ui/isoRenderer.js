@@ -1327,9 +1327,11 @@ const SIGN_BY_LEVEL = { 1: 'SALA DE SERVIDORES', 2: 'DATA CENTER', 3: 'COLOCATIO
 let TH = { ...STYLES.classic, lvl: 2, raised: true };
 
 function roomTheme(state) {
-  const st = STYLES[state.company && state.company.roomStyle] || STYLES.classic;
-  const lvl = Math.max(1, Math.min(4, state.level || 1));
-  return { ...st, lvl, raised: lvl >= 2, walkway: lvl >= 3, band: lvl >= 4 ? DCT.sim.company.color(state) : null, window: lvl === 1, sign: SIGN_BY_LEVEL[lvl] };
+  const st = STYLES[DCT.sim.company.roomStyleOf(state)] || STYLES.classic;
+  const S = DCT.sim.sites, hq = !S || S.isHq(state);
+  const lvl = Math.max(1, Math.min(4, (S && S.tier ? S.tier(state) : state.level) || 1));
+  const sign = hq ? SIGN_BY_LEVEL[lvl] : 'DATA CENTER ' + S.name(state).toUpperCase();
+  return { ...st, lvl, raised: lvl >= 2, walkway: lvl >= 3, band: lvl >= 4 ? DCT.sim.company.color(state) : null, window: lvl === 1, sign };
 }
 
 /** Acabamento das paredes conforme o estilo e o nível (antes da decoração). */

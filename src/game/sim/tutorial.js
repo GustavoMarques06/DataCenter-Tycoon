@@ -70,7 +70,7 @@ DCT.sim.tutorial = (function () {
     },
     {
       id: 'isp', title: 'Contrate a internet',
-      text: 'Sem link não há cliente. Na Embratel, contrate um link dedicado. O de 100 Mbps basta para os primeiros contratos.',
+      text: 'Sem link não há cliente. No site Operadoras, escolha uma operadora e contrate um link dedicado. O de 100 Mbps basta para os primeiros contratos.',
       tip: 'O link é cobrado todo mês. Dá para trocar de plano depois, quando a demanda crescer.',
       go: { view: 'shop', site: 'fibranet' }, targets: ['nav-shop', 'site-fibranet', 'isp-plans'],
       check: (s) => s.isp.plan !== 'none',

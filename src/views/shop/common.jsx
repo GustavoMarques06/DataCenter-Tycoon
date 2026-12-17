@@ -537,3 +537,51 @@ export function Configurator({ state, model, initial, onClose }) {
   );
 }
 
+
+/** Linha de catálogo (lojas com tabela em vez de cards: Supermicro, MikroTik, distribuidor). */
+export function ProductRow({ state, id, onCustomize }) {
+  const act = useAct();
+  const m = EQ[id];
+  const isServer = m.category === 'server';
+  const presets = isServer ? Object.keys(m.presets) : [];
+  const [preset, setPreset] = useState(presets[0] || null);
+  const [os, setOs] = useState('ubuntu');
+  const [qty, setQty] = useState(1);
+  const config = isServer ? { ...m.presets[preset], os } : null;
+  const price = unitPrice(id, config);
+  const owned = DCT.sim.infra.inventoryCount(state, id);
+  const locked = !DCT.sim.progression.allowed(state, 'equipment', id);
+  const sku = (m.vendor || 'XX').slice(0, 3).toUpperCase() + '-' + String(Math.abs([...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)) % 900000 + 100000);
+  const buyNow = () => {
+    let n = 0, last = null;
+    for (let i = 0; i < qty; i++) { last = DCT.sim.infra.buy(state, id, config); if (!last.ok) break; n++; }
+    if (n === qty) act({ ok: true, msg: (qty > 1 ? qty + '× ' : '') + m.name + ' comprado(s) por ' + U.fmtMoney(price * qty) + '.' }, { sound: 'click' });
+    else act(n ? { ok: false, msg: 'Comprados ' + n + ' de ' + qty + '. ' + last.msg } : last);
+  };
+  return (
+    <tr className={'pr-row' + (locked ? ' locked' : '')}>
+      <td className="pr-art"><EquipmentArt model={id} config={config} /></td>
+      <td className="pr-name">
+        <b>{m.name}</b>
+        <small className="mono">{sku}{owned > 0 ? ' · ' + owned + ' no estoque' : ''}</small>
+        <div className="pr-specs">{specsOf(id).slice(0, 5).map((s) => <span key={s}>{s}</span>)}</div>
+        {locked && <LockBadge state={state} kind="equipment" id={id} />}
+      </td>
+      <td className="pr-cfg">
+        {isServer ? (
+          <>
+            <select value={preset} onChange={(e) => setPreset(e.target.value)}>{presets.map((p) => <option key={p} value={p}>{p}</option>)}</select>
+            <select value={os} onChange={(e) => setOs(e.target.value)}>{Object.entries(DCT.data.hw.os).map(([k, o]) => <option key={k} value={k}>{o.short}</option>)}</select>
+            {onCustomize && <button className="link small" onClick={() => onCustomize(id, config)}>Personalizar</button>}
+          </>
+        ) : <span className="muted small">{m.desc ? m.desc.slice(0, 90) + (m.desc.length > 90 ? '…' : '') : ''}</span>}
+      </td>
+      <td className="pr-price"><b>{U.fmtMoney(price)}</b>{qty > 1 && <small>{qty}× = {U.fmtMoney(price * qty)}</small>}</td>
+      <td className="pr-buy">
+        <Stepper value={qty} onChange={setQty} />
+        <button className="btn small icon" title="Adicionar ao carrinho" disabled={locked} onClick={() => { play('click'); Cart.add(id, config, qty); setQty(1); }}><ShoppingCart size={14} /></button>
+        <button className="btn small primary" disabled={locked || state.money < price} onClick={buyNow}>{locked ? <Lock size={12} /> : 'Comprar'}</button>
+      </td>
+    </tr>
+  );
+}

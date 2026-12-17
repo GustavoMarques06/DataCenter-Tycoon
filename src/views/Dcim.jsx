@@ -89,17 +89,18 @@ function CircuitCard({ state, snap, role }) {
   const termDev = term && DCT.sim.infra.deviceById(state, term.dev);
   const port = termDev && S().ifaceOf(termDev, term.iface);
   const active = snap.net.activeCircuit === role;
-  const cid = role === 'redundant' ? 'CSN/DIA/077104' : 'FBX/IP/048213';
+  const down = role === 'primary' ? !state.isp.up : state.isp.up2 === false;
+  const cid = DCT.sim.network.providerName(state, role).replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() + (role === 'redundant' ? '/DIA/077104' : '/IP/048213');
   const other = role === 'redundant' ? state.isp.term : state.isp.redundantTerm;
   const sameRouter = term && other && term.dev === other.dev;
   const value = term ? term.dev + '|' + term.iface : '';
   return (
     <div className={'circuit' + (active ? ' active' : '')}>
       <div className="circuit-head">
-        <b>{role === 'redundant' ? DC.providers.redundant : DC.providers.primary}</b>
+        <b>{DCT.sim.network.providerName(state, role)}</b> <span className="muted small">AS{DCT.sim.network.carrier(state, role).asn}</span>
         <span className="mono muted">{cid}</span>
-        <Badge tone={active ? 'green' : role === 'primary' && !state.isp.up ? 'red' : term ? 'blue' : 'amber'}>
-          {active ? 'Ativo' : role === 'primary' && !state.isp.up ? 'Fora do ar' : term ? 'Standby' : 'Sem terminação'}
+        <Badge tone={active || (role === 'redundant' && snap.net.activeActive) ? 'green' : down ? 'red' : term ? 'blue' : 'amber'}>
+          {active || (role === 'redundant' && snap.net.activeActive) ? 'Ativo' : down ? 'Fora do ar' : term ? 'Standby' : 'Sem terminação'}
         </Badge>
       </div>
       <div className="circuit-row"><span>Velocidade contratada</span><b className="mono">{S().fmtMbps(plan.mbps)}</b></div>

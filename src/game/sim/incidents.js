@@ -200,6 +200,7 @@ DCT.sim.incidents = (function () {
         return (ent.type === 'mmf' ? 'Transceiver óptico com falha' : 'Cabo com defeito') + ' — ' + ent.name + ' (' + DCT.sim.dcim.cableLabel(state, ent) + ')';
       }
       if (inc.kind === 'pdu_trip') t = 'Disjuntor da PDU-' + inc.feed + ' desarmou';
+      if (inc.kind === 'isp_outage' && inc.carrier) t = 'Rompimento de fibra da ' + inc.carrier + ' (circuito ' + (inc.circuit === 'redundant' ? 'redundante' : 'principal') + ')';
       if (inc.kind === 'memory_ce') t = 'Alerta preditivo: erros ECC corrigíveis no DIMM ' + (inc.dimm || 'A1');
       if (inc.kind === 'disk_failure' && inc.osd) t = 'Falha de disco (OSD do Ceph)';
       if (inc.kind === 'vm_crash') {
@@ -279,7 +280,7 @@ DCT.sim.incidents = (function () {
       state.incidents.unshift(inc);
       if (targetId) api.refreshEntity(state, targetId);
       DCT.sim.dcim.onIncident(state, inc, 'open');
-      const impact = inc.osd ? 'OSD fora: o Ceph recria as réplicas nos outros hosts; os clientes não são afetados' : k.impact;
+      const impact = inc.osd ? 'OSD fora: o Ceph recria as réplicas nos outros hosts; os clientes não são afetados' : inc.kind === 'isp_outage' && inc.circuit === 'redundant' ? 'Link redundante fora do ar: sem failover até o reparo' : k.impact;
       DCT.log(state, k.auto ? 'warn' : 'error', 'INCIDENTE: ' + api.title(state, inc) + '. ' + impact + '.');
       return inc;
     },
@@ -289,7 +290,16 @@ DCT.sim.incidents = (function () {
       inc.resolvedAt = state.time.hour;
       const ent = inc.targetId ? DCT.sim.infra.entityById(state, inc.targetId) : null;
       if (ent && !api.activeOn(state, ent.id).length) ent.ageHours = Math.floor(ent.ageHours / 2);
-      if (inc.kind === 'isp_outage') state.isp.up = true;
+      if (inc.kind === 'isp_outage') {
+        if (inc.circuit === 'redundant') state.isp.up2 = true; else state.isp.up = true;
+        // Crédito de SLA: a operadora devolve parte da mensalidade pelas horas fora (10× o pró-rata, até 30%)
+        const N = DCT.sim.network, role = inc.circuit === 'redundant' ? 'redundant' : 'primary';
+        if (state.isp.plan !== 'none') {
+          const monthly = N.planPrice(state, role) * (role === 'redundant' ? DCT.config.REDUNDANT_LINK_RATE : 1);
+          const credit = Math.round(Math.min(monthly * 0.3, (monthly / 720) * 10 * Math.max(1, state.time.hour - inc.openedAt)));
+          if (credit > 0) { DCT.sim.economy.revenue(state, 'Créditos de SLA', credit); DCT.log(state, 'info', N.providerName(state, role) + ' creditou ' + U.fmtMoney(credit) + ' pela quebra de SLA (' + N.carrier(state, role).sla + '% contratado).'); }
+        }
+      }
       if (inc.kind === 'power_outage') state.power.utilityUp = true;
       if (inc.autoMaint) { const d = DCT.sim.infra.deviceById(state, inc.targetId); if (d && d.maint) { delete d.maint; DCT.log(state, 'info', d.name + ' saiu do modo de manutenção após o reparo.'); } }
       if (inc.targetId) api.refreshEntity(state, inc.targetId);
@@ -550,10 +560,20 @@ DCT.sim.incidents = (function () {
         if (ports.length && U.chance(1 / (24 * 300))) api.open(state, 'port_errdisable', sw.id, { iface: U.pick(ports).name });
       }
 
-      if (state.isp.plan !== 'none' && state.isp.up && U.chance(KINDS.isp_outage.rate)) {
+      const N = DCT.sim.network;
+      const ispDur = (role) => Math.max(1, Math.round(U.randInt(...KINDS.isp_outage.duration) * N.carrier(state, role).mttr));
+      if (state.isp.plan !== 'none' && state.isp.up && U.chance(KINDS.isp_outage.rate * N.outageMult(state, 'primary'))) {
         state.isp.up = false;
-        api.open(state, 'isp_outage', null, { autoEndsAt: h + U.randInt(...KINDS.isp_outage.duration) });
-        if (state.isp.redundant) DCT.log(state, 'info', 'Failover automático: o tráfego seguiu pelo link redundante.');
+        api.open(state, 'isp_outage', null, { circuit: 'primary', carrier: N.providerName(state, 'primary'), autoEndsAt: h + ispDur('primary') });
+        if (N.sameCarrier(state) && state.isp.up2 !== false && U.chance(0.6)) {
+          state.isp.up2 = false;
+          api.open(state, 'isp_outage', null, { circuit: 'redundant', carrier: N.providerName(state, 'redundant'), common: true, autoEndsAt: h + ispDur('redundant') });
+          DCT.log(state, 'error', 'A falha foi no backbone da ' + N.providerName(state, 'primary') + ': como os dois circuitos são dela, o redundante caiu junto.');
+        } else if (state.isp.redundant && state.isp.up2 !== false) DCT.log(state, 'info', 'Failover automático: o tráfego seguiu pelo link redundante (' + N.providerName(state, 'redundant') + ').');
+      }
+      if (state.isp.plan !== 'none' && state.isp.redundant && state.isp.up2 !== false && U.chance(KINDS.isp_outage.rate * N.outageMult(state, 'redundant'))) {
+        state.isp.up2 = false;
+        api.open(state, 'isp_outage', null, { circuit: 'redundant', carrier: N.providerName(state, 'redundant'), autoEndsAt: h + ispDur('redundant') });
       }
       if (state.power.utilityUp && state.floor.length && U.chance(KINDS.power_outage.rate)) {
         api.utilityOutage(state, U.randInt(...KINDS.power_outage.duration));

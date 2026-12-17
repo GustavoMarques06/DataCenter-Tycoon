@@ -230,7 +230,7 @@ function Interfaces({ state, snap, dev }) {
                 <td><span className={'if-dot t-' + tone} /> <span className="mono">{i.name}</span></td>
                 <td className="muted small">{i.label}</td>
                 <td className="small">
-                  {circuit ? <span className="c-blue">WAN · {circuit === 'primary' ? DCT.data.dcim.providers.primary : DCT.data.dcim.providers.redundant}</span>
+                  {circuit ? <span className="c-blue">WAN · {DCT.sim.network.providerName(state, circuit)}</span>
                     : peer ? <button className="link" onClick={() => ui.select(peer.dev)}>{D.endLabel(state, peer)}</button>
                     : <span className="muted">—</span>}
                   {ip && <div className="mono muted">{ip.address}/{ip.len}</div>}

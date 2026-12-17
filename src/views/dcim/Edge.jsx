@@ -8,7 +8,7 @@ import { U } from '../../ui/helpers';
 import { Panel, Badge } from '../../components/common';
 import { TimeChart } from '../../components/charts';
 import Dci from './Dci';
-import { Fingerprint, Globe, Route, Timer, ArrowRightLeft, BookOpen, Network } from 'lucide-react';
+import { Fingerprint, Globe, Route, Timer, ArrowRightLeft, BookOpen, Network, ShieldCheck, ShieldAlert, Waypoints, SquareTerminal } from 'lucide-react';
 
 const B = () => DCT.sim.bgp;
 const fmt = (m) => DCT.sim.dcim.fmtMbps(Math.round(m));
@@ -17,7 +17,8 @@ const Learn = ({ id, children }) => <button className="eg-learn" onClick={() => 
 
 function Sessions({ state, snap }) {
   const net = snap.net, asn = B().asn(state), ix = B().ix(state);
-  const P = DCT.data.dcim.providers;
+  const N = DCT.sim.network;
+  const P = { primary: N.providerName(state, 'primary') + ' · AS' + N.carrier(state, 'primary').asn, redundant: N.providerName(state, 'redundant') + ' · AS' + N.carrier(state, 'redundant').asn };
   const rows = [];
   if (state.isp.plan !== 'none') {
     const pUp = state.isp.up && !(state.security && state.security.suspended);
@@ -48,6 +49,67 @@ function Sessions({ state, snap }) {
   );
 }
 
+/** Mapa de AS-path: você → operadoras / PTT → redes de destino. */
+function RouteMap({ state, snap, sel, onSel }) {
+  const paths = B().paths(state, snap);
+  const asn = B().asn(state), ix = B().ix(state), N = DCT.sim.network, has = state.isp.plan !== 'none';
+  const W = 900, H = 40 + paths.length * 44;
+  const meY = H / 2, midX = 360, dX = 640;
+  const mids = [];
+  if (has) mids.push({ id: 'p', label: N.providerName(state, 'primary'), sub: 'AS' + N.carrier(state, 'primary').asn + ' · trânsito', color: N.carrier(state, 'primary').color, up: snap.net.internetUp && snap.net.activeCircuit === 'primary' || snap.net.activeActive });
+  if (has && state.isp.redundant) mids.push({ id: 'r', label: N.providerName(state, 'redundant'), sub: 'AS' + N.carrier(state, 'redundant').asn + ' · trânsito', color: N.carrier(state, 'redundant').color, up: snap.net.activeCircuit === 'redundant' || snap.net.activeActive });
+  if (ix) mids.push({ id: 'ix', label: ix.name, sub: 'route servers', color: '#00a888', up: snap.edge.ixUp });
+  const midY = (i) => (mids.length === 1 ? meY : 50 + i * ((H - 100) / Math.max(1, mids.length - 1)));
+  const midOf = (p) => (p.via === 'ix' ? mids.findIndex((m) => m.id === 'ix') : mids.findIndex((m) => m.id === (snap.net.activeCircuit === 'redundant' ? 'r' : 'p')));
+  const curve = (x1, y1, x2, y2) => 'M' + x1 + ' ' + y1 + ' C' + (x1 + x2) / 2 + ' ' + y1 + ' ' + (x1 + x2) / 2 + ' ' + y2 + ' ' + x2 + ' ' + y2;
+  return (
+    <svg viewBox={'0 0 ' + W + ' ' + H} className="rm-svg">
+      {mids.map((m, i) => <path key={m.id} d={curve(150, meY, midX - 70, midY(i))} className={'rm-l' + (m.up ? ' up' : '')} style={{ stroke: m.color }} />)}
+      {paths.map((p, k) => {
+        const mi = midOf(p), y = 30 + k * 44;
+        if (mi < 0) return null;
+        return <path key={p.d.id} d={curve(midX + 70, midY(mi), dX, y)} className={'rm-l thin' + (p.up ? ' up' : '') + (sel === p.d.id ? ' sel' : '')} style={{ stroke: mids[mi].color }} />;
+      })}
+      <g className="rm-me" transform={'translate(20 ' + (meY - 26) + ')'}>
+        <rect width="130" height="52" rx="10" />
+        <text x="12" y="22" className="t">{asn ? 'AS' + asn.asn : 'Sem ASN'}</text>
+        <text x="12" y="40" className="s">{asn ? asn.prefix4 : 'IPs da operadora'}</text>
+      </g>
+      {mids.map((m, i) => (
+        <g key={m.id} className={'rm-mid' + (m.up ? '' : ' down')} transform={'translate(' + (midX - 70) + ' ' + (midY(i) - 22) + ')'}>
+          <rect width="140" height="44" rx="8" style={{ stroke: m.color }} />
+          <rect width="6" height="44" rx="3" style={{ fill: m.color }} />
+          <text x="14" y="19" className="t">{m.label}</text>
+          <text x="14" y="34" className="s">{m.sub}</text>
+        </g>
+      ))}
+      {paths.map((p, k) => (
+        <g key={p.d.id} className={'rm-dst' + (p.up ? '' : ' down') + (sel === p.d.id ? ' sel' : '')} transform={'translate(' + dX + ' ' + (30 + k * 44 - 17) + ')'} onClick={() => onSel(p.d.id)}>
+          <rect width="250" height="34" rx="7" />
+          <text x="10" y="15" className="t">{p.d.name} <tspan className="s">AS{p.d.asn}</tspan></text>
+          <text x="10" y="28" className="s">{p.path.map((x) => x.asn).join(' ') }{p.up ? ' · ' + U.fmtNum(p.ms, 1) + ' ms' : ' · sem rota'}</text>
+          <text x="240" y="21" textAnchor="end" className={'v ' + p.via}>{p.via === 'ix' ? 'PTT' : 'trânsito'}</text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+function Trace({ state, snap, dest }) {
+  const hops = B().traceroute(state, snap, dest);
+  const d = DCT.data.peering.dests.find((x) => x.id === dest);
+  const j = (ms, k) => (ms == null ? '*' : U.fmtNum(Math.max(0.2, ms + ((k * 37 + ms * 13) % 7) / 20), 3).replace(',', '.') + ' ms');
+  return (
+    <pre className="tr-out">
+      <span className="tr-cmd">$ traceroute -A {d.host}</span>{'\n'}
+      traceroute to {d.host} ({d.ip}), 30 hops max, 60 byte packets{'\n'}
+      {hops.map((h, i) => (
+        <span key={i} className={h.lost ? 'tr-lost' : ''}>{String(i + 1).padStart(2)}  {h.lost ? '* * *' : h.host + ' (' + h.ip + ')' + (h.asn ? ' [AS' + h.asn + ']' : '') + '  ' + j(h.ms, 1) + '  ' + j(h.ms, 2) + '  ' + j(h.ms, 3)}{h.note ? '   ← ' + h.note : ''}{'\n'}</span>
+      ))}
+    </pre>
+  );
+}
+
 export default function Edge({ state, snap }) {
   const act = useAct();
   const ui = useUI();
@@ -59,6 +121,8 @@ export default function Edge({ state, snap }) {
   const T = (state.isp.traffic || []).slice(-24 * 7);
   const p95 = B().p95(state);
   const confirm = (title, text, label, fn) => ui.confirm({ title, text, confirmLabel: label, onConfirm: () => act(fn()) });
+  const [dest, setDest] = useState('google');
+  const hj = B().hijack(state);
 
   return (
     <div className="eg">
@@ -125,6 +189,32 @@ export default function Edge({ state, snap }) {
           <b className="eg-big">{U.fmtNum(e.latency.ms, 1)} ms</b>
           <p className="muted">Pelo trânsito ~{e.latency.transit} ms{cx ? ' · pelo IX ~' + e.latency.ix + ' ms' : ''}. Lojas, bancos e inferência de IA preferem quem responde mais rápido.</p>
         </div>
+
+        <div className={'eg-card' + (hj ? ' bad' : B().roa(state) ? ' on' : '')}>
+          <header>{hj ? <ShieldAlert size={16} /> : <ShieldCheck size={16} />} RPKI e sequestro <Learn id="rpki" /></header>
+          {hj ? (
+            <>
+              <b className="eg-big c-red">Hijack em curso</b>
+              <p className="muted">{hj.by} anuncia o seu {hj.prefix}. Anuncie os /24 mais específicos para retomar o tráfego.</p>
+              <div className="eg-row"><button className="btn primary small" disabled={hj.countered} onClick={() => act(B().counterHijack(state))}>{hj.countered ? 'Anunciado' : 'Anunciar /24'}</button></div>
+            </>
+          ) : (
+            <>
+              <b className="eg-big">{!asn ? '—' : B().roa(state) ? 'ROA válido' : 'Sem ROA'}</b>
+              <p className="muted">{!asn ? 'Com ASN próprio, alguém pode anunciar o seu bloco por engano ou de propósito.' : B().roa(state) ? 'Operadoras que validam rotas descartam anúncios falsos do seu bloco.' : 'Qualquer AS pode anunciar o seu bloco e roubar tráfego. O ROA é grátis no NIC.br.'}</p>
+              {asn && <div className="eg-row"><button className={'btn small' + (B().roa(state) ? '' : ' primary')} onClick={() => act(B().setRoa(state, !B().roa(state)))}>{B().roa(state) ? 'Remover ROA' : 'Criar ROA'}</button></div>}
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="eg-grid rm-grid">
+        <Panel title={<span><Waypoints size={14} /> Mapa de rotas (AS-path)</span>} right={<span className="muted small">Clique num destino para o traceroute</span>}>
+          <RouteMap state={state} snap={snap} sel={dest} onSel={setDest} />
+        </Panel>
+        <Panel title={<span><SquareTerminal size={14} /> Looking glass</span>} right={<select className="tr-sel" value={dest} onChange={(ev) => setDest(ev.target.value)}>{D.dests.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>}>
+          <Trace state={state} snap={snap} dest={dest} />
+        </Panel>
       </div>
 
       <div className="eg-grid">

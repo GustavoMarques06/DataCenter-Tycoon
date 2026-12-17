@@ -115,7 +115,7 @@ DCT.sim.bgp = (function () {
       const sp = DCT.data.cities.sao_paulo;
       const km = geo(C.lat, C.lon, sp.lat, sp.lon);
       const fiber = km * 1.45 / 100; // ~1 ms de ida e volta a cada 100 km de fibra, rota 45% maior que a reta
-      const viaTransit = 4 + fiber + 7; // dois ou três saltos pela operadora até o provedor do usuário
+      const viaTransit = 4 + fiber + 7 + (state.isp && state.isp.plan !== 'none' ? DCT.sim.network.carrier(state, 'primary').lat : 0); // saltos pela operadora até o provedor do usuário
       const viaIx = 3 + fiber + 1.5;
       const s = Math.max(0, Math.min(1, ixShare || 0));
       return { ms: Math.round((viaTransit * (1 - s) + viaIx * s) * 10) / 10, transit: Math.round(viaTransit), ix: Math.round(viaIx) };
@@ -126,6 +126,69 @@ DCT.sim.bgp = (function () {
       const ix = api.ix(state);
       const L = api.latency(state, ix ? 0.5 : 0).ms;
       return (L < 15 ? 1.06 : L < 40 ? 1.02 : 1) * (ix ? 1.04 : 1) * (api.multihomed(state) ? 1.02 : 1);
+    },
+
+    /* ---------- RPKI e sequestro de prefixo ---------- */
+    roa(state) { return !!(state.bgp && state.bgp.roa); },
+    setRoa(state, on) {
+      if (!api.asn(state)) return fail('Registre um ASN primeiro.');
+      state.bgp.roa = !!on;
+      DCT.log(state, 'info', on ? 'ROA criado no RPKI do NIC.br: ' + state.bgp.prefix4 + ' maxLength /24, origem AS' + state.bgp.asn + '. Operadoras que validam rotas (ROV) passam a descartar anúncios falsos do seu bloco.' : 'ROA removido do RPKI.');
+      return ok(on ? 'ROA publicado.' : 'ROA removido.');
+    },
+    /** Sequestro em andamento: { by, until, prefix, f } ou null. */
+    hijack(state) { const j = state.bgp && state.bgp.hijack; return j && state.time.hour < j.until ? j : null; },
+    /** Reação: anunciar os /24 mais específicos (o mais específico ganha na tabela). */
+    counterHijack(state) {
+      const j = api.hijack(state);
+      if (!j) return fail('Não há sequestro em andamento.');
+      if (j.countered) return fail('Os /24 já foram anunciados.');
+      j.countered = true; j.until = Math.min(j.until, state.time.hour + 1); j.f = Math.max(j.f, 0.85);
+      DCT.log(state, 'info', 'Você anunciou ' + state.bgp.prefix4.replace('/22', '/24') + ' e os demais /24 do bloco: mais específicos que o anúncio falso, eles retomam o tráfego em minutos.');
+      return ok('Prefixos mais específicos anunciados.');
+    },
+
+    /* ---------- Mapa de rotas e traceroute ---------- */
+    /** Caminho até cada rede de destino: { d, via, path: [{asn, name}], ms, up }. */
+    paths(state, snap) {
+      const e = snap.edge, net = snap.net, asn = api.asn(state), ix = api.ix(state);
+      const N = DCT.sim.network, has = state.isp.plan !== 'none';
+      const C1 = has ? N.carrier(state, net.activeCircuit === 'redundant' ? 'redundant' : 'primary') : null;
+      const me = asn ? { asn: asn.asn, name: 'Você' } : { asn: C1 ? C1.asn : 0, name: 'Você (IP da ' + (C1 ? C1.name : 'operadora') + ')' };
+      const L = e.latency;
+      return D().dests.map((d, k) => {
+        const viaIx = !!(e.ixUp && d.ix && asn);
+        const path = [me];
+        if (!viaIx && C1) {
+          path.push({ asn: C1.asn, name: C1.name });
+          if (C1.tier === 'Regional') path.push({ asn: 4230, name: 'Embratel' });
+        }
+        path.push({ asn: d.asn, name: d.name });
+        const up = viaIx ? e.ixUp : net.internetUp;
+        const ms = Math.round(((viaIx ? L.ix : L.transit) + (hashName(d.id) % 5) * 0.4) * 10) / 10;
+        return { d, via: viaIx ? 'ix' : 'transit', path, ms, up };
+      });
+    },
+    traceroute(state, snap, destId) {
+      const P = api.paths(state, snap).find((x) => x.d.id === destId);
+      if (!P) return [];
+      const N = DCT.sim.network, net = snap.net;
+      const city = DCT.sim.sites.cityOf(state), code = (DCT.data.cities[city] || { name: 'sp' }).name.normalize('NFD').replace(/[^A-Za-z]/g, '').slice(0, 3).toLowerCase();
+      const edge = net.sourceId ? DCT.sim.infra.deviceById(state, net.sourceId) : null;
+      const hops = [{ host: (edge ? edge.name.toLowerCase() : 'borda') + '.gw', ip: '10.0.0.1', ms: 0.4 }];
+      if (!P.up) return hops.concat([{ host: '* * *', ip: '', ms: null, lost: true }]);
+      const total = P.ms, h = hashName(destId + city);
+      if (P.via === 'ix') {
+        const ix = api.ix(state);
+        hops.push({ host: 'rs1.' + code + '.ix.br', ip: '187.16.' + (h % 200) + '.' + (h % 250), ms: Math.max(0.6, total * 0.35), asn: null, note: ix.name });
+      } else {
+        const C = N.carrier(state, net.activeCircuit === 'redundant' ? 'redundant' : 'primary');
+        hops.push({ host: 'xe-0-1-' + (h % 4) + '.pe0' + (1 + (h % 3)) + '.' + code + '.' + C.domain, ip: '200.' + (h % 230) + '.' + ((h >> 4) % 250) + '.1', ms: total * 0.18, asn: C.asn });
+        hops.push({ host: 'ae' + (2 + (h % 6)) + '.cr0' + (1 + ((h >> 3) % 2)) + '.spo.' + C.domain, ip: '200.' + ((h >> 2) % 230) + '.' + ((h >> 6) % 250) + '.9', ms: total * 0.55, asn: C.asn });
+        if (P.path.length > 3) hops.push({ host: 'ebt-b10-tcore01.spo.embratel.net.br', ip: '200.230.' + (h % 250) + '.17', ms: total * 0.7, asn: 4230 });
+      }
+      hops.push({ host: P.d.host, ip: P.d.ip, ms: total, asn: P.d.asn });
+      return hops.map((x) => (x.ms != null ? Object.assign(x, { ms: Math.round(x.ms * 10) / 10 }) : x));
     },
 
     /* ---------- Hora do site ---------- */
@@ -141,6 +204,19 @@ DCT.sim.bgp = (function () {
         DCT.log(state, 'warn', DCT.sim.sites.logTag(state) + 'Trânsito fora do ar, mas o ' + api.ix(state).name + ' segue entregando o tráfego para as redes do PTT: parte dos clientes continua no ar.');
       }
       if (snap.net.internetUp) state.isp.ixWarned = false;
+      // Sequestro de prefixo: uma vez por hora da empresa (na sede)
+      const A = api.asn(state);
+      if (A && DCT.sim.sites.isHq(state) && !api.hijack(state) && !(state.tutorial && state.tutorial.active) && U.chance(1 / (24 * 140))) {
+        const by = 'AS' + U.pick(D().hijackers);
+        if (api.roa(state) && U.chance(0.85)) {
+          DCT.log(state, 'info', 'RPKI funcionou: ' + by + ' anunciou o seu ' + A.prefix4 + ' e as operadoras com ROV descartaram a rota (RPKI inválido).');
+        } else {
+          const h = state.time.hour;
+          A.hijack = { by, until: h + U.randInt(4, 12), prefix: A.prefix4, f: api.roa(state) ? 0.85 : 0.5, since: h };
+          DCT.log(state, 'error', 'BGP hijack: ' + by + ' está anunciando o seu ' + A.prefix4 + '. Parte da internet manda o tráfego dos seus clientes para lá. Anuncie os /24 mais específicos (DCIM › Internet)' + (api.roa(state) ? '.' : ' e crie um ROA no RPKI.'));
+        }
+      }
+      if (A && A.hijack && state.time.hour >= A.hijack.until && !A.hijack.over) { A.hijack.over = true; DCT.log(state, 'success', 'O anúncio falso do seu prefixo saiu da tabela global.'); }
     },
   };
 

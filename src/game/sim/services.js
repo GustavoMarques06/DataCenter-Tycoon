@@ -102,6 +102,7 @@ function snapshotOf(state) {
     }
   }
   const h = state.time.hour;
+  const hj = DCT.sim.bgp.hijack(state);
   for (const c of state.contracts) {
     const srv = infra.deviceById(state, c.serverId);
     const si = servers[c.serverId];
@@ -123,8 +124,10 @@ function snapshotOf(state) {
       up = bwFactor * si.netFactor * state.power.itFraction;
       if (srv.thermal === 'throttled') up *= cfg.THROTTLE_UPTIME;
       if (mined.has(srv.id)) up *= 0.6;
+      if (hj) up *= hj.f;
       if (c.blip && c.blip.h === h) up *= c.blip.f;
       if (c.blip && c.blip.h === h) { label = c.blip.label; level = 'warn'; }
+      else if (hj && up < 0.999) { label = 'Prefixo sequestrado por ' + hj.by + ' (BGP hijack)'; level = 'warn'; }
       else if (mig && up >= 0.999) { label = 'Migrando a quente → ' + infra.deviceById(state, mig.to).name; level = 'ok'; }
       else if (up >= 0.999) { label = 'Online'; level = 'ok'; }
       else { label = congestion > 1 ? (hostileMbps > 0 ? 'Link saturado por ataque' : 'Rede congestionada') : mined.has(srv.id) ? 'Host invadido: minerador roubando CPU' : si.netFactor < 1 ? 'Uplink/porta saturados' : state.power.itFraction < 1 ? 'Bateria da UPS esgotando' : 'Desempenho reduzido'; level = 'warn'; }

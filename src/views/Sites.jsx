@@ -10,6 +10,7 @@ import { useAct, useUI } from '../ui/UIContext';
 import { U } from '../ui/helpers';
 import Globe from '../components/Globe';
 import { CompanyLogo } from '../components/CompanyIdentity';
+import { sceneOf, drawMountains, drawLandmark, drawPalmSilhouette } from '../ui/cityScene';
 import {
   Earth, MapPin, Route, Thermometer, Snowflake, Zap, Landmark, Signal, PlugZap, Search, CircleCheck, CircleAlert, Lock, FlagTriangleRight, X, Users, HardHat, Building2, ArrowRightLeft, Maximize2,
 } from 'lucide-react';
@@ -24,6 +25,34 @@ function sunAt(hour) {
   const doy = (p.month - 1) * 30.4 + p.day;
   const utc = (p.hh + 3) % 24;
   return { lon: ((12 - utc) * 15 + 540) % 360 - 180, lat: 23.44 * Math.sin((2 * Math.PI * (doy - 80)) / 365) };
+}
+
+/** Ilustração da cidade: céu, serra, prédios e o marco (canvas desenhado à mão). */
+function CityArt({ id }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const cv = ref.current; if (!cv) return;
+    const dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 340, H = 96;
+    cv.width = W * dpr; cv.height = H * dpr;
+    const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const c = CT[id], sc = sceneOf(id);
+    const sky = { tropical: ['#1e5f8f', '#f0b46a'], cold: ['#2b3d57', '#9fb4c9'], arid: ['#3b5d86', '#e8b97a'], savanna: ['#355c84', '#e3a866'], temperate: ['#26476e', '#c99a7a'] }[sc.biome];
+    const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, sky[0]); g.addColorStop(1, sky[1]); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.fillStyle = 'rgba(255,240,200,.85)'; x.beginPath(); x.arc(W * 0.16, H * 0.3, 9, 0, 7); x.fill();
+    const base = H - 14;
+    const seed = [...id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 99991, 7);
+    if (sc.mountains) drawMountains(x, W, base, sc.mountains === 2 ? 1 : 1, ['rgba(40,60,90,.75)', 'rgba(50,72,104,.85)'], sc.snowcap, seed);
+    const col = '#15202e';
+    let px = -10, k = 0;
+    const dens = [0.5, 0.5, 0.8, 1.1][sc.dense] || 0.8;
+    while (px < W + 10) { const r = ((seed * 31 + k * 977) % 1000) / 1000; const w = 10 + r * 22, h = (8 + ((k * 37 + seed) % 30)) * dens; x.fillStyle = k % 2 ? '#1b2838' : col; x.fillRect(px, base - h, w, h); px += w + 2; k++; }
+    if (sc.landmark) drawLandmark(x, sc.landmark, W * 0.66, base, 0.55, col, false);
+    if (sc.biome === 'tropical') for (let i = 0; i < 4; i++) drawPalmSilhouette(x, W * (0.08 + i * 0.26), base + 2, 22 + (i % 2) * 6, col);
+    const sea = (DCT.data.cables || {})[id];
+    x.fillStyle = sea ? '#123a5a' : '#1f2a1a'; x.fillRect(0, base, W, H - base);
+    if (sea) { x.fillStyle = 'rgba(255,255,255,.18)'; for (let i = 0; i < 14; i++) x.fillRect((i * 53 + seed) % W, base + 4 + (i % 3) * 3, 10, 1); }
+  }, [id]);
+  return <canvas ref={ref} className="st-art" />;
 }
 
 function Bars({ n, max = 5 }) {
@@ -86,6 +115,24 @@ function CityActions({ state, id }) {
   );
 }
 
+/** Conectividade e energia da cidade: operadoras, PTT, cabos submarinos e matriz elétrica. */
+function CityNet({ id }) {
+  const c = CT[id];
+  const N = DCT.sim.network;
+  const cars = N.carriersAt(null, id).map((k) => DCT.data.carriers.list[k]);
+  const ix = DCT.data.peering.ix[id];
+  const cables = (DCT.data.cables || {})[id] || [];
+  const mix = (DCT.data.energyMix || {})[c.country];
+  return (
+    <div className="st-net">
+      <div className="st-net-row"><span>Operadoras</span><div className="st-chips">{cars.map((x) => <i key={x.asn} style={{ '--cc': x.color }} title={x.tier + ' · SLA ' + x.sla + '%'}>{x.name} <small>AS{x.asn}</small></i>)}</div></div>
+      <div className="st-net-row"><span>PTT</span><b>{ix ? ix.name + ' · ' + U.fmtNum(ix.members) + ' redes' : 'sem ponto de troca local'}</b></div>
+      {cables.length > 0 && <div className="st-net-row"><span>Cabos submarinos</span><div className="st-chips sea">{cables.map((x) => <i key={x}>{x}</i>)}</div></div>}
+      {mix && <div className="st-net-row"><span>Matriz elétrica</span><div className="st-mix"><b>{mix[0]}</b><div className="st-mix-bar"><i style={{ width: mix[1] * 100 + '%' }} /></div><small>{Math.round(mix[1] * 100)}% renovável</small></div></div>}
+    </div>
+  );
+}
+
 function CityCard({ state, id, onClose }) {
   const c = CT[id];
   const hq = S.hq(state);
@@ -111,6 +158,7 @@ function CityCard({ state, id, onClose }) {
         {tag}
         <button className="icon-btn st-close" onClick={onClose} title="Fechar"><X size={15} /></button>
       </header>
+      <CityArt id={id} />
       <p className="ev-desc">{c.note}</p>
       <div className="st-facts">
         {!isHq && <div><span><Route size={12} /> Distância da sede</span><b>{U.fmtNum(S.distanceKm(hq, id))} km</b></div>}
@@ -122,6 +170,7 @@ function CityCard({ state, id, onClose }) {
         <div><span><Earth size={12} /> Conectividade</span><Bars n={c.conn} /></div>
         <div><span><PlugZap size={12} /> Rede elétrica</span><Bars n={c.grid} /></div>
       </div>
+      <CityNet id={id} />
       {strong.length > 0 && (
         <div className="st-demand"><Users size={12} /> Procura forte: {strong.map(([t]) => <span key={t}>{TYPES[t] ? TYPES[t].label : t}</span>)}</div>
       )}

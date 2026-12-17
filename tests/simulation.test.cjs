@@ -2882,5 +2882,51 @@ test('Capacidade: amostra diária e previsão de esgotamento', () => {
   eq(DCT.sim.capacity.slope([[0, 1], [1, 3], [2, 5]]), 2);
 });
 
+test('Operadoras: disponibilidade por cidade, burst 95º percentil e circuito redundante independente', () => {
+  const DCT = loadGame();
+  const N = DCT.sim.network;
+  const { s, must } = basicSetup(DCT, { money: 1e7 });
+  const at = N.carriersAt(s);
+  assert(at.includes('embratel') && !at.includes('telstra'), JSON.stringify(at));
+  assert(!N.setCarrier(s, 'primary', 'telstra').ok, 'Telstra não atende o Brasil');
+  must(N.setCarrier(s, 'primary', 'vivo'));
+  eq(N.providerName(s, 'primary'), 'Vivo Empresas');
+  const flat = N.bill(s).total;
+  eq(flat, N.planPrice(s, 'primary'));
+  must(N.setBilling(s, 'burst'));
+  const b = N.bill(s);
+  assert(b.base < flat && b.commitMbps === 30, JSON.stringify(b));
+  must(N.setRedundant(s, true));
+  assert(N.sameCarrier(s), 'padrão do redundante: a 2ª operadora da cidade (Vivo)');
+  must(N.setCarrier(s, 'redundant', 'tim'));
+  assert(!N.sameCarrier(s));
+  must(N.setCarrier(s, 'redundant', 'vivo'));
+  assert(N.sameCarrier(s), 'mesma operadora nos dois circuitos');
+  s.isp.up = false; s.isp.up2 = false;
+  assert(!DCT.sim.snapshot(s).net.internetUp, 'falha de modo comum derruba os dois');
+  s.isp.up2 = true;
+  assert(DCT.sim.snapshot(s).net.internetUp, 'o redundante segura sozinho');
+});
+
+test('RPKI: ROA exige ASN e contra-anúncio de /24 encerra o sequestro', () => {
+  const DCT = loadGame();
+  const B = DCT.sim.bgp;
+  const { s } = basicSetup(DCT, { money: 1e7 });
+  assert(!B.setRoa(s, true).ok, 'sem ASN não há ROA');
+  s.level = 2;
+  assert(B.registerAsn(s).ok);
+  assert(B.setRoa(s, true).ok && B.roa(s));
+  assert(!B.counterHijack(s).ok, 'nada a combater');
+  s.bgp.hijack = { asn: 64666, until: s.time.hour + 24, f: 0.5 };
+  assert(B.hijack(s), 'sequestro ativo');
+  assert(B.counterHijack(s).ok);
+  assert(B.hijack(s).until <= s.time.hour + 1, 'termina em até 1 h');
+  const snap = DCT.sim.snapshot(s);
+  const P = B.paths(s, snap);
+  assert(P.length >= 6 && P.every((p) => p.path.length >= 2), 'caminhos AS');
+  const T = B.traceroute(s, snap, P[0].d.id);
+  assert(T.length >= 2 && T[T.length - 1].host === P[0].d.host, JSON.stringify(T));
+});
+
 console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');
 process.exit(failed ? 1 : 0);
