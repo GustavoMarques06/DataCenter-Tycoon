@@ -94,3 +94,24 @@ export function ConfirmModal({ title, text, confirmLabel = 'Confirmar', danger, 
     </Modal>
   );
 }
+
+const KEYS = [
+  ['Jogo', [['Espaço', 'Pausar / continuar'], ['1 · 2 · 3', 'Velocidade'], ['Ctrl + S', 'Salvar'], ['Esc', 'Fechar / voltar ao mapa'], ['?', 'Esta lista']]],
+  ['Telas', [['I', 'Problemas (incidentes)'], ['N', 'Negócio (contratos)'], ['O', 'Escritório'], ['P', 'Prédio por fora'], ['M', 'Mapa do data center']]],
+  ['Mapa', [['H', 'Mapa de calor'], ['Q · E', 'Girar a sala'], ['+ · −', 'Zoom'], ['F', 'Enquadrar a sala'], ['C', 'Modo cinema']]],
+];
+export function HelpModal({ onClose }) {
+  useEffect(() => { const k = (e) => { if (e.key === 'Escape' || e.key === '?') { e.preventDefault(); e.stopImmediatePropagation(); onClose(); } }; window.addEventListener('keydown', k, true); return () => window.removeEventListener('keydown', k, true); }, [onClose]);
+  return (
+    <Modal title="Atalhos de teclado" onClose={onClose} actions={<button className="btn primary" onClick={onClose}>Fechar</button>}>
+      <div className="keys-grid">
+        {KEYS.map(([g, list]) => (
+          <div key={g} className="keys-col">
+            <h4>{g}</h4>
+            {list.map(([k, d]) => <div key={k} className="keys-row"><kbd>{k}</kbd><span>{d}</span></div>)}
+          </div>
+        ))}
+      </div>
+    </Modal>
+  );
+}

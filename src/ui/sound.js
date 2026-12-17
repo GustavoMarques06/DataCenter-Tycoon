@@ -8,6 +8,7 @@
  *   log da simulação; ações do jogador tocam a partir de useAct().
  */
 import DCT from '../game';
+import { setting } from './settings';
 
 const BASE = import.meta.env.BASE_URL + 'sounds/';
 const VOLUME = { click: 0.35, toggle: 0.3, success: 0.45, error: 0.45, place: 0.5, incident: 0.5, alert: 0.55, objective: 0.5 };
@@ -20,14 +21,14 @@ let muted = (() => { try { return localStorage.getItem(MUTE_KEY) === '1'; } catc
 const listeners = new Set();
 
 export function play(name) {
-  if (muted || !VOLUME[name]) return;
+  if (muted || !VOLUME[name] || !(setting('sfx') > 0)) return;
   const now = performance.now();
   if (now - (lastPlayed[name] || 0) < MIN_GAP_MS) return;
   lastPlayed[name] = now;
   if (!cache[name]) cache[name] = new Audio(BASE + name + '.wav');
   // Clona para permitir sobreposição do mesmo efeito.
   const a = cache[name].cloneNode();
-  a.volume = VOLUME[name];
+  a.volume = Math.min(1, VOLUME[name] * setting('sfx'));
   a.play().catch(() => { /* navegador bloqueou áudio antes de interação */ });
 }
 

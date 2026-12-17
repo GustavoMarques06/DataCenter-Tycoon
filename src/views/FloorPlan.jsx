@@ -4,6 +4,7 @@
  * Clique seleciona o equipamento; no modo construção posiciona o item do estoque.
  */
 import { useEffect, useRef, useState } from 'react';
+import { setting } from '../ui/settings';
 import DCT from '../game';
 import { useGame } from '../ui/useGame';
 import { useUI, useAct } from '../ui/UIContext';
@@ -17,7 +18,6 @@ import { Palette, Check, Film, Cctv, MousePointer2, Flame, RotateCcw, RotateCw, 
 // Câmera sobrevive à troca de tela
 let camStore = null;
 let camAnim = null; // alvo de transição suave { zoom, px, py }
-const reducedMotion = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- Modo cinema ----------
    A câmera se dirige sozinha: escolhe um plano (visão geral, um rack, alguém da
@@ -208,7 +208,7 @@ export default function FloorPlan() {
   useEffect(() => ambientEnter(), []);
   ambientLevel(snap.supplyKW ? snap.totalKW / snap.supplyKW : 0);
 
-  live.current = { state, snap, opts: { hover: hover && hover.tile, hoverId: hover && hover.id, selection: ui.selection, buildModel: ui.buildModel, heatmap: ui.heatmap, reduced: reducedMotion } };
+  live.current = { state, snap, opts: { hover: hover && hover.tile, hoverId: hover && hover.id, selection: ui.selection, buildModel: ui.buildModel, heatmap: ui.heatmap, reduced: setting('reduceMotion') } };
 
   // Câmera inicial enquadrando a sala (e de novo quando a sala muda de tamanho)
   useEffect(() => {

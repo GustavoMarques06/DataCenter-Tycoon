@@ -13,7 +13,8 @@ import Sheet from './components/Sheet';
 import DetailsPanel from './components/DetailsPanel';
 import Tutorial from './components/Tutorial';
 import SaveManager from './components/SaveManager';
-import { Toasts, WelcomeModal, GameOverModal, ConfirmModal } from './components/Overlays';
+import { Toasts, WelcomeModal, GameOverModal, ConfirmModal, HelpModal } from './components/Overlays';
+import { setting, onSettings } from './ui/settings';
 import Dashboard from './views/Dashboard';
 import FloorPlan from './views/FloorPlan';
 import Shop from './views/Shop';
@@ -33,6 +34,8 @@ import WinDesktop from './views/WinDesktop';
 import Office from './views/Office';
 import Exterior from './views/Exterior';
 
+/** Atalhos de tela (H liga o mapa de calor). */
+const GO = { i: 'incidents', n: 'contracts', o: 'office', p: 'exterior', m: 'floor', h: 'floor' };
 const VIEW_COMPONENTS = { office: Office, exterior: Exterior, dashboard: Dashboard, floor: FloorPlan, shop: Shop, contracts: Contracts, incidents: Incidents, finance: Finance, dcim: Dcim, terminal: Terminal, company: Company, virt: Virtualization, market: Market, research: Research, events: Events, security: Security, sites: Sites };
 
 export default function App({ isNew }) {
@@ -114,6 +117,16 @@ export default function App({ isNew }) {
 
   // Falência
   useEffect(() => DCT.bus.on('gameover', () => setModal({ type: 'gameover' })), []);
+  useEffect(() => DCT.bus.on('help', () => setModal({ type: 'help' })), []);
+
+  // Pausa ao sair da aba (opcional) e classe de "menos animação"
+  useEffect(() => {
+    const onVis = () => { if (document.hidden && setting('pauseOnBlur') && !DCT.engine.paused) DCT.engine.togglePause(); };
+    document.addEventListener('visibilitychange', onVis);
+    const rm = () => document.body.classList.toggle('reduce-motion', !!setting('reduceMotion'));
+    rm(); const off = onSettings(rm);
+    return () => { document.removeEventListener('visibilitychange', onVis); off(); };
+  }, []);
 
   // Salva ao fechar a aba
   useEffect(() => {
@@ -130,6 +143,13 @@ export default function App({ isNew }) {
       if (e.target.closest('select, textarea, input:not([type=checkbox]):not([type=radio])')) return;
       if (e.code === 'Space') { e.preventDefault(); play('toggle'); DCT.engine.togglePause(); }
       else if (e.key === '1' || e.key === '2' || e.key === '3') { play('toggle'); DCT.engine.setSpeed(Number(e.key) - 1); }
+      else if (e.key === '?') { if (!document.querySelector('.modal')) setModal({ type: 'help' }); }
+      else if (!e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('.modal, .wd-screen') && GO[e.key.toLowerCase()]) {
+        const k = e.key.toLowerCase();
+        if (k === 'h') { if (viewRef.current !== 'floor') setView('floor'); setHeatmap((v) => !v); }
+        else setView(GO[k]);
+        play('click');
+      }
       else if (e.key === 'Escape') {
         if (document.querySelector('.modal, .wd-screen')) return;
         if (viewRef.current !== 'floor' && !selectionRef.current && !buildModelRef.current) { setView('floor'); return; }
@@ -179,6 +199,7 @@ export default function App({ isNew }) {
       {modal?.type === 'gameover' && <GameOverModal onNewGame={newGame} onLoad={openSaves} />}
       {modal?.type === 'saves' && <SaveManager onClose={() => setModal(DCT.engine.state.gameOver ? { type: 'gameover' } : null)} onLoaded={applyLoaded} toast={toast} />}
       {modal?.type === 'confirm' && <ConfirmModal {...modal} onClose={closeModal} />}
+      {modal?.type === 'help' && <HelpModal onClose={closeModal} />}
     </UIContext.Provider>
   );
 }

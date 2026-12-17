@@ -3,7 +3,8 @@
  * histórico completo (com filtro) por cima da tela, sem roubar espaço do jogo.
  */
 import { useEffect, useState } from 'react';
-import { ChevronUp, ChevronDown, ScrollText } from 'lucide-react';
+import { ChevronUp, ChevronDown, ScrollText, ArrowRight } from 'lucide-react';
+import { useUI } from '../ui/UIContext';
 import { useGame } from '../ui/useGame';
 import { U } from '../ui/helpers';
 
@@ -13,7 +14,22 @@ const FILTERS = [
   { id: 'problems', label: 'Problemas', test: (e) => e.level === 'warn' || e.level === 'error' },
 ];
 
+/** Para onde cada notícia leva (a primeira regra que bater). */
+const ROUTES = [
+  [/DDoS|ataque|invadido|minerador|botnet|vulnerab|boletim/i, 'security', 'Segurança'],
+  [/^INCIDENTE|incidente|reparo|consert|falha|queimou|travou/i, 'incidents', 'Problemas'],
+  [/BLACKOUT|gerador|nobreak|energia|concession/i, 'dashboard', 'Painel'],
+  [/SLA|contrato|cliente|proposta|renov|fechou com|não esperou/i, 'contracts', 'Contratos'],
+  [/aumento|demiss|férias|curso|contrat(ou|ado)|Conquista|Objetivo|Tier IV|IPO|ação|comprada|Inaugura/i, 'company', 'Empresa'],
+  [/pico|Black Friday|Natal|Copa|Eleiç/i, 'events', 'Eventos'],
+  [/pesquisa|tecnologia/i, 'research', 'Tecnologia'],
+  [/obra|site|cidade/i, 'sites', 'Sites'],
+  [/pagamento|multa|empréstimo|saldo|FALÊNCIA/i, 'finance', 'Finanças'],
+];
+const routeOf = (msg) => ROUTES.find(([re]) => re.test(msg));
+
 export default function EventLog() {
+  const ui = useUI();
   const { state } = useGame();
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState('important');
@@ -48,6 +64,7 @@ export default function EventLog() {
               <li key={i + ':' + e.h} className={'lvl-' + e.level}>
                 <time>{U.fmtDate(e.h)}</time>
                 <span>{e.msg}</span>
+                {(() => { const r = routeOf(e.msg); return r ? <button className="el-go" onClick={() => { ui.setView(r[1]); setOpen(false); }} title={'Abrir ' + r[2]}>{r[2]}<ArrowRight size={12} /></button> : null; })()}
               </li>
             ))}
             {!list.length && <li className="muted">Nada por aqui.</li>}

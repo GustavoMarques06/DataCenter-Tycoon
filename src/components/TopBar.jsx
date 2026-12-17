@@ -4,8 +4,9 @@ import { useUI } from '../ui/UIContext';
 import { U, CFG, POWER_MODE, tempTone } from '../ui/helpers';
 import { Meter } from './common';
 import { CompanyLogo } from './CompanyIdentity';
-import { useEffect, useState } from 'react';
-import { Pause, Play, FastForward, ChevronsRight, Save, FolderOpen, FilePlus, Volume2, VolumeX, Building2, HardHat, Zap, Thermometer, TriangleAlert, Siren, Sun, Cloud, CloudRain, CloudLightning, ThermometerSun, Snowflake } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Pause, Play, FastForward, ChevronsRight, Save, FolderOpen, FilePlus, Volume2, VolumeX, Building2, HardHat, Zap, Thermometer, TriangleAlert, Siren, Sun, Cloud, CloudRain, CloudLightning, ThermometerSun, Snowflake, Settings, Keyboard } from 'lucide-react';
+import { getSettings, setSetting, onSettings, AUTOSAVE_OPTS } from '../ui/settings';
 import { play, isMuted, setMuted, onMuteChange } from '../ui/sound';
 
 const SPEED_ICONS = [Play, FastForward, ChevronsRight];
@@ -17,6 +18,57 @@ function MuteButton() {
     <button className="icon-btn" onClick={() => { setMuted(!muted); if (muted) play('toggle'); }} title={muted ? 'Ativar sons' : 'Silenciar sons'}>
       {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
     </button>
+  );
+}
+
+/** Configurações: volumes, clima, animações, pausa automática e autosave. */
+function SettingsButton() {
+  const [open, setOpen] = useState(false);
+  const [cfg, setCfg] = useState(getSettings());
+  const ref = useRef(null);
+  useEffect(() => onSettings(setCfg), []);
+  useEffect(() => {
+    if (!open) return undefined;
+    const out = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
+    window.addEventListener('pointerdown', out); window.addEventListener('keydown', esc, true);
+    return () => { window.removeEventListener('pointerdown', out); window.removeEventListener('keydown', esc, true); };
+  }, [open]);
+  const vol = (k, label) => (
+    <label className="set-row">
+      <span>{label}</span>
+      <input type="range" min="0" max="100" step="5" value={Math.round(cfg[k] * 100)} onChange={(e) => setSetting(k, Number(e.target.value) / 100)} onPointerUp={() => k === 'sfx' && play('click')} />
+      <em>{Math.round(cfg[k] * 100)}%</em>
+    </label>
+  );
+  const chk = (k, label, hint) => (
+    <label className="set-row chk" title={hint}>
+      <input type="checkbox" checked={!!cfg[k]} onChange={(e) => setSetting(k, e.target.checked)} />
+      <span>{label}{hint && <small>{hint}</small>}</span>
+    </label>
+  );
+  return (
+    <div className="set-wrap" ref={ref}>
+      <button className={'icon-btn' + (open ? ' on' : '')} onClick={() => setOpen(!open)} title="Configurações"><Settings size={16} /></button>
+      {open && (
+        <div className="set-pop" role="dialog" aria-label="Configurações">
+          <h4>Som</h4>
+          {vol('sfx', 'Efeitos')}
+          {vol('ambient', 'Ambiente da sala')}
+          <h4>Jogo</h4>
+          {chk('weatherFx', 'Clima afeta a operação', 'Calor pesa no ar-condicionado, tempestade derruba a energia.')}
+          {chk('pauseOnBlur', 'Pausar ao sair da aba', 'O tempo para quando você troca de janela.')}
+          {chk('reduceMotion', 'Menos animação', 'Sem partículas de ar e com transições mais curtas.')}
+          <label className="set-row">
+            <span>Salvar sozinho</span>
+            <select value={cfg.autosave} onChange={(e) => setSetting('autosave', Number(e.target.value))}>
+              {AUTOSAVE_OPTS.map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}
+            </select>
+          </label>
+          <button className="set-keys" onClick={() => { setOpen(false); DCT.bus.emit('help'); }}><Keyboard size={14} /> Atalhos de teclado <kbd>?</kbd></button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -98,6 +150,10 @@ export default function TopBar() {
   const ui = useUI();
   const paused = engine.paused;
   const lvl = DCT.sim.progression.level(state);
+  // Título da aba: incidentes pendentes e pausa, para ver de relance com o jogo em segundo plano
+  const pend = state.incidents.filter((i) => i.status === 'open' && !DCT.sim.incidents.KINDS[i.kind].auto).length;
+  const title = (pend ? '(' + pend + ') ' : '') + (state.power.mode === 'blackout' ? 'BLACKOUT · ' : '') + (paused ? '⏸ ' : '') + DCT.sim.company.name(state) + ' · Data Center Tycoon';
+  useEffect(() => { document.title = title; }, [title]);
 
   return (
     <header className={'topbar' + (DCT.sim.sites.many(state) || DCT.sim.sites.building(state) ? ' has-sites' : '')}>
@@ -136,6 +192,7 @@ export default function TopBar() {
         <button className="icon-btn" onClick={ui.openSaves} title="Carregar: slots de save, exportar e importar arquivo"><FolderOpen size={16} /></button>
         <button className="icon-btn" onClick={ui.confirmNewGame} title="Novo jogo"><FilePlus size={16} /></button>
         <MuteButton />
+        <SettingsButton />
       </div>
     </header>
   );
