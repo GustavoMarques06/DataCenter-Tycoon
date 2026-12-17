@@ -137,17 +137,17 @@ function StatusStrip({ state, snap, ui }) {
   const tt = tempTone(snap.roomTemp);
   if (tt !== 'green') items.push({ tone: tt, icon: Thermometer, text: U.fmtNum(snap.roomTemp, 1) + ' °C', go: 'floor' });
   const pend = state.incidents.filter((i) => i.status === 'open' && !DCT.sim.incidents.KINDS[i.kind].auto).length;
-  if (pend) items.push({ tone: 'red', icon: TriangleAlert, text: pend + (pend > 1 ? ' incidentes' : ' incidente'), go: 'incidents' });
+  if (pend) items.push({ tone: 'red', icon: TriangleAlert, n: pend, text: pend > 1 ? 'incidentes' : 'incidente', go: 'incidents' });
   const crit = snap.alerts.filter((a) => a.level === 'error').length;
   const warn = snap.alerts.length - crit;
-  if (crit) items.push({ tone: 'red', icon: Siren, text: crit + (crit > 1 ? ' críticos' : ' crítico'), go: 'dashboard' });
-  else if (warn) items.push({ tone: 'amber', icon: Siren, text: warn + (warn > 1 ? ' avisos' : ' aviso'), go: 'dashboard' });
+  if (crit) items.push({ tone: 'red', icon: Siren, n: crit, text: crit > 1 ? 'críticos' : 'crítico', go: 'dashboard' });
+  else if (warn) items.push({ tone: 'amber', icon: Siren, n: warn, text: warn > 1 ? 'avisos' : 'aviso', go: 'dashboard' });
   if (!items.length) return <div className="status-strip"><span className="status-ok"><i />Operação normal</span></div>;
   return (
     <div className="status-strip">
       {items.map((it, k) => (
-        <button key={k} className={'status-chip t-' + it.tone} onClick={() => { play('click'); ui.setView(it.go); }}>
-          <it.icon size={14} />{it.text}
+        <button key={k} className={'status-chip t-' + it.tone} title={(it.n != null ? it.n + ' ' : '') + it.text} onClick={() => { play('click'); ui.setView(it.go); }}>
+          <it.icon size={14} />{it.n != null ? <><b>{it.n}</b><span className="sc-l">{it.text}</span></> : it.text}
         </button>
       ))}
     </div>
@@ -163,7 +163,7 @@ function WeatherChip({ state }) {
   const tone = w.kind === 'calor' || w.kind === 'tempestade' ? ' warn' : w.kind === 'frio' ? ' cool' : '';
   return (
     <div className={'top-stat wx' + tone} title={W.KINDS[w.kind].label + ', ' + w.tempC + ' °C. ' + W.effectText(state) + '.' + (hol ? ' ' + hol.label + '.' : '') + (pk ? ' Pico de demanda: ' + pk.label + '.' : '') + '\n' + fc}>
-      <label>{W.SEASON_LABEL[W.season(state)]}{pk ? ' · ' + pk.label : hol ? ' · ' + hol.label : ''}</label>
+      <label>{W.SEASON_LABEL[W.season(state)]}{(pk || hol) && <span className="wx-ev">{' · ' + (pk ? pk.label : hol.label)}</span>}</label>
       <b><Icon size={15} /> {w.tempC}°C</b>
     </div>
   );
